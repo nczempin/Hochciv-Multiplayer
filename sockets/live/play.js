@@ -120,7 +120,9 @@ module.exports = function playHandlers(c) {
         if (c.session.status !== 'playing' || !c.session.state) return ack(fail('game_not_running'));
         if (Date.now() - lastStateRequest < 2000) return ack(fail('too_many_requests'));
         lastStateRequest = Date.now();
-        socket.emit('state:update', statePayload(c.session, { resync: true }));
+        const lobbyIndex = c.me ? c.session.players.indexOf(c.me) : -1;
+        const pi = lobbyIndex >= 0 ? engine.stateIndexOf(c.session.state, lobbyIndex, c.me) : -1;
+        socket.emit('state:update', statePayload(c.session, { resync: true, pi }));
         ack({ ok: true, rev: c.session.rev || 0 });
     });
 
