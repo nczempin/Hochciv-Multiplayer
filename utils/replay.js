@@ -58,12 +58,13 @@ async function addAsync(g) {
 }
 
 /** Compressed frames (Buffers) → one Replay row for the match `gameId`. Returns true if stored. */
-async function save(gameId, version, names, frames) {
+async function save(gameId, version, names, frames, arena, transaction) {
     if (!gameId || !frames || !frames.length) return false;
     const states = await Promise.all(frames.map(f => decompress(f)));
-    const doc = `{"v":1,"version":${JSON.stringify(version || null)},"names":${JSON.stringify(names || [])},"frames":[${states.map(b => b.toString('utf8')).join(',')}]}`;
+    const metadata = JSON.stringify({ v: 1, version: version || null, names: names || [], ...(arena && { arena }) });
+    const doc = `${metadata.slice(0, -1)},"frames":[${states.map(b => b.toString('utf8')).join(',')}]}`;
     const data = await compress(Buffer.from(doc, 'utf8'), SMALL);
-    await Replay.upsert({ gameId, version: version || null, frames: frames.length, data });
+    await Replay.upsert({ gameId, version: version || null, frames: frames.length, data }, { transaction });
     return true;
 }
 
@@ -72,7 +73,7 @@ async function saveAsync(g, gameId, version, names) {
     const rows = await ReplayFrame.findAll({ where: { gameKey: g.id }, order: [['seq', 'ASC']] });
     const frames = rows.map(r => r.data);
     if (g.state && (!g.replay || g.replay.key !== turnKey(g.state))) frames.push(pack(g.state));
-    const ok = await save(gameId, version, names, frames);
+    const ok = await save(gameId, version, names, frames, g.config.arenaLadder ? { kind: 'ladder' } : null);
     await ReplayFrame.destroy({ where: { gameKey: g.id } });
     return ok;
 }

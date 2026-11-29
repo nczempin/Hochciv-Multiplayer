@@ -28,6 +28,7 @@ const { Op } = require('sequelize');
 const { Game } = require('../models');
 const engine = require('../engine-adapter');
 const Facts = require('./facts');
+const ArenaHistory = require('./arena-history');
 const GamePlayers = require('./gameplayers');
 
 // All matches are read once and kept for ten minutes. A stored match is added to the cache in
@@ -35,13 +36,14 @@ const GamePlayers = require('./gameplayers');
 // and with bots playing around the clock the table was read again on nearly every request.
 // Without an id (deletions, merges) the cache is dropped.
 const CACHE_MS = 10 * 60 * 1000;
-const ATTRS = ['id', 'version', 'matchDate', 'facts', 'participants'];
+const ATTRS = ['id', 'version', 'matchDate', 'facts', 'participants', 'arena'];
 let cache = null;            // { at, rows }
 let loading = null;          // the load in progress, shared by the requests waiting for it
 let gen = 0;                 // bumped on every drop, so a load started before it is not kept
 
 const toRow = g => ({
     id: g.id, date: g.matchDate, ver: g.version,
+    arena: g.arena,
     solo: Array.isArray(g.participants) && g.participants.some(p => p && p.solo),     // a single-player game (F28)
     f: Facts.markAccounts(Facts.markPlayerBots(g.facts, g.participants), g.participants),
 });
@@ -144,7 +146,9 @@ function aggregate(all, q, detail) {
     const mode = MODES.includes(q.mode) ? q.mode : 'all';
     const user = q.user ? String(q.user) : null;
     const origin = ORIGINS.includes(q.origin) ? q.origin : 'all';
+    const arena = ArenaHistory.query(q.arena);
     const keepGame = x => (!user || x.f.p.some(p => p.uid === user))
+        && ArenaHistory.matches(arena, x.arena)
         && (origin === 'all' || (origin === 'solo') === !!x.solo)
         && (!q.n || q.n === 'all' || bucket(x.f.n) === q.n)
         && (mode === 'all' || modeOf(x.f) === mode)
@@ -228,7 +232,7 @@ function aggregate(all, q, detail) {
             versions: [...new Set(all.map(x => x.f.ver || x.ver).filter(Boolean))].sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1))),
             current: engine.version(),
         },
-        query: { seats: user ? 'user' : seatsMode, n: q.n || 'all', mode, ver: q.ver || 'all', origin },
+        query: { seats: user ? 'user' : seatsMode, n: q.n || 'all', mode, ver: q.ver || 'all', origin, arena },
         games: games.length, seats,
         rounds: { avg: avg(roundsSum, games.length), byMode: Object.fromEntries(Object.entries(roundsByMode).map(([k, v]) => [k, { games: v.games, avg: avg(v.rounds, v.games) }])) },
         victory: win,

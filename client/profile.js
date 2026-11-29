@@ -225,6 +225,7 @@
 
     function gameHtml(g, ownerId) {
         const result = g.replaced ? `<span class="hcp-res loss">${tx('Von der KI übernommen')}</span>`
+            : g.selfPlay ? `<span class="hcp-res">${tx('Selbstspiel')}</span>`
             : g.won ? `<span class="hcp-res win">${tx('Sieg')}</span>` : `<span class="hcp-res loss">${tx('Niederlage')}</span>`;
         const shift = g.mmrShift == null ? ''
             : ` · <span class="hcp-shift ${g.mmrShift > 0 ? 'up' : g.mmrShift < 0 ? 'down' : ''}">${esc(fmtShift(g.mmrShift))} MMR</span>`;

@@ -64,7 +64,9 @@ function civName(key) {
 
 /** One game as the profile shows it, seen from `userId`. */
 function gameEntry(g, userId) {
-    const me = g.participants.find(p => p.dbUserId === userId || p.replacedUserId === userId) || {};
+    const accountSeats = g.participants.filter(p => p.dbUserId === userId || p.replacedUserId === userId);
+    const selfPlay = accountSeats.length > 1;
+    const me = selfPlay ? {} : accountSeats[0] || {};
     return {
         id: g.id,
         matchDate: g.matchDate,
@@ -74,7 +76,9 @@ function gameEntry(g, userId) {
         async: g.participants.some(p => p.async),
         solo: g.participants.some(p => p.solo),           // a single-player game (F28, utils/solo.js)
         ranked: g.participants.some(p => p.mmrShift != null),
-        won: !!me.isWinner && me.dbUserId === userId,
+        selfPlay,
+        arena: g.arena || null,
+        won: selfPlay ? null : !!me.isWinner && me.dbUserId === userId,
         replaced: me.replacedUserId === userId,
         civ: civName(me.civ),
         civEn: CivNames.label(me.civ).en || civName(me.civ),     // the client picks by language (#213)
@@ -85,6 +89,7 @@ function gameEntry(g, userId) {
             userId: p.dbUserId || null,
             isBot: !!p.isBot,
             botAccount: !!p.botAccount,
+            ...(p.entryId && { entryId: p.entryId, slot: p.slot, ability: p.ability }),
             civ: civName(p.civ),
             civEn: CivNames.label(p.civ).en || civName(p.civ),
             points: p.points || 0,

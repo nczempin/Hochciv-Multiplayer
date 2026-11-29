@@ -23,9 +23,14 @@ const BASE_MMR = 1000;
 const PLAYED = () => sequelize.literal('"gamesPlayed" + 1');
 
 async function book({ players, ranked, penalty, record, after }) {
+    const accountIds = players.map(p => p.dbUserId || p.replacedUserId).filter(Boolean);
+    if (ranked && new Set(accountIds).size !== accountIds.length) {
+        throw new Error('A ranked game cannot contain the same account in multiple seats.');
+    }
     return sequelize.transaction(async transaction => {
-        const penalized = (penalty && penalty.userIds) || [];
-        const ids = [...new Set(players.map(p => p.dbUserId).filter(Boolean).concat(penalized))].sort();
+        const penalized = new Set(penalty?.userIds || []);
+        const active = new Set(players.map(p => p.dbUserId).filter(Boolean));
+        const ids = [...new Set([...active, ...penalized])].sort();
         const rows = ids.length ? await User.findAll({
             where: { id: ids }, attributes: ['id', 'mmr'], order: [['id', 'ASC']],
             lock: transaction.LOCK.UPDATE, transaction,
@@ -41,8 +46,10 @@ async function book({ players, ranked, penalty, record, after }) {
                 await User.update({ mmr: r.newMmr, gamesPlayed: PLAYED() }, { where: { id: p.dbUserId }, transaction });
             }
         } else {
-            for (const p of players.filter(x => x.dbUserId))
-                await User.update({ gamesPlayed: PLAYED() }, { where: { id: p.dbUserId }, transaction });
+            for (const id of active) {
+                await User.update({ gamesPlayed: PLAYED() }, { where: { id }, transaction });
+                penalized.delete(id);
+            }
         }
         for (const id of penalized) {
             await User.update({

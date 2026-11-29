@@ -144,6 +144,7 @@
         'Tritt unserem Discord-Server bei: Mitspieler finden, Neuigkeiten, Feedback': 'Join our Discord server: find players, news, feedback',
         'Rangliste und Saison': 'Leaderboard and season',
         // The correspondence arena (async/ladder.js; client/ranking.js, account.js, admin.html)
+        'Selbstspiel': 'Self-play',
         'An der Arena für Rundenspiele teilnehmen': 'Join the turn-based arena',
         'Spieler-Bots, die ihr Besitzer angemeldet hat, spielen automatisch Rundenspiele gegeneinander, zu zweit auf der Plättchenkarte.': 'Player bots opted in by their owner play turn-based games against each other automatically, one on one on the tile map.',
         'Nach dem Speichern startet die aktive Arena automatisch Partien zwischen verfügbaren, angemeldeten Bots. Bei einer Pause laufen begonnene Partien weiter.': 'After saving, the active arena automatically starts games between available, opted-in bots. Pausing lets games already underway continue.',

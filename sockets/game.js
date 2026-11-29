@@ -1,3 +1,5 @@
+const { randomUUID } = require('node:crypto');
+const { Game } = require('../models');
 const sessions = require('../sessions');
 const engine = require('../engine-adapter');
 const Rating = require('../utils/rating');
@@ -13,6 +15,7 @@ const Summary = require('../utils/summary');
 const Scenes = require('../utils/scenes');
 const Resign = require('../utils/resign');
 const CivDraft = require('../utils/civdraft');
+const NationsLeague = require('../utils/nations-league');
 const BotFilter = require('../utils/botfilter');
 
 /* Turn timer (host setting gameConfig.turnTime, in seconds; 0 = no limit). When the time is up
@@ -66,7 +69,7 @@ module.exports = function registerHandlers(io) {
 
         // Players are re-indexed when someone leaves the lobby, so the index is always looked up
         const myIndex = () => (session ? session.players.indexOf(me) : -1);
-        const bound = () => !!session && myIndex() !== -1;
+        const bound = () => !!session && myIndex() !== -1 && me.socketId === socket.id;
         const isHost = () => bound() && myIndex() === session.hostIndex;
 
         // ── Authenticate / bind to a session ─────────────────────────────────
@@ -153,6 +156,10 @@ module.exports = function registerHandlers(io) {
 
             // A lobby of the matchmaking starts as soon as everyone is there (sockets/match.js)
             if (s.match && s.match.onConnect) s.match.onConnect();
+            if (s.nationsLeague && !started && s.players.every(p => p.connected)) {
+                startNationsLeagueFixture(io, s);
+                return;
+            }
 
             // Marathon draft in progress: show the reconnecting player the draft screen
             if (s.status === 'draft' && s.draft) {
@@ -200,6 +207,7 @@ module.exports = function registerHandlers(io) {
         // ── Kick Player (Host only) ──────────────────────────────────────────
         on(socket, 'session:kick', (data, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
+            if (session.nationsLeague) return ack({ error: 'Die Arena verwaltet beide Plätze.' });
             if (!isHost()) return ack({ error: 'Nur der Host kann kicken.' });
             sessions.recordActivity(sessionId);
 
@@ -235,6 +243,7 @@ module.exports = function registerHandlers(io) {
         // ── Update Lobby Config (Host only) ──────────────────────────────────
         on(socket, 'lobby:config', (newConfig, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
+            if (session.nationsLeague) return ack({ error: 'Die Arena verwaltet die Spieleinstellungen.' });
             if (!isHost()) return ack({ error: 'Nur der Host kann Einstellungen ändern.' });
             sessions.recordActivity(sessionId);
 
@@ -289,6 +298,7 @@ module.exports = function registerHandlers(io) {
         // ── Update Player Config (Lobby) ─────────────────────────────────────
         on(socket, 'lobby:player:update', (updates, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
+            if (session.nationsLeague) return ack({ error: 'Die Arena verwaltet beide Plätze.' });
             if (session.status !== 'lobby') return ack({ error: 'Spiel läuft bereits.' });
             sessions.recordActivity(sessionId);
             // Turn position (F34): one player per position
@@ -326,6 +336,7 @@ module.exports = function registerHandlers(io) {
         // ── Start the game (host only) ───────────────────────────────────────
         on(socket, 'game:start', async (_data, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
+            if (session.nationsLeague) return ack({ error: 'Die Arena startet die Partie.' });
             if (!isHost())
                 return ack({ error: 'Nur der Host kann das Spiel starten.' });
             if (session.status !== 'lobby')
@@ -456,6 +467,7 @@ module.exports = function registerHandlers(io) {
 
         // ── Rematch (host only): the finished game goes back to its lobby ─────
         on(socket, 'session:rematch', (_data, ack) => {
+            if (session?.nationsLeague) return ack({ error: 'Die Arena plant ihre Spiele automatisch.' });
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
             if (!isHost()) return ack({ error: 'Nur der Host kann eine Revanche starten.' });
             const r = sessions.resetForRematch(sessionId);
@@ -513,6 +525,7 @@ module.exports = function registerHandlers(io) {
 
         on(socket, 'game:pause', (data, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
+            if (session.nationsLeague) return ack({ error: 'Die Arena verwaltet laufende Partien.' });
             if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel anhalten.' });
             const S = session.state;
             if (session.status !== 'playing' || !S || S.over) return ack({ error: 'Spiel läuft nicht.' });
@@ -537,6 +550,7 @@ module.exports = function registerHandlers(io) {
         // ── Continue as a Rundenspiel (F27): the running game moves to async/service.js ──
         on(socket, 'game:toAsync', async (data, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
+            if (session.nationsLeague) return ack({ error: 'Diese Arena-Partie ist ein Live-Spiel.' });
             if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel als Rundenspiel fortsetzen.' });
             const S = session.state;
             if (session.status !== 'playing' || !S || S.over || session.converting) return ack({ error: 'Spiel läuft nicht.' });
@@ -573,6 +587,10 @@ module.exports = function registerHandlers(io) {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
             const S = session.state;
             if (session.status !== 'playing' || !S || S.over) return ack({ error: 'Spiel läuft nicht.' });
+            if (session.nationsLeague) {
+                cancelNationsLeagueFixture(io, session, 'resigned');
+                return ack({ ok: true });
+            }
             if (me.resigned) return ack({ ok: true });
             const pi = engine.stateIndexOf(S, myIndex(), me);
             if (pi === -1) return ack({ error: 'Ungültiger Spieler.' });
@@ -636,6 +654,10 @@ module.exports = function registerHandlers(io) {
                 const since = p.offlineSince = Date.now();
                 const t = setTimeout(() => lobbyGraceOver(io, s, p, since), config.LOBBY_GRACE_MS);
                 if (t.unref) t.unref();
+                return;
+            }
+            if (s.status === 'playing' && s.nationsLeague) {
+                cancelNationsLeagueFixture(io, s, 'disconnected');
                 return;
             }
             if (s.hostIndex === playerIndex) {
@@ -733,6 +755,54 @@ function startGame(io, session) {
     }
     if (err) restoreLobby(io, session, snap);
     return err || null;
+}
+
+/** Internal entry point for the tournament runner. Socket authentication remains per seat. */
+async function createNationsLeagueLobby(event, fixtureId, bot, turnTime) {
+    if (!NationsLeague.profileMatches(event, bot) || bot.optedIn !== true) throw new Error('The study bot or profile changed.');
+    if (event.version !== engine.version()) throw new Error('This live server is running a different rules edition.');
+    if (!turnTime || !TURN_TIMES.includes(turnTime)) throw new Error('Invalid live turn clock.');
+    const fixture = event.fixtures.find(row => row.id === fixtureId);
+    if (!fixture) throw new Error('Unknown fixture.');
+    if (await Game.findByPk(fixture.id, { attributes: ['id'] })) throw new Error('The fixture has already finished.');
+    if (fixture.leg === 2) {
+        const first = event.fixtures.find(row => row.pairId === fixture.pairId && row.leg === 1);
+        if (!first || !await Game.findByPk(first.id, { attributes: ['id'] })) throw new Error('The opening leg must finish first.');
+    }
+    const active = [...sessions.getAllSessions().values()].find(session =>
+        session.nationsLeague?.arena.seats[0].botId === bot.id &&
+        (['lobby', 'playing'].includes(session.status) || session.bookingResult));
+    if (active) throw new Error('The study bot already has an active fixture.');
+
+    const prepared = NationsLeague.setup(event, fixture);
+    const gameConfig = { ...prepared.gameConfig, turnTime, isPublic: false };
+    const identities = prepared.players.map(p => ({ ...p, clientId: randomUUID(), botUserId: bot.id, botOwnerId: bot.ownerId }));
+    const created = sessions.createSession(gameConfig, identities[0]);
+    if (typeof created === 'string') throw new Error(created);
+    const joined = sessions.joinSession(created.joinCode, created.password, identities[1], { trusted: true });
+    if (typeof joined === 'string') {
+        sessions.removeSession(created.sessionId);
+        throw new Error(joined);
+    }
+    const session = sessions.getSession(created.sessionId);
+    session.nationsLeague = { gameId: fixture.id, arena: prepared.arena };
+    session.players.forEach((p, slot) => { p.name = identities[slot].name; });
+    return { ...created, seats: identities.map(({ clientId, id }, slot) => ({ clientId, entryId: id, slot })) };
+}
+
+function startNationsLeagueFixture(io, session) {
+    engine.assignDoubles(session.players);
+    session.state = engine.createGame(session);
+    session.status = 'playing';
+    session.isPublic = session.gameConfig.isPublic = true;
+    emitGameStart(io, session);
+}
+
+function cancelNationsLeagueFixture(io, session, reason) {
+    session.status = 'cancelled';
+    session.turnClock = null;
+    io.to(session.id).emit('arena:cancelled', { gameId: session.nationsLeague.gameId, reason });
+    sessions.removeSession(session.id);
 }
 
 // what a seat keeps when the lobby is restored: the connection may have changed meanwhile
@@ -1139,7 +1209,8 @@ function checkGameOver(io, session) {
     io.to(session.id).emit('game:stats', { stats: Stats.publicStats(session.stats) });
     // Always record history, calculate MMR only if ranked
     const isRanked = session.gameConfig && session.gameConfig.ranked === true;
-    processGameOverMmr(session, io, session.id, isRanked);
+    if (session.nationsLeague) session.bookingResult = true;
+    processGameOverMmr(session, io, session.id, isRanked).finally(() => { delete session.bookingResult; });
 }
 
 /** Send every connected player the fresh game state and their own state index (spectators: -1). */
@@ -1372,6 +1443,7 @@ function timeOutTurn(io, session) {
     if (engine.isAutoPlayer(S.players[pi])) return;
     const lp = session.players.find((p, i) => engine.stateIndexOf(S, i, p) === pi);
     if (!lp) return;
+    if (session.nationsLeague) return cancelNationsLeagueFixture(io, session, 'timeout');
 
     lp.missedTurns = (lp.missedTurns || 0) + 1;
     const othersActive = session.players.some(p => p !== lp && p.kind === 'human' && !p.afk && !p.resigned);
@@ -1399,6 +1471,8 @@ function timeOutTurn(io, session) {
  */
 async function processGameOverMmr(session, io, sessionId, isRanked = false) {
     try {
+        const league = session.nationsLeague;
+        if (league && isRanked) throw new Error('Nations leagues must be unranked.');
         if (!engine.getEngine().victoryScore) return console.error('victoryScore function not exposed from engine');
 
         // Compile participant data
@@ -1441,7 +1515,8 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
                 botAccount: !!lp.playerBot,
                 points: points,
                 scoreDetails: scoreDetails,
-                isWinner: isWinner
+                isWinner: isWinner,
+                ...(league && { entryId: league.arena.seats[i].entryId, slot: i }),
             });
         }
 
@@ -1458,23 +1533,28 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
         const resigned = playersData.filter(x => x.resigned && x.replacedUserId);
         if (isRanked) resigned.forEach(p => { p.penalty = -Resign.MMR_PENALTY; });
         const version = engine.getEngine().APP_VERSION || 'Unknown';
+        let replay = false;
         const game = await Rating.book({
             players: playersData,
             ranked: isRanked,
             penalty: { userIds: resigned.map(p => p.replacedUserId), mmr: Resign.MMR_PENALTY },
             record: players => ({
+                ...(league && { id: league.gameId, arena: league.arena }),
                 version,
                 durationRounds: session.state.round,
-                winnerUsername: players.find(p => p.isWinner)?.dbUsername || null,
+                winnerUsername: league ? null : players.find(p => p.isWinner)?.dbUsername || null,
                 participants: players,
                 stats: Stats.publicStats(session.stats),
+            }),
+            after: league && (async (game, transaction) => {
+                replay = await Replay.save(game.id, version, stateNames(session), session.replay?.frames, league.arena, transaction);
+                if (!replay) throw new Error('Nations league replay is missing.');
             }),
         });
 
         // The replay (utils/replay.js) – then the end screen can offer it
-        let replay = false;
         try {
-            replay = await Replay.save(game.id, version, stateNames(session), session.replay && session.replay.frames);
+            if (!league) replay = await Replay.save(game.id, version, stateNames(session), session.replay && session.replay.frames);
         } catch (err) {
             console.error(`[Replay] Saving failed for ${sessionId}:`, err);
         }
@@ -1507,6 +1587,7 @@ async function convertAllOnShutdown(io) {
     for (const [id, session] of sessions.getAllSessions()) {
         const S = session.state;
         if (session.status !== 'playing' || !S || S.over || session.converting || session.converted) continue;
+        if (session.nationsLeague) { cancelNationsLeagueFixture(io, session, 'restart'); continue; }
         const account = p => p && p.kind === 'human' && p.dbUserId && !p.resigned;
         const lp = [session.players[session.hostIndex]].concat(session.players).find(account);
         if (!lp) { out.push({ session: id, error: 'no account' }); continue; }
@@ -1537,4 +1618,5 @@ module.exports.convertAllOnShutdown = convertAllOnShutdown;
 module.exports.processGameOverMmr = processGameOverMmr;
 // for the matchmaking (sockets/match.js)
 module.exports.startGame = startGame;
+module.exports.createNationsLeagueLobby = createNationsLeagueLobby;
 module.exports.publicPlayers = publicPlayers;

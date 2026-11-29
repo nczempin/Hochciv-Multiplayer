@@ -108,6 +108,7 @@ function fromStates(states, version) {
         let avail = null;
         try { avail = availability(E, S, p); } catch (_) { /* older engine */ }
         players.push({
+            ...(Number.isInteger(p.slot) && { slot: p.slot }),
             civ: p.civ,
             ab: Array.isArray(p.drafted) && p.drafted.length ? p.drafted.slice() : (p.ability || 'basis'),
             kind: p.kind === 'human' ? 'human' : p.kind === 'bot' ? 'bot' : 'ki',
@@ -188,6 +189,7 @@ function fromRecord(game) {
         const pt = last && si >= 0 ? last.p[si] : null;
         const d = x.scoreDetails || {};
         return {
+            slot: k,
             civ: x.civ, ab: Array.isArray(x.drafted) && x.drafted.length ? x.drafted.slice() : (x.ability || 'basis'),
             kind: x.isBot ? 'ki' : 'human', lvl: null, pos: null, won: !!x.isWinner, dead: pt ? !!pt.d : false,
             s: d.total != null ? d.total : pt ? pt.s : null,
@@ -227,6 +229,15 @@ async function store(gameId) {
         console.error(`[Facts] Replay of ${gameId} unusable:`, err.message);
     }
     if (!facts) facts = fromRecord(game);
+    if (facts && game.arena) {
+        facts.arena = game.arena;
+        if (game.arena.kind === 'nations-league') {
+            for (const seat of facts.p) {
+                const entry = game.arena.seats.find(entry => entry.slot === seat.slot);
+                if (entry) seat.entryId = entry.entryId;
+            }
+        }
+    }
     // a match without any data stays out of the statistics, but is not tried again
     await game.update(Object.assign({ facts: facts || { v: 1, src: 'none', p: [] } }, stats ? { stats } : {}));
     notify(gameId);

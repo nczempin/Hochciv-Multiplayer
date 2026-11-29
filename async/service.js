@@ -609,6 +609,7 @@ async function processResult(g) {
                 winnerUsername: ps.find(p => p.isWinner && p.dbUsername)?.dbUsername || null,
                 participants: ps,
                 stats: Stats.publicStats(g.stats),
+                arena: g.config.arenaLadder ? { kind: 'ladder' } : null,
             }),
             after: async (created, transaction) => {
                 result = { winners: players.filter(p => p.isWinner).map(p => p.name), ranked, players: players.map(p => ({ name: p.name, points: p.points, mmrShift: p.mmrShift || 0, replaced: p.replaced })),

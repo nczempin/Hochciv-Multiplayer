@@ -6,6 +6,17 @@ All endpoints take and return JSON (request body limit 20 KB). Logins are cookie
 
 **Access** column: *public* – no login; *login* – any logged-in account; *recent* – login plus a re-confirmation within the last 10 minutes (`POST /api/account/reauth`); *admin* / *superadmin* – that role. Changing requests (POST, PUT, PATCH, DELETE) from a web page must pass the [origin check](security.md#origin-check). Most routes are rate-limited.
 
+## Finished match history and statistics
+
+Public `GET /api/games` lists completed games, most recent first. `limit` defaults to 30 and accepts
+1–100. `offset` defaults to 0. The response has `{ arena, offset, games, nextOffset }`, where `nextOffset`
+is null at the end. `GET /api/games/:id` includes the same match summary plus its statistics and replay availability.
+
+`GET /api/games`, `GET /api/stats` and `GET /api/stats/player/:userId` accept `arena=all|arena|manual|ladder|tournament|nations-league`.
+`arena=arena` includes every tagged match. `manual` selects matches with no arena tag. The default is `all`.
+Tagged summaries include the `arena` metadata and their seats include entry IDs when the match has tournament entries.
+Existing correspondence games can be tagged retrospectively when their Rundenspiel row still links to the finished match.
+
 ## Auth – `/api/auth`
 
 | Method | Path | Access | Purpose |

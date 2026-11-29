@@ -33,6 +33,10 @@ module.exports = (sequelize) => {
             type: DataTypes.JSONB,
             allowNull: true,
         },
+        arena: {
+            type: DataTypes.JSONB,
+            allowNull: true,
+        },
         // Facts for the overall statistics (utils/facts.js) – null until computed
         facts: {
             type: DataTypes.JSONB,

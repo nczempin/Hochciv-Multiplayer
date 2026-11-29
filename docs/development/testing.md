@@ -106,6 +106,11 @@ Some tests need the same variable on the test side too (`filter`, `timer`) – t
 
 ## On GitHub
 
+Run the nations-league fixture checks with `node tests/nations-league/nations-league.test.js`.
+Add `--live` and point `DATABASE_URL` at a migrated disposable PostgreSQL database to start the
+local Socket.IO harness. Set `NATIONS_LEAGUE_HANS` to a v113-compatible `hans` executable to play a
+full mirrored pair through two native policy processes sharing the same bot account.
+
 `.github/workflows/checks.yml` runs on every pull request into `development` and `main`: the tests that need no server (`security/audit`, `security/research`, `security/params`, `security/activity-handlers`, `security/continuity`, `security/abuse`, `sync/rev`, `random/deal`, `draft/civdraft`, `draft/async-draft`, `challenge/challenge-map`, `ladder/ladder`), `db/migrations` against a Postgres service container and `npm audit --omit=dev --audit-level=high`. Workflow actions are pinned to commit SHAs; Dependabot (`.github/dependabot.yml`) proposes updates of the actions and the npm packages as pull requests into `development`.
 
 ## Which tests to run

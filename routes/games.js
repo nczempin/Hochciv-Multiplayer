@@ -17,6 +17,7 @@ const zlib = require('zlib');
 const rateLimitLib = require('../utils/rateLimit');
 const { Game, Replay } = require('../models');
 const GameStats = require('../utils/gamestats');
+const ArenaHistory = require('../utils/arena-history');
 
 const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,20 +30,47 @@ const limit = rateLimitLib({
     legacyHeaders: false,
 });
 
+function summary(g) {
+    return {
+        id: g.id, matchDate: g.matchDate, version: g.version, rounds: g.durationRounds,
+        arena: g.arena || null,
+        players: (g.participants || []).map(p => ({
+            name: p.name, userId: p.dbUserId || null, civ: p.civ, ability: p.ability, isBot: !!p.isBot,
+            ...(p.entryId && { entryId: p.entryId, slot: p.slot }),
+            points: p.points || 0, isWinner: !!p.isWinner, mmrShift: p.mmrShift != null ? p.mmrShift : null,
+        })),
+    };
+}
+
+router.get('/', limit, async (req, res) => {
+    try {
+        const arena = ArenaHistory.query(req.query.arena);
+        const pageSize = Number(req.query.limit ?? 30);
+        const offset = Number(req.query.offset ?? 0);
+        if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+            !Number.isInteger(offset) || offset < 0 || offset > 100000) {
+            return res.status(400).json({ error: 'Ungültige Seitengröße oder Position.' });
+        }
+        const games = await Game.findAll({
+            attributes: ['id', 'matchDate', 'version', 'durationRounds', 'arena', 'participants'],
+            where: ArenaHistory.where(arena), order: [['matchDate', 'DESC'], ['id', 'DESC']],
+            limit: pageSize + 1, offset,
+        });
+        res.json({ arena, offset, games: games.slice(0, pageSize).map(summary),
+            nextOffset: games.length > pageSize ? offset + pageSize : null });
+    } catch (err) {
+        console.error('[Games] List', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
+});
+
 router.get('/:id', limit, async (req, res) => {
     try {
         if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
         const g = await Game.findByPk(req.params.id);
         if (!g) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
         res.json({
-            id: g.id,
-            matchDate: g.matchDate,
-            version: g.version,
-            rounds: g.durationRounds,
-            players: (g.participants || []).map(p => ({
-                name: p.name, userId: p.dbUserId || null, civ: p.civ, isBot: !!p.isBot,
-                points: p.points || 0, isWinner: !!p.isWinner, mmrShift: p.mmrShift != null ? p.mmrShift : null,
-            })),
+            ...summary(g),
             stats: g.stats || null,
             // nation names and colours, wonder names – for pages without the game (account page)
             names: { civ: GameStats.names().civ, wonder: Object.fromEntries(GameStats.names().wonder.map(w => [w[0], [w[1], w[2]]])) },

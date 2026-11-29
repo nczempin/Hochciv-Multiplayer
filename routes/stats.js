@@ -15,6 +15,7 @@
 const express = require('express');
 const rateLimitLib = require('../utils/rateLimit');
 const GameStats = require('../utils/gamestats');
+const ArenaHistory = require('../utils/arena-history');
 
 const router = express.Router();
 
@@ -35,6 +36,7 @@ function query(q) {
         mode: pick(q.mode, /^(normal|duel|marathon)$/),
         ver: pick(q.ver, /^v\d{1,4}$/),
         origin: pick(q.origin, /^(online|solo)$/),       // F28: online games, single-player games, or all
+        arena: ArenaHistory.query(q.arena),
     };
 }
 
