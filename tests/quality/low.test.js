@@ -91,10 +91,33 @@ function cq25() {
     ok(!/io\.__\w+Interval/.test(src('sockets/game.js')), 'CQ-25 no io.__*Interval left');
 }
 
+// ── CQ-26 ────────────────────────────────────────────────────────────────────
+function cq26() {
+    const g = src('sockets/game.js');
+    const fn = g.slice(g.indexOf('async function processGameOverMmr('), g.indexOf('async function convertAllOnShutdown('));
+    const loop = fn.slice(fn.indexOf('for (let i = 0; i < session.players.length'), fn.indexOf('playersData.push'));
+    ok(/processGameOverMmr\(session, io, isRanked = false\)/.test(fn) && !/const over\b/.test(loop) && /const over\b/.test(fn),
+        'CQ-26 processGameOverMmr reads S.over once and the id from the session');
+    ok(!/processGameOverMmr\([^)]*session\.id/.test(g + src('tests/score/finish-game.js')), 'CQ-26 no caller passes the id any more');
+
+    const s = src('sessions.js');
+    const start = s.indexOf('function sessionSummary(');
+    const sum = s.slice(start, s.indexOf('\n}', start));
+    ok((sum.match(/CivDraft\.modesOf\(/g) || []).length === 1 && !/s\.gameConfig\./.test(sum),
+        'CQ-26 sessionSummary: modesOf once, one name for the config');
+    const sessions = require('../../sessions');
+    const r = sessions.createSession({ mapKey: '0', civMode: 'draft', isPublic: true }, { name: 'Host', clientId: 'cq26-host-aaaa' });
+    sessions.getSession(r.sessionId).players[0].connected = true;     // nobody connected: not listed
+    const row = sessions.getPublicSessions().find(x => x.id === r.sessionId);
+    ok(row && row.civMode === 'draft' && row.mapKey === '0' && 'turnOrder' in row, 'CQ-26 the summary still has the modes', JSON.stringify(row && { civMode: row.civMode, turnOrder: row.turnOrder }));
+    sessions.removeSession(r.sessionId);
+}
+
 (async () => {
     cq22();
     cq24();
     cq25();
+    cq26();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

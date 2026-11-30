@@ -543,6 +543,7 @@ function previewSession(joinCode, password) {
 function sessionSummary(s) {
     const bots = playerBotPolicy(s);
     const cfg = s.gameConfig;
+    const modes = CivDraft.modesOf(cfg);
     // empires in all as the lobby shows them (mp.js lobbyCounts); a new lobby has none set yet
     const empires = Math.min(config.MAX_PLAYERS, Number.isInteger(cfg.playerCount) ? cfg.playerCount
         : cfg.noKi ? s.players.length : Math.max(4, s.players.length));
@@ -554,7 +555,7 @@ function sessionSummary(s) {
         hostName: s.players[s.hostIndex] ? s.players[s.hostIndex].name : 'Host',
         playersCount: s.players.length,
         maxPlayers: humanSeats(s),
-        mapKey: s.gameConfig.mapKey || '0',
+        mapKey: cfg.mapKey || '0',
         round: s.state ? s.state.round : null,
         spectators: spectatorCount(s),
         // player-bots: allowed at all, and how many more may join (null = no limit)
@@ -568,8 +569,8 @@ function sessionSummary(s) {
         kiCount: Math.max(0, Math.min(empires - 1, Number.isInteger(cfg.kiCount) ? cfg.kiCount : 0)),
         difficulty: cfg.difficulty || null,
         randomCivs: !!cfg.randomCivs,
-        civMode: CivDraft.modesOf(cfg).civMode,
-        turnOrder: CivDraft.modesOf(cfg).turnOrder,
+        civMode: modes.civMode,
+        turnOrder: modes.turnOrder,
         events: !!cfg.events,
         eventMode: cfg.eventMode === 'easy' ? 'easy' : 'hard',
         wonders: !!cfg.wonders,

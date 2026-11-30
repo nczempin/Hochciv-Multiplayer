@@ -1125,7 +1125,7 @@ function checkGameOver(io, session) {
     io.to(session.id).emit('game:stats', { stats: Stats.publicStats(session.stats) });
     // Always record history, calculate MMR only if ranked
     const isRanked = session.gameConfig && session.gameConfig.ranked === true;
-    processGameOverMmr(session, io, session.id, isRanked);
+    processGameOverMmr(session, io, isRanked);
 }
 
 /** Send every connected player the fresh game state and their own state index (spectators: -1). */
@@ -1384,9 +1384,14 @@ function timeOutTurn(io, session) {
 /**
  * Handle game over stats processing, database persistence, and Rating scaling.
  */
-async function processGameOverMmr(session, io, sessionId, isRanked = false) {
+async function processGameOverMmr(session, io, isRanked = false) {
+    const sessionId = session.id;
     try {
         if (!engine.getEngine().victoryScore) return console.error('victoryScore function not exposed from engine');
+
+        // S.over = { winner, winners: [stateIndex, ...], how, ... } (current engine);
+        // very old engines used { id: civ }.
+        const over = session.state.over || {};
 
         // Compile participant data
         const playersData = [];
@@ -1396,9 +1401,6 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
             // Map lobby player to state player (indexes can differ due to sorting/barbarians)
             const finalIndex = engine.stateIndexOf(session.state, i, lp);
 
-            // S.over = { winner, winners: [stateIndex, ...], how, ... } (current engine);
-            // very old engines used { id: civ }.
-            const over = session.state.over || {};
             const isWinner = Array.isArray(over.winners) ? (finalIndex !== -1 && over.winners.includes(finalIndex))
                 : over.id ? (lp.civ === over.id) : false;
 
