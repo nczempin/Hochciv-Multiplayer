@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const config = require('./config');
 const CivDraft = require('./utils/civdraft');
 const BotFilter = require('./utils/botfilter');
+const JoinCode = require('./utils/joinCode');
 
 // ─── In-memory session store ─────────────────────────────────────────────────
 
@@ -13,14 +14,7 @@ function generateId() {
 }
 
 function generateJoinCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O/1/I confusion
-    let code;
-    do {
-        code = '';
-        for (let i = 0; i < config.JOIN_CODE_LENGTH; i++)
-            code += chars[crypto.randomInt(chars.length)];
-    } while (codeIndex.has(code) || endedCodes.has(code));
-    return code;
+    return JoinCode.joinCode(config.JOIN_CODE_LENGTH, code => codeIndex.has(code) || endedCodes.has(code));
 }
 
 /*

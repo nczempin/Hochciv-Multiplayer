@@ -26,7 +26,7 @@ router.use(isAuthenticated, noBots);
 
 const rateLimit = rateLimitLib.perMinute(20);
 
-const isAdmin = user => user.role === 'admin' || user.role === 'superadmin';
+const isAdmin = user => require('../utils/roles').can(user, 'admin.manage');
 const limitJson = n => (n === Infinity ? null : n);
 
 function botJson(bot, owner) {

@@ -23,9 +23,9 @@ const BotFilter = require('../utils/botfilter');
    the turn ends as the player left it (player feedback: the KI must not change what they did in
    time); a player who isn't connected has the KI play the turn. After AFK_AFTER such turns in a
    row the KI keeps the seat until the player hands it back ('turn:reclaim'). */
-const TURN_TIMES = [0, 60, 120, 180, 300, 600];
+const TURN_TIMES = config.TURN_TIMES;                 // client/constants.js
 const AFK_AFTER = config.TURN_TIMER_AFK_AFTER;        // 3 (tests may shorten it)
-const AFK_KI_LEVEL = { ranked: 'schwer', normal: 'mittel' };
+const AFK_KI_LEVEL = config.KI_TAKEOVER_LEVEL;
 /* Nation draft (F34): a pick has the turn time – without a turn timer this much – and then
    a random nation is picked for the player. */
 const CIVDRAFT_PICK_MS = 120000;
@@ -1184,7 +1184,7 @@ function publicPlayers(session) {
         ability: p.ability,
         drafted: p.drafted || null,     // Marathon: the two drafted abilities
         connected: p.connected,
-        mmr: p.mmr || 1000,
+        mmr: p.mmr || config.BASE_MMR,
         userId: p.dbUserId || null,     // account for the player profile (client/profile.js)
         kind: p.kind,                   // 'human' | 'ki' (the client places KI seats like the server)
         botAccount: !!p.playerBot,      // a bot account plays this human seat (utils/bots.js)

@@ -55,8 +55,7 @@ const tileOpts = on => on ? { hex: true, shape: 'tri14' } : {};
 const MAP_KEYS = ['0', 'plaettchen', 'marathon', 'eigene'];
 /** The map of a Rundenspiel: 'random' (the live lobby's name of the tile map) is the tile map, unknown keys the classic one. */
 const mapKeyOf = key => isTileMap(key) ? 'plaettchen' : MAP_KEYS.includes(key) ? key : '0';
-const KI_TAKEOVER_LEVEL = { ranked: 'schwer', normal: 'mittel' };
-const MMR_PENALTY = 15;
+const { KI_TAKEOVER_LEVEL, MMR_PENALTY } = appConfig;   // client/constants.js
 /** Time per turn a host can pick for a Rundenspiel (days). */
 const TURN_DAYS = [1, 3, 7];
 
@@ -1085,5 +1084,5 @@ function view(g, userId) {
 module.exports = {
     create, createLadderGame, join, leave, cancel, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
     civDraftPick, waitingOn, summary, view, freeSeats, playerBotRoom, seatOf, stateIndex, isFree, engineVersionOf, ENG, summaryText,
-    MMR_PENALTY, TURN_DAYS, mapKeyOf,
+    MMR_PENALTY, KI_TAKEOVER_LEVEL, TURN_DAYS, mapKeyOf,
 };
