@@ -157,12 +157,17 @@ const staticOpts = { setHeaders: (res, file, stat) => { if (Assets.isCurrent(res
 app.get('/.well-known/assetlinks.json', (req, res) => res.json(require('./utils/webauthn').assetLinks()));
 app.use('/client', Assets.gzipped(path.join(__dirname, 'client')), express.static(path.join(__dirname, 'client'), staticOpts));
 
-// Explicit routes for legal pages at root
-app.get('/impressum.html', (req, res) => res.sendFile(path.join(__dirname, 'client/impressum.html')));
-app.get('/datenschutz.html', (req, res) => res.sendFile(path.join(__dirname, 'client/datenschutzerklaerung.html')));
-app.get('/datenschutzerklaerung.html', (req, res) => res.sendFile(path.join(__dirname, 'client/datenschutzerklaerung.html')));
-app.get('/nutzungsbedingungen.html', (req, res) => res.sendFile(path.join(__dirname, 'client/nutzungsbedingungen.html')));
-app.get('/nutzungserklaerung.html', (req, res) => res.sendFile(path.join(__dirname, 'client/nutzungsbedingungen.html')));
+// Explicit routes for legal pages at root: path → file in client/
+const LEGAL_PAGES = {
+    '/impressum.html': 'impressum.html',
+    '/datenschutz.html': 'datenschutzerklaerung.html',
+    '/datenschutzerklaerung.html': 'datenschutzerklaerung.html',
+    '/nutzungsbedingungen.html': 'nutzungsbedingungen.html',
+    '/nutzungserklaerung.html': 'nutzungsbedingungen.html',
+};
+for (const [route, file] of Object.entries(LEGAL_PAGES)) {
+    app.get(route, (req, res) => res.sendFile(path.join(__dirname, 'client', file)));
+}
 
 // The older versions (/v112/, /v108/, /v107/ – Rundenspiele started on them) get the same no-op service
 // worker and Activity bridge
