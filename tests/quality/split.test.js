@@ -3,6 +3,8 @@
  *
  *   node tests/quality/split.test.js
  *
+ *   · CQ-10 one builder for game:start, one emitter each for session:rematch and player:left
+ *     (the messages themselves: tests/rematch, tests/spectators, tests/security/continuity)
  *   · CQ-13 one seat literal and one join-code lookup in sessions.js
  */
 const fs = require('fs');
@@ -34,7 +36,17 @@ function cq13() {
         'CQ-13 one code normalizer, one seat literal');
 }
 
+// ── CQ-10 ────────────────────────────────────────────────────────────────────
+function cq10() {
+    const g = src('sockets/game.js');
+    const count = re => (g.match(re) || []).length;
+    ok(count(/emit\('game:start', \{/g) === 0 && count(/gameStartPayload\(/g) === 5, 'CQ-10 every game:start comes from gameStartPayload');
+    ok(count(/emit\('session:rematch'/g) === 2 && count(/emitRematch\(/g) === 3, 'CQ-10 session:rematch only in emitRematch');
+    ok(count(/emit\('player:left'/g) === 1 && count(/emitPlayerLeft\(/g) === 5, 'CQ-10 player:left only in emitPlayerLeft');
+}
+
 (async () => {
+    cq10();
     cq13();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);

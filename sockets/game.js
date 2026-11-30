@@ -98,7 +98,7 @@ module.exports = function registerHandlers(io) {
                 const idx = s.players.indexOf(player);
                 if (sessions.kickPlayer(s.id, idx, true)) {
                     fixHostAfterRemoval(s, idx);
-                    io.to(s.id).emit('player:left', { playerIndex: idx, name: player.name, players: publicPlayers(s), newHostIndex: s.hostIndex });
+                    emitPlayerLeft(io, s, idx, player.name);
                     sendIndices(io, s);
                 }
                 return ack({ error: sessions.BANNED });
@@ -167,13 +167,10 @@ module.exports = function registerHandlers(io) {
             // If game is already playing, send current state to the reconnecting player right away
             if (s.status === 'playing' && s.state) {
                 const sortedStateIndex = engine.stateIndexOf(s.state, playerIndex, me);
-                socket.emit('game:start', {
-                    state: engine.stateForPlayer(s.state, sortedStateIndex),
-                    yourIndex: sortedStateIndex, rev: s.rev || 0,
-                    turn: turnInfo(s), paused: s.paused || null,
+                socket.emit('game:start', gameStartPayload(s, sortedStateIndex, {
                     // back in the middle of one's own turn: its summary again
                     summary: s.lastSummary && s.lastSummary.me === sortedStateIndex ? s.lastSummary : undefined,
-                });
+                }));
             }
         });
 
@@ -193,7 +190,7 @@ module.exports = function registerHandlers(io) {
             if (s.status === 'draft' && s.draft) socket.emit('draft:update', engine.draftPayload(s));
             if (s.status === 'civdraft' && s.civDraft) socket.emit('civdraft:update', civDraftPayload(s));
             if (s.status === 'playing' && s.state) {
-                socket.emit('game:start', { state: engine.stateForPlayer(s.state, -1), yourIndex: -1, rev: s.rev || 0, turn: turnInfo(s), paused: s.paused || null });
+                socket.emit('game:start', gameStartPayload(s, -1));
             }
         }
 
@@ -220,12 +217,7 @@ module.exports = function registerHandlers(io) {
                 fixHostAfterRemoval(session, targetIndex);
 
                 ack({ ok: true });
-                io.to(sessionId).emit('player:left', {
-                    playerIndex: targetIndex,
-                    name: kickedPlayer ? kickedPlayer.name : 'Spieler',
-                    players: publicPlayers(session),
-                    newHostIndex: session.hostIndex
-                });
+                emitPlayerLeft(io, session, targetIndex, kickedPlayer ? kickedPlayer.name : 'Spieler');
                 sendIndices(io, session);
             } else {
                 ack({ error: 'Konnte Spieler nicht kicken.' });
@@ -461,22 +453,7 @@ module.exports = function registerHandlers(io) {
             const r = sessions.resetForRematch(sessionId);
             if (typeof r === 'string') return ack({ error: r });
             ack({ ok: true });
-            // Players who left are no longer in the lobby; everyone else gets their new seat
-            session.players.forEach((p, i) => {
-                if (!p.socketId) return;
-                io.to(p.socketId).emit('session:rematch', {
-                    playerIndex: i, hostIndex: session.hostIndex,
-                    players: publicPlayers(session), gameConfig: session.gameConfig,
-                });
-            });
-            // spectators keep watching: the lobby, then the next game
-            for (const w of session.spectators || []) {
-                if (!w.connected || !w.socketId) continue;
-                io.to(w.socketId).emit('session:rematch', {
-                    playerIndex: -1, spectator: true, hostIndex: session.hostIndex,
-                    players: publicPlayers(session), gameConfig: session.gameConfig,
-                });
-            }
+            emitRematch(io, session);
         });
 
         // ── Turn timer: an absent player takes their seat back from the KI ───
@@ -642,12 +619,7 @@ module.exports = function registerHandlers(io) {
                 const nextHost = s.players.find(q => q.connected && q !== p);
                 if (nextHost) s.hostIndex = s.players.indexOf(nextHost);
             }
-            io.to(sid).emit('player:left', {
-                playerIndex,
-                name: p.name,
-                players: publicPlayers(s),
-                newHostIndex: s.hostIndex
-            });
+            emitPlayerLeft(io, s, playerIndex, p.name);
         }
 
         // ── Disconnect ───────────────────────────────────────────────────────
@@ -780,12 +752,27 @@ function restoreLobby(io, session, snap, error) {
         return;
     }
     // placement and Marathon draft show the game: the way back is the rematch's
+    emitRematch(io, session, error);
+}
+
+/**
+ * Everyone back in the lobby (a rematch, a failed start after placement / Marathon draft):
+ * players who left are no longer in it, everyone else gets their new seat; spectators keep
+ * watching – the lobby, then the next game.
+ */
+function emitRematch(io, session, error) {
+    const msg = { hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, error };
     session.players.forEach((p, i) => {
-        if (p.socketId) io.to(p.socketId).emit('session:rematch', { playerIndex: i, hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, error });
+        if (p.socketId) io.to(p.socketId).emit('session:rematch', { playerIndex: i, ...msg });
     });
     for (const w of session.spectators || []) {
-        if (w.connected && w.socketId) io.to(w.socketId).emit('session:rematch', { playerIndex: -1, spectator: true, hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, error });
+        if (w.connected && w.socketId) io.to(w.socketId).emit('session:rematch', { playerIndex: -1, spectator: true, ...msg });
     }
+}
+
+/** A seat left the lobby: everyone gets who it was, the seats now and the host. */
+function emitPlayerLeft(io, session, playerIndex, name) {
+    io.to(session.id).emit('player:left', { playerIndex, name, players: publicPlayers(session), newHostIndex: session.hostIndex });
 }
 
 /** A failed step after startGame (nation draft, Marathon draft, placement): restore the lobby. */
@@ -1108,12 +1095,7 @@ function lobbyGraceOver(io, session, player, since) {
     }
     if (wasHost) session.hostIndex = next;
     else fixHostAfterRemoval(session, playerIndex);
-    io.to(session.id).emit('player:left', {
-        playerIndex,
-        name: player.name,
-        players: publicPlayers(session),
-        newHostIndex: session.hostIndex
-    });
+    emitPlayerLeft(io, session, playerIndex, player.name);
     sendIndices(io, session);
 }
 
@@ -1148,18 +1130,27 @@ function emitGameStart(io, session) {
     session.players.forEach((lobbyPlayer, lobbyIndex) => {
         if (lobbyPlayer.socketId) {
             const finalIndex = engine.stateIndexOf(session.state, lobbyIndex, lobbyPlayer);
-            io.to(lobbyPlayer.socketId).emit('game:start', {
-                state: engine.stateForPlayer(session.state, finalIndex),
-                yourIndex: finalIndex, rev: session.rev || 0,
-                turn: turnInfo(session), paused: session.paused || null,
-            });
+            io.to(lobbyPlayer.socketId).emit('game:start', gameStartPayload(session, finalIndex));
         }
     });
     for (const w of session.spectators || []) {
         if (!w.connected || !w.socketId) continue;
-        io.to(w.socketId).emit('game:start', { state: engine.stateForPlayer(session.state, -1), yourIndex: -1, rev: session.rev || 0, turn: turnInfo(session), paused: session.paused || null });
+        io.to(w.socketId).emit('game:start', gameStartPayload(session, -1));
     }
     session.startSnapshot = null;           // the game runs: no way back to the lobby (R-09)
+}
+
+/**
+ * The 'game:start' message for state index `idx` (-1: a spectator) – at the start, on a
+ * reconnect and for spectators alike; `extra`: more fields for this one receiver.
+ */
+function gameStartPayload(session, idx, extra) {
+    return {
+        state: engine.stateForPlayer(session.state, idx),
+        yourIndex: idx, rev: session.rev || 0,
+        turn: turnInfo(session), paused: session.paused || null,
+        ...extra,
+    };
 }
 
 /** Marathon: all abilities are drafted – start the real game with them. */
