@@ -32,6 +32,7 @@
  * (draft / randomDraft, status 'civdraft'). Games without turnOrder keep the classic rules.
  */
 const appConfig = require('../config');
+const { rankedError } = require('../game-core/ranked');
 const engine = require('../engine-adapter');
 const { renameInState } = require('../utils/rename');
 const Summary = require('../utils/summary');
@@ -201,9 +202,8 @@ function create(host, opts) {
     const lim = limitsOf(null, config.mapKey, config.customMap);
     const cErr = countError(lim, total);
     if (cErr) return { error: cErr };
-    if (config.ranked && config.mapKey !== 'plaettchen') return { error: 'Gewertete Spiele werden auf der Plättchenkarte gespielt.' };
-    if (config.ranked && total > appConfig.MAX_RANKED_EMPIRES)
-        return { error: `Gewertete Spiele haben höchstens ${appConfig.MAX_RANKED_EMPIRES} Reiche.` };
+    const rErr = config.ranked && rankedError(config.mapKey, total);
+    if (rErr) return { error: rErr };
     // the weekly challenge (utils/challenge.js) is played alone; only the server creates it
     const challenge = opts && typeof opts.challenge === 'string' ? opts.challenge : null;
     if (total - ki < 2 && !challenge) return { error: 'Ein Rundenspiel braucht mindestens zwei Menschen.' };

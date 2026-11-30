@@ -15,7 +15,7 @@ const L = require('./logic');
 const engine = require('../engine-adapter');
 const { notify } = require('../utils/notify');
 const Rating = require('../utils/rating');
-const { finalPoints } = require('../utils/score');
+const { seatResult } = require('../game-core/result');
 const chatLib = require('../utils/chat');
 const reports = require('../utils/reports');
 const terms = require('../utils/terms');
@@ -575,15 +575,11 @@ async function broadcast(g) {
 async function processResult(g) {
     const S = g.state;
     const E = L.ENG(g).getEngine();      // score with the rules the game was played with
-    const over = S.over || {};
     const ranked = !!g.config.ranked;
     try {
         const players = g.seats.map(seat => {
-            const i = L.stateIndex(g, seat.slot);
-            const isWinner = Array.isArray(over.winners) && over.winners.includes(i);
-            let scoreDetails = null;
-            try { scoreDetails = E.victoryScore(S, i) || null; } catch (_) { }
-            const points = finalPoints(scoreDetails, isWinner);   // × WIN_FACTOR for the winner
+            // winner, victory score and points (× WIN_FACTOR for the winner), as in a live game
+            const { isWinner, scoreDetails, points } = seatResult(E, S, L.stateIndex(g, seat.slot), seat.civ);
             const active = seat.userId && !seat.replaced;
             return {
                 dbUserId: active ? seat.userId : null,
