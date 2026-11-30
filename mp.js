@@ -4,7 +4,7 @@ const escHtml = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/
 
 /* Older game versions served at /<version>/ for Rundenspiele started on them (GAME_DIRS in
    engine-adapter.js), and the version of this page. */
-const OLD_VERSIONS = ['v112', 'v110', 'v108', 'v107'];
+const OLD_VERSIONS = ['v112', 'v108', 'v107'];
 const APP_VERSION_HERE = typeof APP_VERSION !== 'undefined' ? APP_VERSION : null;
 
 /* Texts in the player's language (client/i18n.js, loaded before this file): TX() for our own
@@ -2292,7 +2292,7 @@ window.addEventListener('DOMContentLoaded', () => {
             position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 1001;
             background: #fffbe8; color: #333; border: 2px solid #9d3b2f; border-radius: 6px;
             padding: 8px 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); display: flex; gap: 10px; align-items: center;
-            /* % of the body: the kept versions v102–v110 turn the body on phones held upright (html.turn) */
+            /* % of the body: the kept versions v107 and v108 turn the body on phones held upright (html.turn) */
             width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; font-size: 14px;
         }
         #mp-afk-banner[hidden] { display: none; }
