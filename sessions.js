@@ -65,10 +65,33 @@ const HOST_CONFIG_KEYS = new Set([
     'playerCount', 'kiCount', 'noKi', 'civMode', 'randomCivs', 'turnOrder', 'turnTime',
     'playerBots', 'playerBotLimit', 'playerBotFilter', 'isPublic',
 ]);
+/**
+ * The host's settings (creating a session, lobby:config): only the host's keys, each value
+ * checked in one place. A new object – the payload stays as it came. The custom map is checked
+ * by the engine (sockets/game.js), the rest when the game starts.
+ */
 function cleanHostConfig(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     for (const k of Object.keys(raw)) if (HOST_CONFIG_KEYS.has(k)) out[k] = raw[k];
+    // Empires in all / KI seats: whole numbers in range
+    const int = (v, lo, hi) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : undefined;
+    if (out.playerCount !== undefined) out.playerCount = int(out.playerCount, 2, 8);
+    if (out.kiCount !== undefined) out.kiCount = int(out.kiCount, 0, 7);
+    if (out.randomCivs !== undefined) out.randomCivs = !!out.randomCivs;
+    // F34: nation mode and turn order; randomCivs stays in step for older readers
+    if (out.civMode !== undefined) {
+        if (!CivDraft.CIV_MODES.includes(out.civMode)) delete out.civMode;
+        else out.randomCivs = out.civMode === 'random';
+    } else if (out.randomCivs !== undefined) {
+        out.civMode = out.randomCivs ? 'random' : 'fixed';
+    }
+    if (out.turnOrder !== undefined && !CivDraft.TURN_ORDERS.includes(out.turnOrder)) delete out.turnOrder;
+    if (out.turnTime !== undefined) out.turnTime = config.TURN_TIMES.includes(out.turnTime) ? out.turnTime : 0;
+    // player-bots (playerBotPolicy): on/off, at most so many (null = no limit)
+    if (out.playerBots !== undefined) out.playerBots = out.playerBots === true;
+    if (out.playerBotLimit !== undefined) out.playerBotLimit = int(out.playerBotLimit, 1, 8) || null;
+    for (const k of ['isPublic', 'hexTiles', 'expCivs']) if (out[k] !== undefined) out[k] = out[k] === true;
     // which bots may join (utils/botfilter.js): only a clean copy, null = every bot
     if ('playerBotFilter' in out) out.playerBotFilter = BotFilter.clean(out.playerBotFilter);
     return out;

@@ -19,7 +19,7 @@ const BotFilter = require('../utils/botfilter');
    the turn ends as the player left it (player feedback: the KI must not change what they did in
    time); a player who isn't connected has the KI play the turn. After AFK_AFTER such turns in a
    row the KI keeps the seat until the player hands it back ('turn:reclaim'). */
-const TURN_TIMES = [0, 60, 120, 180, 300, 600];
+const TURN_TIMES = config.TURN_TIMES;
 const AFK_AFTER = config.TURN_TIMER_AFK_AFTER;        // 3 (tests may shorten it)
 const AFK_KI_LEVEL = { ranked: 'schwer', normal: 'mittel' };
 /* Nation draft (F34): a pick has the turn time – without a turn timer this much – and then
@@ -238,28 +238,7 @@ module.exports = function registerHandlers(io) {
             if (!isHost()) return ack({ error: 'Nur der Host kann Einstellungen ändern.' });
             sessions.recordActivity(sessionId);
 
-            // Empires in all / KI seats: whole numbers in range, the rest is checked at the start
-            if (newConfig && typeof newConfig === 'object') {
-                const int = (v, lo, hi) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : undefined;
-                if (newConfig.playerCount !== undefined) newConfig.playerCount = int(newConfig.playerCount, 2, 8);
-                if (newConfig.kiCount !== undefined) newConfig.kiCount = int(newConfig.kiCount, 0, 7);
-                if (newConfig.randomCivs !== undefined) newConfig.randomCivs = !!newConfig.randomCivs;
-                // F34: nation mode and turn order; randomCivs stays in step for older readers
-                if (newConfig.civMode !== undefined) {
-                    if (!CivDraft.CIV_MODES.includes(newConfig.civMode)) delete newConfig.civMode;
-                    else newConfig.randomCivs = newConfig.civMode === 'random';
-                } else if (newConfig.randomCivs !== undefined) {
-                    newConfig.civMode = newConfig.randomCivs ? 'random' : 'fixed';
-                }
-                if (newConfig.turnOrder !== undefined && !CivDraft.TURN_ORDERS.includes(newConfig.turnOrder)) delete newConfig.turnOrder;
-                if (newConfig.turnTime !== undefined) newConfig.turnTime = TURN_TIMES.includes(newConfig.turnTime) ? newConfig.turnTime : 0;
-                // player-bots (sessions.js playerBotPolicy): on/off, at most so many (null = no limit)
-                if (newConfig.playerBots !== undefined) newConfig.playerBots = newConfig.playerBots === true;
-                if (newConfig.playerBotLimit !== undefined) newConfig.playerBotLimit = int(newConfig.playerBotLimit, 1, 8) || null;
-                if (newConfig.isPublic !== undefined) newConfig.isPublic = newConfig.isPublic === true;
-                if (newConfig.hexTiles !== undefined) newConfig.hexTiles = newConfig.hexTiles === true;
-                if (newConfig.expCivs !== undefined) newConfig.expCivs = newConfig.expCivs === true;
-            }
+            // the values are checked in sessions.cleanHostConfig (via updateConfig).
             // A custom map comes from the host's browser: only a checked, clean copy is kept
             if (newConfig && newConfig.customMap !== undefined) {
                 const r = engine.checkCustomMap(newConfig.customMap);
@@ -275,12 +254,11 @@ module.exports = function registerHandlers(io) {
                 const offered = new Set(engine.civsFor(updated).map(c => c.k));
                 const out = session.players.filter(p => p.civ && p.civ !== 'random' && p.civ !== 'zufall' && !offered.has(p.civ));
                 out.forEach(p => { p.civ = 'random'; p.ability = 'random'; });
-                if (out.length) io.to(sessionId).emit('lobby:player:updated', publicPlayers(session));
                 // ready check (F17): new settings have to be confirmed again
-                if (session.players.some(p => p.ready)) {
-                    session.players.forEach(p => { p.ready = false; });
-                    io.to(sessionId).emit('lobby:player:updated', publicPlayers(session));
-                }
+                const wasReady = session.players.some(p => p.ready);
+                session.players.forEach(p => { p.ready = false; });
+                // one update for both
+                if (out.length || wasReady) io.to(sessionId).emit('lobby:player:updated', publicPlayers(session));
             } else {
                 ack({ error: 'Konnte Einstellungen nicht aktualisieren.' });
             }

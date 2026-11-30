@@ -43,6 +43,7 @@ module.exports = {
     // A player who loses the connection in the lobby keeps the seat this long (reload, network
     // drop, phone in the background – R-12); then the seat is freed, a host's lobby handed over
     LOBBY_GRACE_MS: Number(process.env.LOBBY_GRACE_MS) > 0 ? Number(process.env.LOBBY_GRACE_MS) : 45 * 1000,
+    TURN_TIMES: [0, 60, 120, 180, 300, 600],    // turn timer choices in seconds, 0: none
     // Turn timer of live games: the host's seconds are multiplied by this (tests: e.g. 0.05)
     TURN_TIMER_SCALE: Number(process.env.TURN_TIMER_SCALE) > 0 ? Number(process.env.TURN_TIMER_SCALE) : 1,
     // … and after this many timed-out turns in a row the KI keeps the seat (tests: 2 – shorter games)
