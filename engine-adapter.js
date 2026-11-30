@@ -88,7 +88,10 @@ function makeAdapter(engineDir, label) {
                 sandbox.ALL_CIVS = vm.runInContext('typeof ALL_CIVS !== "undefined" ? ALL_CIVS : CIVS', sandbox);
                 sandbox.APP_VERSION = vm.runInContext('typeof APP_VERSION !== "undefined" ? APP_VERSION : "Unknown"', sandbox);
                 sandbox.victoryScore = vm.runInContext('typeof victoryScore === "function" ? victoryScore : null', sandbox);
-            } catch (e) { }
+            } catch (e) {
+                // without them the adapter runs without civ data and victory points – say so
+                console.warn(`[Engine Adapter] Reading CIVS/APP_VERSION/victoryScore of ${label} failed:`, e.message);
+            }
             // Scenes for the clients (utils/scenes.js): every action of a state that has a scene
             // log attached. The KI's planning copies have none, so they record nothing.
             sandbox.__sceneHook = (S, e) => {

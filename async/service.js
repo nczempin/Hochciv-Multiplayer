@@ -582,7 +582,7 @@ async function processResult(g) {
             const i = L.stateIndex(g, seat.slot);
             const isWinner = Array.isArray(over.winners) && over.winners.includes(i);
             let scoreDetails = null;
-            try { scoreDetails = E.victoryScore(S, i) || null; } catch (_) { }
+            try { scoreDetails = E.victoryScore(S, i) || null; } catch (e) { console.warn('[Async] victoryScore failed, scored without details:', e.message); }
             const points = finalPoints(scoreDetails, isWinner);   // × WIN_FACTOR for the winner
             const active = seat.userId && !seat.replaced;
             return {

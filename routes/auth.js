@@ -188,6 +188,7 @@ router.post('/login', loginLimit, (req, res, next) => {
 
             finishLogin(req, res, user);
         } catch (e) {
+            console.error('Login error', e);
             res.status(500).json({ error: 'Internal Server Error' });
         }
     })(req, res, next);
@@ -256,6 +257,7 @@ router.post('/login/email-otp/request', factorLimit, async (req, res) => {
         );
         res.json({ ok: true });
     } catch (err) {
+        console.error('[Auth] Sending the login code failed:', err);
         res.status(500).json({ error: 'Fehler beim Senden' });
     }
 });
@@ -658,6 +660,7 @@ router.get('/oauth-status', async (req, res) => {
         }
         res.json(result);
     } catch (err) {
+        console.error('[Auth] Reading the OAuth providers failed:', err);
         res.json({ google: false, discord: false });
     }
 });
