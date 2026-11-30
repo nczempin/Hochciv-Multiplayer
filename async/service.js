@@ -770,7 +770,7 @@ async function fromLive(hostUser, session, opts) {
     });
     if (!seats.some(s => s.kind === 'human' && s.userId === hostUser.id)) return { error: 'Du spielst in diesem Spiel nicht mit.' };
     const humans = seats.filter(s => s.kind === 'human').length;
-    const mapKey = gc.mapKey === 'random' ? 'plaettchen' : ['0', 'plaettchen', 'marathon', 'eigene'].includes(gc.mapKey) ? gc.mapKey : '0';
+    const mapKey = L.mapKeyOf(gc.mapKey);
     const config = {
         mapKey, civMode: gc.randomCivs ? 'random' : 'fixed', events: !!gc.events, eventMode: gc.eventMode === 'easy' ? 'easy' : 'hard',
         wonders: !!gc.wonders, hexTiles: !!gc.hexTiles, expCivs: !!gc.expCivs, difficulty: engine.kiLevelFor(gc.difficulty), ranked, isPublic: false,

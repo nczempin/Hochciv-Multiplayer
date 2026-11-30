@@ -5,6 +5,7 @@
  *   node tests/quality/gamecore.test.js
  *
  *   · CQ-01 one ranked rule and one seat result for live games and Rundenspiele (game-core/)
+ *   · CQ-03 Rundenspiele take random as the tile map, so ranked works as in live games
  *   · CQ-11 one KI placement with the bot fallback
  *   · CQ-12 penalties booked through Rating.penalize, in one transaction
  *   · CQ-18 async/service.js and sockets/game.js require their modules at load time
@@ -54,6 +55,18 @@ function cq01() {
         'CQ-01 seatResult: very old engines ({ id: civ })');
     ok(['sockets/game.js', 'async/service.js'].every(f => /seatResult\(/.test(src(f)) && !/finalPoints\(/.test(src(f))),
         'CQ-01 live and Rundenspiel share the seat result');
+}
+
+// ── CQ-03 ────────────────────────────────────────────────────────────────────
+function cq03() {
+    const L = require('../../async/logic');
+    ok(L.mapKeyOf('random') === 'plaettchen' && L.mapKeyOf('plaettchen') === 'plaettchen' && L.mapKeyOf('marathon') === 'marathon'
+        && L.mapKeyOf('nope') === '0', 'CQ-03 Rundenspiele: random is the tile map, unknown keys the classic one');
+    const create = mapKey => L.create({ id: 'u1', username: 'A' }, { config: { mapKey, ranked: true, playerCount: 2, kiCount: 0 } });
+    const r = create('random');
+    ok(!r.error && r.g.config.mapKey === 'plaettchen' && r.g.config.ranked, 'CQ-03 a ranked Rundenspiel on random, as in a live game', r.error);
+    ok(create('0').error === 'Gewertete Spiele werden auf der Plättchenkarte gespielt.', 'CQ-03 the classic map still is not ranked');
+    ok(/L\.mapKeyOf\(gc\.mapKey\)/.test(src('async/service.js')), 'CQ-03 fromLive uses the same map rule');
 }
 
 // ── CQ-11 ────────────────────────────────────────────────────────────────────
@@ -115,6 +128,7 @@ function cq18() {
 (async () => {
     cq01();
     cq18();
+    cq03();
     cq11();
     await cq12();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');

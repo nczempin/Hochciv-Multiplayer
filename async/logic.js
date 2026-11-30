@@ -32,7 +32,7 @@
  * (draft / randomDraft, status 'civdraft'). Games without turnOrder keep the classic rules.
  */
 const appConfig = require('../config');
-const { rankedError } = require('../game-core/ranked');
+const { isTileMap, rankedError } = require('../game-core/ranked');
 const { autoPlaceSeat } = require('../game-core/placement');
 const engine = require('../engine-adapter');
 const { renameInState } = require('../utils/rename');
@@ -53,6 +53,8 @@ const ENG = g => engine.forVersion(engineVersionOf(g));
 const tileOpts = on => on ? { hex: true, shape: 'tri14' } : {};
 
 const MAP_KEYS = ['0', 'plaettchen', 'marathon', 'eigene'];
+/** The map of a Rundenspiel: 'random' (the live lobby's name of the tile map) is the tile map, unknown keys the classic one. */
+const mapKeyOf = key => isTileMap(key) ? 'plaettchen' : MAP_KEYS.includes(key) ? key : '0';
 const KI_TAKEOVER_LEVEL = { ranked: 'schwer', normal: 'mittel' };
 const MMR_PENALTY = 15;
 /** Time per turn a host can pick for a Rundenspiel (days). */
@@ -164,7 +166,7 @@ function create(host, opts) {
     if (!engine.ensureEngineLoaded()) return { error: 'Die Spiel-Engine ist noch nicht bereit.' };
     const raw = (opts && opts.config) || {};
     const config = {
-        mapKey: MAP_KEYS.includes(raw.mapKey) ? raw.mapKey : '0',
+        mapKey: mapKeyOf(raw.mapKey),
         civMode: CivDraft.CIV_MODES.includes(raw.civMode) ? raw.civMode : 'fixed',
         turnOrder: CivDraft.TURN_ORDERS.includes(raw.turnOrder) ? raw.turnOrder : 'classic',
         events: !!raw.events,
@@ -1083,5 +1085,5 @@ function view(g, userId) {
 module.exports = {
     create, createLadderGame, join, leave, cancel, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
     civDraftPick, waitingOn, summary, view, freeSeats, playerBotRoom, seatOf, stateIndex, isFree, engineVersionOf, ENG, summaryText,
-    MMR_PENALTY, TURN_DAYS,
+    MMR_PENALTY, TURN_DAYS, mapKeyOf,
 };
