@@ -187,8 +187,10 @@ function joinSession(joinCode, password, playerInfo, opts) {
     let fallbackName = cleanName(playerInfo.name, `Spieler ${playerIndex + 1}`);
 
     // Safety check for duplicate names upon initial join to prevent reconnect mixing
-    if (session.players.some(p => p.name === fallbackName)) {
-        fallbackName = fallbackName + " (2)";
+    // (counts up until the name is free: Anna, Anna (2), Anna (3), …)
+    const baseName = fallbackName;
+    for (let n = 2; session.players.some(p => p.name === fallbackName); n++) {
+        fallbackName = `${baseName} (${n})`;
     }
 
     // a spectator who takes a free seat stops watching
@@ -440,7 +442,7 @@ function updatePlayer(sessionId, playerIndex, updates) {
         player.ability = ability;
     }
     // Turn position (F34, turn order 'pick'): 0-based, null = none; the socket checks it is free
-    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < 8 ? updates.pos : null;
+    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < config.MAX_PLAYERS ? updates.pos : null;
     return true;
 }
 

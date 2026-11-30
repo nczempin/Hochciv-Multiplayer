@@ -10,12 +10,12 @@
  */
 const { Op } = require('sequelize');
 const crypto = require('crypto');
-const { AsyncGame, User, sequelize } = require('../models');
+const { AsyncGame, User, ReplayFrame, sequelize } = require('../models');
 const L = require('./logic');
 const engine = require('../engine-adapter');
 const { notify } = require('../utils/notify');
 const Rating = require('../utils/rating');
-const { finalPoints } = require('../utils/score');
+const { seatResult } = require('../game-core/result');
 const chatLib = require('../utils/chat');
 const reports = require('../utils/reports');
 const terms = require('../utils/terms');
@@ -30,6 +30,10 @@ const Summary = require('../utils/summary');
 const Scenes = require('../utils/scenes');
 const Discord = require('../utils/discord');
 const BotFilter = require('../utils/botfilter');
+// the arena ladder and the weekly challenge call back into this module – they require it when
+// they need it, so both can be required here at load time (CQ-18 of the code quality review)
+const Ladder = require('./ladder');
+const Challenge = require('../utils/challenge');
 
 const DAY = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = Number(process.env.ASYNC_TIMEOUT_MS) || 7 * DAY;
@@ -575,15 +579,11 @@ async function broadcast(g) {
 async function processResult(g) {
     const S = g.state;
     const E = L.ENG(g).getEngine();      // score with the rules the game was played with
-    const over = S.over || {};
     const ranked = !!g.config.ranked;
     try {
         const players = g.seats.map(seat => {
-            const i = L.stateIndex(g, seat.slot);
-            const isWinner = Array.isArray(over.winners) && over.winners.includes(i);
-            let scoreDetails = null;
-            try { scoreDetails = E.victoryScore(S, i) || null; } catch (e) { console.warn('[Async] victoryScore failed, scored without details:', e.message); }
-            const points = finalPoints(scoreDetails, isWinner);   // × WIN_FACTOR for the winner
+            // winner, victory score and points (× WIN_FACTOR for the winner), as in a live game
+            const { isWinner, scoreDetails, points } = seatResult(E, S, L.stateIndex(g, seat.slot), seat.civ);
             const active = seat.userId && !seat.replaced;
             return {
                 dbUserId: active ? seat.userId : null,
@@ -615,7 +615,7 @@ async function processResult(g) {
                     gameId: created.id, replay: false };
                 await sequelize.query(`UPDATE async_games SET data = jsonb_set(data, '{result}', CAST(:result AS jsonb)) WHERE id = :id`,
                     { replacements: { result: JSON.stringify(result), id: g.id }, transaction });
-                if (g.config.arenaLadder) await require('./ladder').book(g, result.winners, transaction);   // the arena standings
+                if (g.config.arenaLadder) await Ladder.book(g, result.winners, transaction);   // the arena standings
             },
         });
         g.result = result;
@@ -627,11 +627,11 @@ async function processResult(g) {
         }
         Facts.storeLater(game.id);                     // overall statistics (utils/facts.js), from the replay
         if (g.config.challenge) {
-            try { await require('../utils/challenge').recordResult(g, players, game.id); }
+            try { await Challenge.recordResult(g, players, game.id); }
             catch (err) { console.error(`[Challenge] Result of ${g.id} failed:`, err); }
         }
         g.result = { ...result, replay };
-        if (g.config.arenaLadder) require('./ladder').changed();
+        if (g.config.arenaLadder) Ladder.changed();
     } catch (err) {
         console.error(`[Async] Result processing failed for ${g.id}:`, err);
         // nothing was booked: the sweep tries again (retryResults)
@@ -659,14 +659,9 @@ async function retryResults() {
     }
 }
 
-/** 7-day takeover in a ranked game: a fixed −15 MMR, counts as a played (lost) game. */
+/** 7-day takeover in a ranked game: a fixed −15 MMR, counts as a played (lost) game – for all in one transaction. */
 async function applyPenalties(userIds) {
-    for (const id of userIds) {
-        await User.update({
-            mmr: sequelize.literal(`GREATEST("mmr" - ${L.MMR_PENALTY}, 0)`),
-            gamesPlayed: sequelize.literal('"gamesPlayed" + 1'),
-        }, { where: { id } });
-    }
+    await Rating.penalize(userIds, L.MMR_PENALTY);
 }
 
 // ── Public API (routes / sockets) ─────────────────────────────────────────────
@@ -718,7 +713,7 @@ async function createLadderGame(a, b, options) {
     g.reminded = false;
     const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: a.id }, rowFields(g)));
     g.id = row.id;
-    await require('./ladder').enter(g).catch(err => console.error('[Ladder] Standings row:', err.message));
+    await Ladder.enter(g).catch(err => console.error('[Ladder] Standings row:', err.message));
     cacheCreated(g);
     notify(L.waitingOn(g).userIds, { type: 'turn', gameId: g.id,
         subject: 'Du bist am Zug', text: 'Lege dein Startplättchen in deinem Rundenspiel.' });
@@ -775,7 +770,7 @@ async function fromLive(hostUser, session, opts) {
     });
     if (!seats.some(s => s.kind === 'human' && s.userId === hostUser.id)) return { error: 'Du spielst in diesem Spiel nicht mit.' };
     const humans = seats.filter(s => s.kind === 'human').length;
-    const mapKey = gc.mapKey === 'random' ? 'plaettchen' : ['0', 'plaettchen', 'marathon', 'eigene'].includes(gc.mapKey) ? gc.mapKey : '0';
+    const mapKey = L.mapKeyOf(gc.mapKey);
     const config = {
         mapKey, civMode: gc.randomCivs ? 'random' : 'fixed', events: !!gc.events, eventMode: gc.eventMode === 'easy' ? 'easy' : 'hard',
         wonders: !!gc.wonders, hexTiles: !!gc.hexTiles, expCivs: !!gc.expCivs, difficulty: engine.kiLevelFor(gc.difficulty), ranked, isPublic: false,
@@ -803,7 +798,6 @@ async function fromLive(hostUser, session, opts) {
     // the replay so far: the live frames become the Rundenspiel's frame rows (utils/replay.js)
     const rec = session.replay;
     if (rec && rec.frames && rec.frames.length) {
-        const { ReplayFrame } = require('../models');
         await ReplayFrame.bulkCreate(rec.frames.map((data, seq) => ({ gameKey: g.id, seq, data })));
         g.replay = { key: rec.key, seq: rec.frames.length };
     }
@@ -950,7 +944,7 @@ async function list(user) {
     try {
         const hit = lists.get(user.id);
         if (hit && hit.value && hit.gen === publicGen && Date.now() - hit.at < LIST_TTL_MS) {
-            if (Bots.isBot(user)) require('./ladder').seen(user);
+            if (Bots.isBot(user)) Ladder.seen(user);
             return hit.value;
         }
         // a save while it is computed drops `mark` – then the answer is not kept
@@ -1020,7 +1014,7 @@ async function listOf(user) {
         // Spectator mode: public games that are being played, to watch
         listRows(`"isPublic" AND status = 'playing' AND NOT (${ME})`, [user.id], 20),
     ]);
-    if (Bots.isBot(u)) require('./ladder').seen(u);     // a bot that asks for its games is there to play
+    if (Bots.isBot(u)) Ladder.seen(u);     // a bot that asks for its games is there to play
     const sum = row => summarize(row, bot);
     return {
         notifyEmail: u ? u.notifyEmail : true,
@@ -1236,7 +1230,7 @@ function init(ioServer) {
     const t = setInterval(sweep, SWEEP_MS);
     t.unref();
     setTimeout(() => { resume().then(sweep); }, 15000).unref();
-    require('./ladder').start();
+    Ladder.start();
 }
 
 async function setNotifyEmail(user, on) {
