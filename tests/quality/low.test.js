@@ -113,11 +113,43 @@ function cq26() {
     sessions.removeSession(r.sessionId);
 }
 
+// ── CQ-28 ────────────────────────────────────────────────────────────────────
+function cq28() {
+    const os = require('os');
+    const { execFileSync } = require('child_process');
+    const b = src('scripts/build-public.js');
+    ok(/fs\.cpSync\(/.test(b) && !/function copyDir/.test(b), 'CQ-28 build-public copies with fs.cpSync');
+
+    // the tags in the order inject.js loads them (its ORDER list)
+    const inj = src('inject.js');
+    const tagOf = Object.fromEntries([...inj.matchAll(/^const (\w+) = '(<script src="[^"]+"><\/script>)';/gm)].map(m => [m[1], m[2]]));
+    const tags = inj.match(/const ORDER = \[([^\]]+)\]/)[1].split(',').map(n => tagOf[n.trim()]);
+    const run = html => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cq28-'));
+        fs.writeFileSync(path.join(dir, 'index.html'), html);
+        execFileSync(process.execPath, [path.join(ROOT, 'inject.js'), dir], { stdio: 'pipe' });
+        const out = fs.readFileSync(path.join(dir, 'index.html'), 'utf8').replace(/\?v=[^"]*"/g, '"');
+        fs.rmSync(dir, { recursive: true, force: true });
+        return out;
+    };
+    const order = html => tags.map(t => html.indexOf(t));
+    const sorted = a => a.every(x => x !== -1) && a.every((x, i) => !i || x > a[i - 1]);
+    const fresh = run('<html><head></head><body>\n<script src="js/game.js"></script>\n</body></html>');
+    ok(sorted(order(fresh)), 'CQ-28 a fresh page gets every tag in order');
+    // a page patched before i18n.js, logtext.js and fx.js existed
+    const partial = fresh.replace(tags[1] + '\n', '').replace(tags[2] + '\n', '').replace(tags[tags.length - 1] + '\n', '');
+    const again = run(partial);
+    ok(sorted(order(again)), 'CQ-28 a partly patched page gets the missing tags in their place',
+        order(again).join(','));
+    ok(run(again) === again, 'CQ-28 a second run changes nothing');
+}
+
 (async () => {
     cq22();
     cq24();
     cq25();
     cq26();
+    cq28();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
