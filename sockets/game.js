@@ -3,6 +3,7 @@ const engine = require('../engine-adapter');
 const Rating = require('../utils/rating');
 const { isTileMap, rankedError } = require('../game-core/ranked');
 const { seatResult } = require('../game-core/result');
+const { autoPlaceSeat } = require('../game-core/placement');
 const config = require('../config');
 const chat = require('../utils/chat');
 const reports = require('../utils/reports');
@@ -953,9 +954,7 @@ function launch(io, session, { freeCivs, isPlaettchen, isMarathon }) {
             plan.seats.forEach(seat => {
                 const spl = session.players[seat.idx];
                 if (spl && spl.kind === 'ki') {
-                    const err = typeof engineApi.kiPlaceSeat === 'function'
-                        ? engineApi.kiPlaceSeat(plan, seat, { civ: spl.civ, ability: spl.ability }, session.gameConfig.setup) : 'no ki';
-                    if (err) engineApi.botPlaceSeat(plan, seat, rnd);
+                    autoPlaceSeat(engineApi, plan, seat, { civ: spl.civ, ability: spl.ability }, session.gameConfig.setup, rnd);
                 } else if (spl && spl.kind === 'bot') {
                     engineApi.botPlaceSeat(plan, seat, rnd);
                 } else {
@@ -1318,9 +1317,7 @@ function placementTimeout(io, session) {
     for (const seat of st.humanSeats) {
         if (seat.cell != null) continue;
         const lp = session.players[seat.idx] || {};
-        const err = typeof E.kiPlaceSeat === 'function'
-            ? E.kiPlaceSeat(st.plan, seat, { civ: lp.civ, ability: lp.ability }, session.gameConfig.setup) : 'no ki';
-        if (err) E.botPlaceSeat(st.plan, seat, st.rnd);
+        autoPlaceSeat(E, st.plan, seat, { civ: lp.civ, ability: lp.ability }, session.gameConfig.setup, st.rnd);
         st.placedCount++;
         console.log(`[Turn timer] Session ${session.id}: placing time up, the KI placed the start tile of ${lp.name || seat.idx}`);
     }

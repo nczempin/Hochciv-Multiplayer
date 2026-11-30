@@ -5,6 +5,7 @@
  *   node tests/quality/gamecore.test.js
  *
  *   · CQ-01 one ranked rule and one seat result for live games and Rundenspiele (game-core/)
+ *   · CQ-11 one KI placement with the bot fallback
  */
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +13,7 @@ const config = require('../../config');
 const { rankedError, isTileMap } = require('../../game-core/ranked');
 const { seatResult } = require('../../game-core/result');
 const { finalPoints } = require('../../utils/score');
+const { autoPlaceSeat } = require('../../game-core/placement');
 
 const ROOT = path.join(__dirname, '..', '..');
 const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -52,8 +54,28 @@ function cq01() {
         'CQ-01 live and Rundenspiel share the seat result');
 }
 
+// ── CQ-11 ────────────────────────────────────────────────────────────────────
+function cq11() {
+    const calls = [];
+    const E = ki => ({
+        ...(ki ? { kiPlaceSeat: (plan, seat, pick, setup) => { calls.push(['ki', pick.civ, setup]); return ki === 'fail' ? 'nothing' : null; } } : {}),
+        botPlaceSeat: (plan, seat, rnd) => calls.push(['bot', rnd]),
+    });
+    autoPlaceSeat(E('ok'), {}, {}, { civ: 'rom' }, 'S', 'R');
+    ok(JSON.stringify(calls) === JSON.stringify([['ki', 'rom', 'S']]), 'CQ-11 the KI places');
+    calls.length = 0;
+    autoPlaceSeat(E('fail'), {}, {}, { civ: 'rom' }, 'S', 'R');
+    ok(JSON.stringify(calls) === JSON.stringify([['ki', 'rom', 'S'], ['bot', 'R']]), 'CQ-11 bot rules when the KI finds nothing');
+    calls.length = 0;
+    autoPlaceSeat(E(null), {}, {}, { civ: 'rom' }, 'S', 'R');
+    ok(JSON.stringify(calls) === JSON.stringify([['bot', 'R']]), 'CQ-11 bot rules for engines without kiPlaceSeat');
+    const copies = ['sockets/game.js', 'async/logic.js'].filter(f => /kiPlaceSeat/.test(src(f)));
+    ok(copies.length === 0, 'CQ-11 no copies of the fallback left', copies.join(', '));
+}
+
 (async () => {
     cq01();
+    cq11();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

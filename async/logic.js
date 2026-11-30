@@ -33,6 +33,7 @@
  */
 const appConfig = require('../config');
 const { rankedError } = require('../game-core/ranked');
+const { autoPlaceSeat } = require('../game-core/placement');
 const engine = require('../engine-adapter');
 const { renameInState } = require('../utils/rename');
 const Summary = require('../utils/summary');
@@ -601,11 +602,8 @@ function startPrephase(g) {
         const rnd = ENG(g).getEngine().mapRng(seed + 12345);
         plan.seats.forEach(ps => {
             const seat = g.seats[ps.idx];
-            if (seat.kind === 'ki') {
-                const err = typeof ENG(g).getEngine().kiPlaceSeat === 'function'
-                    ? ENG(g).getEngine().kiPlaceSeat(plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup) : 'no ki';
-                if (err) ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
-            } else if (seat.kind === 'bot') ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
+            if (seat.kind === 'ki') autoPlaceSeat(ENG(g).getEngine(), plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup, rnd);
+            else if (seat.kind === 'bot') ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
         });
         g.pre = { plan: deepCopy(plan) };
         g.status = 'placement';
@@ -864,9 +862,7 @@ function timeout(g) {
             const seat = g.seats[ps.idx];
             if (ps.cell != null || seat.kind !== 'human') continue;
             takeOver(seat);
-            const err = typeof ENG(g).getEngine().kiPlaceSeat === 'function'
-                ? ENG(g).getEngine().kiPlaceSeat(plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup) : 'no ki';
-            if (err) ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
+            autoPlaceSeat(ENG(g).getEngine(), plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup, rnd);
         }
         if (plan.seats.every(x => x.cell != null)) finishPlacement(g);
     } else if (g.status === 'draft') {
