@@ -21,56 +21,40 @@ const GameStats = require('../utils/gamestats');
 const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const limit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const limit = rateLimitLib.perMinute(60);
 
 router.get('/:id', limit, async (req, res) => {
-    try {
-        if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
-        const g = await Game.findByPk(req.params.id);
-        if (!g) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
-        res.json({
-            id: g.id,
-            matchDate: g.matchDate,
-            version: g.version,
-            rounds: g.durationRounds,
-            players: (g.participants || []).map(p => ({
-                name: p.name, userId: p.dbUserId || null, civ: p.civ, isBot: !!p.isBot,
-                points: p.points || 0, isWinner: !!p.isWinner, mmrShift: p.mmrShift != null ? p.mmrShift : null,
-            })),
-            stats: g.stats || null,
-            // nation names and colours, wonder names – for pages without the game (account page)
-            names: { civ: GameStats.names().civ, wonder: Object.fromEntries(GameStats.names().wonder.map(w => [w[0], [w[1], w[2]]])) },
-            replay: !!(await Replay.count({ where: { gameId: g.id } })),
-        });
-    } catch (err) {
-        console.error('[Games]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
+    const g = await Game.findByPk(req.params.id);
+    if (!g) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
+    res.json({
+        id: g.id,
+        matchDate: g.matchDate,
+        version: g.version,
+        rounds: g.durationRounds,
+        players: (g.participants || []).map(p => ({
+            name: p.name, userId: p.dbUserId || null, civ: p.civ, isBot: !!p.isBot,
+            points: p.points || 0, isWinner: !!p.isWinner, mmrShift: p.mmrShift != null ? p.mmrShift : null,
+        })),
+        stats: g.stats || null,
+        // nation names and colours, wonder names – for pages without the game (account page)
+        names: { civ: GameStats.names().civ, wonder: Object.fromEntries(GameStats.names().wonder.map(w => [w[0], [w[1], w[2]]])) },
+        replay: !!(await Replay.count({ where: { gameId: g.id } })),
+    });
 });
 
 router.get('/:id/replay', limit, async (req, res) => {
-    try {
-        if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
-        const r = await Replay.findByPk(req.params.id);
-        if (!r) return res.status(404).json({ error: 'Für dieses Spiel gibt es keine Wiederholung.' });
-        res.set('Content-Type', 'application/json; charset=utf-8');
-        res.set('Cache-Control', 'private, max-age=3600');
-        res.set('Vary', 'Accept-Encoding');
-        if (/\bbr\b/.test(req.headers['accept-encoding'] || '')) {
-            res.set('Content-Encoding', 'br');
-            return res.end(r.data);
-        }
-        res.end(zlib.brotliDecompressSync(r.data));      // plain http (localhost) – browsers send br only over https
-    } catch (err) {
-        console.error('[Games] Replay', err);
-        res.status(500).json({ error: 'Serverfehler' });
+    if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
+    const r = await Replay.findByPk(req.params.id);
+    if (!r) return res.status(404).json({ error: 'Für dieses Spiel gibt es keine Wiederholung.' });
+    res.set('Content-Type', 'application/json; charset=utf-8');
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.set('Vary', 'Accept-Encoding');
+    if (/\bbr\b/.test(req.headers['accept-encoding'] || '')) {
+        res.set('Content-Encoding', 'br');
+        return res.end(r.data);
     }
+    res.end(zlib.brotliDecompressSync(r.data));      // plain http (localhost) – browsers send br only over https
 });
 
 module.exports = router;

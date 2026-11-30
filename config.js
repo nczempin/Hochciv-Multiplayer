@@ -22,15 +22,17 @@ if (RAW_BASE_URL) {
 }
 
 module.exports = {
+    // the game and ranking constants the game page shares (WIN_FACTOR, TURN_TIMES, MAX_RANKED_EMPIRES,
+    // MMR_PENALTY, KI_TAKEOVER_LEVEL, BASE_MMR) – client/constants.js
+    ...require('./client/constants'),
     PORT: process.env.PORT || 3000,
     BASE_URL: BASE_URL || 'http://localhost:3000',
     WEBAUTHN,
     JOIN_CODE_LENGTH: 6,
     PASSWORD_LENGTH: 6,        // 6-digit numeric password
     MAX_PLAYERS: 8,              // empires per game (the tile map and custom maps go up to 8)
-    // Ranked games: only on the tile map, with at most this many empires (player feedback:
-    // the original map and 4+ empires aren't fair yet)
-    MAX_RANKED_EMPIRES: 3,
+    // Ranked games: only on the tile map, with at most MAX_RANKED_EMPIRES empires (client/constants.js;
+    // player feedback: the original map and 4+ empires aren't fair yet)
     MAX_SESSIONS: 500,         // in-memory lobbies/games at once
     MAX_NAME_LENGTH: 30,
     MAX_SPECTATORS: 20,        // watching a live game without a seat
@@ -43,7 +45,6 @@ module.exports = {
     // A player who loses the connection in the lobby keeps the seat this long (reload, network
     // drop, phone in the background – R-12); then the seat is freed, a host's lobby handed over
     LOBBY_GRACE_MS: Number(process.env.LOBBY_GRACE_MS) > 0 ? Number(process.env.LOBBY_GRACE_MS) : 45 * 1000,
-    TURN_TIMES: [0, 60, 120, 180, 300, 600],    // turn timer choices in seconds, 0: none
     // Turn timer of live games: the host's seconds are multiplied by this (tests: e.g. 0.05)
     TURN_TIMER_SCALE: Number(process.env.TURN_TIMER_SCALE) > 0 ? Number(process.env.TURN_TIMER_SCALE) : 1,
     // … and after this many timed-out turns in a row the KI keeps the seat (tests: 2 – shorter games)

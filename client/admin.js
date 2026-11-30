@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ACC.drawWho(currentUser);
     document.querySelectorAll('.admin-tab').forEach(el => el.hidden = false);
     const readOnly = ACC.isReviewAdmin(currentUser);      // sees everything, changes nothing
-    if (currentUser.role === 'superadmin' || readOnly) document.querySelectorAll('.superadmin-tab').forEach(el => el.hidden = false);
+    if (ACC.can(currentUser, 'admin.super') || readOnly) document.querySelectorAll('.superadmin-tab').forEach(el => el.hidden = false);
     if (readOnly) {
         document.body.classList.add('admin-readonly');
         document.getElementById('admin-readonly-note').hidden = false;

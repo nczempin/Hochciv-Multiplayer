@@ -16,7 +16,7 @@
     if (window.PAUSE) return;
     const $ = id => document.getElementById(id);
     const tx = (de, ...a) => HC_I18N.t(de, ...a);
-    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = MPUtil.esc;
 
     const PAUSE = {
         attach: function (socket) {

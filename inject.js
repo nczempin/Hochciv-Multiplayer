@@ -30,11 +30,15 @@ const jsPath = path.join(dir, 'js', 'mp.js');
 
 const SOCKET_IO = '<script src="/socket.io/socket.io.min.js"></script>';
 // Multiplayer texts in the player's language – before profile.js and mp.js, which use them
+// Shared client helpers (client/util.js: MPUtil.esc, MPUtil.api) – first, every script below uses them
+const UTIL = '<script src="/client/util.js"></script>';
 const I18N = '<script src="/client/i18n.js"></script>';
 // The game log in the player's language (after client/i18n.js, before mp.js, which uses it)
 const LOGTEXT_JS = '<script src="/client/logtext.js"></script>';
 const PROFILE = '<script src="/client/profile.js"></script>';
 const MP = '<script src="js/mp.js"></script>';
+// The game constants of the server (window.MP_CONSTANTS) – before mp.js, which reads them
+const CONSTANTS = '<script src="/client/constants.js"></script>';
 // In-game chat (after mp.js, which it uses)
 const CHAT = '<script src="/client/chat.js"></script>';
 // The popup for the terms of use (after mp.js, whose login and lobby it wraps)
@@ -104,7 +108,7 @@ if (fs.existsSync(htmlPath)) {
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
     // The order the scripts load in. A missing tag goes right after the nearest one before it on
     // the page (or before the nearest one after it), so a partly patched page keeps this order.
-    const ORDER = [SOCKET_IO, I18N, LOGTEXT_JS, PROFILE, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
+    const ORDER = [SOCKET_IO, UTIL, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
     ORDER.forEach((tag, i) => {
         if (html.includes(tag)) return;
         const prev = ORDER.slice(0, i).reverse().find(t => html.includes(t));

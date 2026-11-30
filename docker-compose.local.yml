@@ -115,6 +115,7 @@ services:
       - ./models:/app/models
       - ./utils:/app/utils
       - ./async:/app/async
+      - ./game-core:/app/game-core
       - ./maps:/app/maps
       # the game itself (rebuilt into public/ at every start)
       - ./HochCiv:/app/HochCiv

@@ -15,7 +15,7 @@
     'use strict';
     if (window.RANKING) return;
     const $ = id => document.getElementById(id);
-    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = MPUtil.esc;
     const T = (de, ...a) => HC_I18N.t(de, ...a);
     // season bounds are UTC midnights: shown as UTC dates (a season ending 1 Jan runs "until 31.12.")
     const fmtDate = d => new Date(d).toLocaleDateString(HC_I18N.locale(), { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });

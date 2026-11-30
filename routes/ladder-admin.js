@@ -1,11 +1,12 @@
 const express = require('express');
 const Ladder = require('../async/ladder');
+const { can } = require('../utils/roles');
 const router = express.Router();
 
 // Scope the ladder's permissions to this router so an organizer need not inherit global Admin.
 function ladderAccess(user) {
-    if (user.role === 'admin' || user.role === 'superadmin') return 'manage';
-    if (user.role === 'reviewadmin') return 'read';
+    if (can(user, 'admin.manage')) return 'manage';
+    if (can(user, 'admin.view')) return 'read';
     return null;
 }
 
@@ -20,33 +21,18 @@ router.use((req, res, next) => {
 });
 
 router.get('/', async (req, res) => {
-    try {
-        res.json({ ...await Ladder.settings(), canManage: res.locals.canManageLadder });
-    } catch (err) {
-        console.error('[Ladder]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    res.json({ ...await Ladder.settings(), canManage: res.locals.canManageLadder });
 });
 
 router.get('/status', async (req, res) => {
-    try {
-        res.json(await Ladder.status());
-    } catch (err) {
-        console.error('[Ladder]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    res.json(await Ladder.status());
 });
 
 router.post('/', async (req, res) => {
-    try {
-        const settings = await Ladder.configure(req.body, req.user.username);
-        if (settings.error) return res.status(400).json({ error: settings.error });
-        console.log(`[Ladder] ${req.user.username} (${req.user.role}): ${JSON.stringify(settings)}`);
-        res.json(settings);
-    } catch (err) {
-        console.error('[Ladder]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    const settings = await Ladder.configure(req.body, req.user.username);
+    if (settings.error) return res.status(400).json({ error: settings.error });
+    console.log(`[Ladder] ${req.user.username} (${req.user.role}): ${JSON.stringify(settings)}`);
+    res.json(settings);
 });
 
 module.exports = router;

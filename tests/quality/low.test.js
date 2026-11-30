@@ -43,7 +43,7 @@ function cq22() {
     sessions.removeSession(r.sessionId);
 
     const g = src('sockets/game.js');
-    const handler = g.slice(g.indexOf("on(socket, 'lobby:config'"), g.indexOf("on(socket, 'lobby:player:update'"));
+    const handler = g.slice(g.indexOf("'lobby:config'"), g.indexOf("'lobby:player:update'"));
     ok(!/newConfig\.\w+ = /.test(handler) && (handler.match(/emit\('lobby:player:updated'/g) || []).length === 1,
         'CQ-22 lobby:config writes nothing into the payload and emits one player update');
 }
@@ -96,8 +96,8 @@ function cq26() {
     const g = src('sockets/game.js');
     const fn = g.slice(g.indexOf('async function processGameOverMmr('), g.indexOf('async function convertAllOnShutdown('));
     const loop = fn.slice(fn.indexOf('for (let i = 0; i < session.players.length'), fn.indexOf('playersData.push'));
-    ok(/processGameOverMmr\(session, io, isRanked = false\)/.test(fn) && !/const over\b/.test(loop) && /const over\b/.test(fn),
-        'CQ-26 processGameOverMmr reads S.over once and the id from the session');
+    ok(/processGameOverMmr\(session, io, isRanked = false\)/.test(fn) && !/\.over\b/.test(loop) && /seatResult\(/.test(loop),
+        'CQ-26 processGameOverMmr: S.over only through seatResult, the id from the session');
     ok(!/processGameOverMmr\([^)]*session\.id/.test(g + src('tests/score/finish-game.js')), 'CQ-26 no caller passes the id any more');
 
     const s = src('sessions.js');
