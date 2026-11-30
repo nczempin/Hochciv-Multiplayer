@@ -26,13 +26,7 @@ const rateLimitLib = require('../utils/rateLimit');
 
 // IP limits against brute force – one per group of endpoints, so that one group (e.g. many logins
 // behind a shared address) doesn't lock the others (registration, password reset, second factor)
-const ipLimit = max => rateLimitLib({
-    windowMs: 60 * 1000, // 1 minute
-    max,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false
-});
+const ipLimit = max => rateLimitLib.perMinute(max);
 const registerLimit = ipLimit(15);     // register, activate
 const loginLimit = ipLimit(15);        // password login
 const factorLimit = ipLimit(15);       // second factor: e-mail code, authenticator, passkey
@@ -197,13 +191,7 @@ router.post('/login', loginLimit, (req, res, next) => {
 // Bot accounts (utils/bots.js): { token } in the body or "Authorization: Bearer <token>" → a normal
 // session, so the bot's socket connections are logged in like a player's
 // own limit: one owner may run several bots from one address; a token can't be guessed anyway
-const botRateLimit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 30,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false
-});
+const botRateLimit = rateLimitLib.perMinute(30);
 router.post('/bot', botRateLimit, async (req, res) => {
     const header = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '');
     const token = str(req.body && req.body.token, 200) || (header && header[1].length <= 200 ? header[1] : null);

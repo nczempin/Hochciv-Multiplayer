@@ -20,13 +20,7 @@ const { disconnectSessions } = require('../utils/detachUser');
 router.use(isAuthenticated, noBots);
 
 // Password / code guesses and e-mails sent: limit per IP
-const rateLimit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 10,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false
-});
+const rateLimit = rateLimitLib.perMinute(10);
 
 /**
  * Accounts with a password confirm changes with it (checkCurrentPassword). Accounts without one

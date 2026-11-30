@@ -8,30 +8,13 @@ const service = require('../async/service');
 const serverState = require('../utils/serverState');
 const ladder = require('../async/ladder');
 
-function isAuthenticated(req, res, next) {
-    if (req.isAuthenticated && req.isAuthenticated()) return next();
-    res.status(401).json({ error: 'Rundenspiele gibt es nur mit Anmeldung.' });
-}
-router.use(isAuthenticated);
+router.use(require('../utils/auth').requireLogin('Rundenspiele gibt es nur mit Anmeldung.'));
 // per account: creating games and inviting send e-mails and push messages
-router.use(require('../utils/rateLimit')({
-    windowMs: 60 * 1000,
-    max: 60,
-    keyGenerator: req => 'u:' + req.user.id,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-}));
+router.use(require('../utils/rateLimit').perMinute(60, { keyGenerator: req => 'u:' + req.user.id }));
 // limits per account (utils/account-limits.js): the game list, a bot's other calls
 router.use(require('../utils/account-limits').asyncRoutes);
 
-const send = (res, p) => p.then(r => {
-    if (r && r.error) return res.status(400).json(r);
-    res.json(r || { ok: true });
-}).catch(err => {
-    console.error('[Async API]', err);
-    res.status(500).json({ error: 'Serverfehler' });
-});
+const send = require('../utils/http').sendResult('[Async API]');
 
 // List: own games, invitations, open public games
 router.get('/', (req, res) => send(res, service.list(req.user)));

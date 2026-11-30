@@ -15,27 +15,11 @@ const friends = require('../utils/friends');
 
 const router = express.Router();
 // per account (players behind one router share an IP), guests by IP
-const limit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    keyGenerator: (req, res) => (req.user ? 'u:' + req.user.id : rateLimitLib.ipKeyGenerator(req.ip)),
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const limit = rateLimitLib.perMinute(60, { keyGenerator: (req, res) => (req.user ? 'u:' + req.user.id : rateLimitLib.ipKeyGenerator(req.ip)) });
 router.use(limit);
-router.use((req, res, next) => {
-    if (req.isAuthenticated && req.isAuthenticated()) return next();
-    res.status(401).json({ error: 'Freunde gibt es nur mit Anmeldung.' });
-});
+router.use(require('../utils/auth').requireLogin('Freunde gibt es nur mit Anmeldung.'));
 
-const send = (res, p) => p.then(r => {
-    if (r && r.error) return res.status(400).json(r);
-    res.json(r || { ok: true });
-}).catch(err => {
-    console.error('[Friends API]', err);
-    res.status(500).json({ error: 'Serverfehler' });
-});
+const send = require('../utils/http').sendResult('[Friends API]');
 
 router.get('/', (req, res) => send(res, friends.list(req.user)));
 router.post('/', (req, res) => {

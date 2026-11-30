@@ -16,10 +16,17 @@ const MAX_CODE_ATTEMPTS = 5;
 // re-confirmation within this window – a stolen session cookie alone is not enough.
 const REAUTH_WINDOW_MS = 10 * 60 * 1000;
 
-function isAuthenticated(req, res, next) {
-    if (req.isAuthenticated && req.isAuthenticated()) return next();
-    res.status(401).json({ error: 'Nicht eingeloggt' });
+/**
+ * Middleware: only logged-in users pass, everyone else gets 401 with `error` (CQ-06 of the code
+ * quality review: route files keep their own message, e.g. 'Freunde gibt es nur mit Anmeldung.').
+ */
+function requireLogin(error = 'Nicht eingeloggt') {
+    return (req, res, next) => {
+        if (req.isAuthenticated && req.isAuthenticated()) return next();
+        res.status(401).json({ error });
+    };
 }
+const isAuthenticated = requireLogin();
 
 /** Middleware: account settings (e-mail, password, 2FA, linked logins) are for humans only. */
 function noBots(req, res, next) {
@@ -194,7 +201,7 @@ async function destroyOtherSessions(sequelize, userId, keepSid = null) {
 
 module.exports = {
     USERNAME_RE, EMAIL_RE, MIN_PASSWORD_LENGTH,
-    isAuthenticated, noBots, secondFactors, markAuthenticated, recentlyAuthenticated, requireRecentAuth,
+    isAuthenticated, requireLogin, noBots, secondFactors, markAuthenticated, recentlyAuthenticated, requireRecentAuth,
     userJson, str, validPassword,
     generateCode, issueCode, mayIssueCode, consumeCode, destroyOtherSessions,
 };

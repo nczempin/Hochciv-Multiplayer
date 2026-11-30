@@ -16,17 +16,8 @@ const push = require('../utils/push');
 const MAX_DEVICES = 10;     // per user – the oldest drops out
 const TOKEN_RE = /^[A-Za-z0-9_:\-.]{20,512}$/;
 
-router.use((req, res, next) => {
-    if (req.isAuthenticated && req.isAuthenticated()) return next();
-    res.status(401).json({ error: 'Nicht angemeldet' });
-});
-router.use(rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 20,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-}));
+router.use(require('../utils/auth').requireLogin('Nicht angemeldet'));
+router.use(rateLimitLib.perMinute(20));
 
 const tokenOf = req => {
     const t = req.body && req.body.token;

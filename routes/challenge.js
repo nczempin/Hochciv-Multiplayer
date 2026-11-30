@@ -15,21 +15,9 @@ const rateLimitLib = require('../utils/rateLimit');
 const challenge = require('../utils/challenge');
 
 const router = express.Router();
-router.use(rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-}));
+router.use(rateLimitLib.perMinute(60));
 
-const send = (res, p) => p.then(r => {
-    if (r && r.error) return res.status(400).json(r);
-    res.json(r);
-}).catch(err => {
-    console.error('[Challenge API]', err);
-    res.status(500).json({ error: 'Serverfehler' });
-});
+const send = require('../utils/http').sendResult('[Challenge API]');
 
 router.get('/', (req, res) => send(res, challenge.info(req.user || null, typeof req.query.week === 'string' ? req.query.week : null)));
 router.get('/compare', (req, res) => send(res, challenge.compare(req.user || null,

@@ -10,13 +10,7 @@ const BotFilter = require('../utils/botfilter');
 const { User } = require('../models');
 
 // Lobbies live in memory – limit how fast one client can create/join them
-const lobbyLimit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 20,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false
-});
+const lobbyLimit = rateLimitLib.perMinute(20);
 
 /** The id of the logged-in bot account, undefined for humans and guests. */
 const botId = req => (req.user && req.user.accountType === 'bot' ? req.user.id : undefined);

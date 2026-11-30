@@ -21,13 +21,7 @@ const GameStats = require('../utils/gamestats');
 const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const limit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const limit = rateLimitLib.perMinute(60);
 
 router.get('/:id', limit, async (req, res) => {
     if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });

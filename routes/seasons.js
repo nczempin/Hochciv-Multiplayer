@@ -12,13 +12,7 @@ const rateLimitLib = require('../utils/rateLimit');
 const seasons = require('../utils/seasons');
 
 const router = express.Router();
-router.use(rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-}));
+router.use(rateLimitLib.perMinute(60));
 
 router.get('/leaderboard', async (req, res) => {
     const r = await seasons.leaderboard({

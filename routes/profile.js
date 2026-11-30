@@ -47,13 +47,7 @@ Facts.onChange(gameId => {
     GamePlayers.usersOf(gameId).then(forget, () => cache.clear());
 });
 
-const limit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const limit = rateLimitLib.perMinute(60);
 
 /** Display name of a civ key ("griechenland" → "Griechenland"), the key if unknown. */
 function civName(key) {

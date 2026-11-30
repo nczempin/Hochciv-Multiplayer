@@ -24,13 +24,7 @@ const { USERNAME_RE, isAuthenticated, noBots, requireRecentAuth, str, destroyOth
 const router = express.Router();
 router.use(isAuthenticated, noBots);
 
-const rateLimit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 20,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const rateLimit = rateLimitLib.perMinute(20);
 
 const isAdmin = user => user.role === 'admin' || user.role === 'superadmin';
 const limitJson = n => (n === Infinity ? null : n);

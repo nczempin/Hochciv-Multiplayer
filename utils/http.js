@@ -16,4 +16,19 @@ function errorHandler(err, req, res, next) {
     res.status(client ? err.status : 500).json({ error: client ? err.message : 'Serverfehler' });
 }
 
-module.exports = { errorHandler };
+/**
+ * Answers with the result of a service call (CQ-06): `{ error }` → 400, anything else as it is
+ * (nothing → `{ ok: true }`), a rejected promise → logged under `tag` and 500 'Serverfehler'.
+ *   const send = sendResult('[Maps API]');  …  send(res, service.list(req.user))
+ */
+function sendResult(tag) {
+    return (res, p) => p.then(r => {
+        if (r && r.error) return res.status(400).json(r);
+        res.json(r || { ok: true });
+    }).catch(err => {
+        console.error(tag, err);
+        res.status(500).json({ error: 'Serverfehler' });
+    });
+}
+
+module.exports = { errorHandler, sendResult };

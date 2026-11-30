@@ -6,9 +6,12 @@
  *   · CQ-05 a thrown, rejected or next(err) error answers JSON 500 'Serverfehler' and is logged;
  *           client errors of the body parser keep their status; on the server a broken JSON
  *           body gets JSON, not Express's HTML page
+ *   · CQ-06 the shared sendResult, requireLogin and perMinute answer like the copies they replace
  */
 const express = require('express');
-const { errorHandler } = require('../../utils/http');
+const { errorHandler, sendResult } = require('../../utils/http');
+const { requireLogin } = require('../../utils/auth');
+const { perMinute } = require('../../utils/rateLimit');
 
 const BASE = (process.argv[2] || 'http://localhost:3000').replace(/\/$/, '');
 let failed = 0;
@@ -54,6 +57,46 @@ async function inProcess() {
     }
 }
 
+async function shared() {
+    const app = express();
+    const send = sendResult('[Test API]');
+    app.get('/ok', (req, res) => send(res, Promise.resolve({ a: 1 })));
+    app.get('/none', (req, res) => send(res, Promise.resolve(undefined)));
+    app.get('/err', (req, res) => send(res, Promise.resolve({ error: 'Gibt es nicht.' })));
+    app.get('/fail', (req, res) => send(res, Promise.reject(new Error('boom'))));
+    app.get('/login', requireLogin('Freunde gibt es nur mit Anmeldung.'), (req, res) => res.json({ ok: true }));
+    app.get('/limit', perMinute(2, { message: { error: 'Zu viele Code-Abfragen. Bitte warte eine Minute.' } }), (req, res) => res.json({ ok: true }));
+    app.get('/limit2', perMinute(1), (req, res) => res.json({ ok: true }));
+    const server = app.listen(0);
+    const url = `http://127.0.0.1:${server.address().port}`;
+    const get = async p => { const r = await fetch(url + p); return [r.status, await r.json().catch(() => null), r]; };
+    const logged = [];
+    const orig = console.error;
+    console.error = (...a) => logged.push(a.map(String).join(' '));
+    try {
+        let [st, b] = await get('/ok');
+        ok(st === 200 && b.a === 1, 'CQ-06 sendResult passes a result on');
+        [st, b] = await get('/none');
+        ok(st === 200 && b.ok === true, 'CQ-06 sendResult: nothing → { ok: true }');
+        [st, b] = await get('/err');
+        ok(st === 400 && b.error === 'Gibt es nicht.', 'CQ-06 sendResult: { error } → 400', st);
+        [st, b] = await get('/fail');
+        ok(st === 500 && b.error === 'Serverfehler' && logged.some(l => l.startsWith('[Test API]')), 'CQ-06 sendResult: a rejection → logged 500', st);
+        [st, b] = await get('/login');
+        ok(st === 401 && b.error === 'Freunde gibt es nur mit Anmeldung.', 'CQ-06 requireLogin keeps the message of the route', b && b.error);
+        await get('/limit'); await get('/limit');
+        const [st3, b3, r3] = await get('/limit');
+        ok(st3 === 429 && b3.error === 'Zu viele Code-Abfragen. Bitte warte eine Minute.' && r3.headers.get('ratelimit-limit') === '2' && !r3.headers.get('x-ratelimit-limit'),
+            'CQ-06 perMinute: limit, own message, standard headers only', st3);
+        const [st4] = await get('/limit2');
+        const [st5, b5] = await get('/limit2');
+        ok(st4 === 200 && st5 === 429 && b5.error === 'Zu viele Anfragen. Bitte versuche es später erneut.', 'CQ-06 perMinute: own counters, the usual message', `${st4} ${st5}`);
+    } finally {
+        console.error = orig;
+        server.close();
+    }
+}
+
 async function onServer() {
     const r = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{bad' });
     ok(r.status === 400 && /application\/json/.test(r.headers.get('content-type') || ''), 'CQ-05 server: a broken JSON body gets JSON', `${r.status} ${r.headers.get('content-type')}`);
@@ -61,6 +104,7 @@ async function onServer() {
 
 (async () => {
     await inProcess();
+    await shared();
     await onServer();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);

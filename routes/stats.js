@@ -18,13 +18,7 @@ const GameStats = require('../utils/gamestats');
 
 const router = express.Router();
 
-const limit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const limit = rateLimitLib.perMinute(60);
 
 /** The filters from the query string, each limited to its known values. */
 function query(q) {

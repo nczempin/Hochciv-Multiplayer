@@ -33,13 +33,7 @@ const router = express.Router();
 const DISCORD_API = 'https://discord.com/api/v10';
 const INSTANCE_TTL_MS = 12 * 60 * 60 * 1000;
 
-const limit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 30,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false
-});
+const limit = rateLimitLib.perMinute(30);
 
 /** { clientId, clientSecret, botToken } of the Discord application, or null if not configured. */
 async function discordApp() {
