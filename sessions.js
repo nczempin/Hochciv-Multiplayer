@@ -442,7 +442,7 @@ function updatePlayer(sessionId, playerIndex, updates) {
         player.ability = ability;
     }
     // Turn position (F34, turn order 'pick'): 0-based, null = none; the socket checks it is free
-    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < 8 ? updates.pos : null;
+    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < config.MAX_PLAYERS ? updates.pos : null;
     return true;
 }
 

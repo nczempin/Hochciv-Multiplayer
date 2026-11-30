@@ -241,8 +241,8 @@ module.exports = function registerHandlers(io) {
             // Empires in all / KI seats: whole numbers in range, the rest is checked at the start
             if (newConfig && typeof newConfig === 'object') {
                 const int = (v, lo, hi) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : undefined;
-                if (newConfig.playerCount !== undefined) newConfig.playerCount = int(newConfig.playerCount, 2, 8);
-                if (newConfig.kiCount !== undefined) newConfig.kiCount = int(newConfig.kiCount, 0, 7);
+                if (newConfig.playerCount !== undefined) newConfig.playerCount = int(newConfig.playerCount, 2, config.MAX_PLAYERS);
+                if (newConfig.kiCount !== undefined) newConfig.kiCount = int(newConfig.kiCount, 0, config.MAX_PLAYERS - 1);
                 if (newConfig.randomCivs !== undefined) newConfig.randomCivs = !!newConfig.randomCivs;
                 // F34: nation mode and turn order; randomCivs stays in step for older readers
                 if (newConfig.civMode !== undefined) {
@@ -255,7 +255,7 @@ module.exports = function registerHandlers(io) {
                 if (newConfig.turnTime !== undefined) newConfig.turnTime = TURN_TIMES.includes(newConfig.turnTime) ? newConfig.turnTime : 0;
                 // player-bots (sessions.js playerBotPolicy): on/off, at most so many (null = no limit)
                 if (newConfig.playerBots !== undefined) newConfig.playerBots = newConfig.playerBots === true;
-                if (newConfig.playerBotLimit !== undefined) newConfig.playerBotLimit = int(newConfig.playerBotLimit, 1, 8) || null;
+                if (newConfig.playerBotLimit !== undefined) newConfig.playerBotLimit = int(newConfig.playerBotLimit, 1, config.MAX_PLAYERS) || null;
                 if (newConfig.isPublic !== undefined) newConfig.isPublic = newConfig.isPublic === true;
                 if (newConfig.hexTiles !== undefined) newConfig.hexTiles = newConfig.hexTiles === true;
                 if (newConfig.expCivs !== undefined) newConfig.expCivs = newConfig.expCivs === true;
