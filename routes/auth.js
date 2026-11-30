@@ -26,13 +26,7 @@ const rateLimitLib = require('../utils/rateLimit');
 
 // IP limits against brute force – one per group of endpoints, so that one group (e.g. many logins
 // behind a shared address) doesn't lock the others (registration, password reset, second factor)
-const ipLimit = max => rateLimitLib({
-    windowMs: 60 * 1000, // 1 minute
-    max,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false
-});
+const ipLimit = max => rateLimitLib.perMinute(max);
 const registerLimit = ipLimit(15);     // register, activate
 const loginLimit = ipLimit(15);        // password login
 const factorLimit = ipLimit(15);       // second factor: e-mail code, authenticator, passkey
@@ -105,72 +99,63 @@ async function finishSecondFactor(req, res, user) {
 
 // Register endpoint
 router.post('/register', registerLimit, async (req, res) => {
-    try {
-        if (!serverState.state.registrationEnabled) {
-            return res.status(403).json({ error: 'Registrierungen sind derzeit deaktiviert.' });
-        }
-        const username = str(req.body.username, 30);
-        const email = str(req.body.email, 254);
-        const password = req.body.password;
-        if (!username || !email || !password) {
-            return res.status(400).json({ error: 'Username, Email and Password are required.' });
-        }
-        if (!USERNAME_RE.test(username)) {
-            return res.status(400).json({ error: 'Benutzername: 3–30 Zeichen, nur Buchstaben, Ziffern, _ und -.' });
-        }
-        if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Ungültige E-Mail-Adresse.' });
-        if (!validPassword(password)) {
-            return res.status(400).json({ error: `Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen lang sein.` });
-        }
-        // Usernames are public, so a taken one may be said. A taken e-mail address may not (it would
-        // tell anyone which addresses have an account): the answer is the same as for a new one,
-        // and the address's owner gets a note instead of a code.
-        if (await User.findOne({ where: { username } })) {
-            return res.status(400).json({ error: 'Dieser Benutzername ist schon vergeben.' });
-        }
-        const owner = await User.findOne({ where: { email } });
-        if (owner) {
-            const note = 'Jemand wollte mit deiner E-Mail-Adresse ein neues Hochciv-Konto anlegen. Du hast schon eines ' +
-                `(${owner.username}). Warst du das, melde dich einfach an oder setze dein Passwort zurück.`;
-            await sendMail(email, 'Hochciv: Du hast schon ein Konto', note, note);
-            return res.json({ ok: true, message: 'Activation code sent' });
-        }
-        const password_hash = await bcrypt.hash(password, 10);
-        const user = User.build({ username, email, password_hash, isActive: false });
-        const activationCode = issueCode(user, 'activationCode', 'activationCodeExpiresAt', 60 * 60 * 1000); // 1 hour
-        await user.save();
-
-        const text = `Dein Hochciv Aktivierungscode lautet: ${activationCode}`;
-        await sendMail(email, 'Hochciv Account aktivieren', text, text);
-
-        return res.json({ ok: true, message: 'Activation code sent' });
-    } catch (err) {
-        console.error('Register error', err);
-        res.status(500).json({ error: 'Internal Server Error' });
+    if (!serverState.state.registrationEnabled) {
+        return res.status(403).json({ error: 'Registrierungen sind derzeit deaktiviert.' });
     }
+    const username = str(req.body.username, 30);
+    const email = str(req.body.email, 254);
+    const password = req.body.password;
+    if (!username || !email || !password) {
+        return res.status(400).json({ error: 'Username, Email and Password are required.' });
+    }
+    if (!USERNAME_RE.test(username)) {
+        return res.status(400).json({ error: 'Benutzername: 3–30 Zeichen, nur Buchstaben, Ziffern, _ und -.' });
+    }
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Ungültige E-Mail-Adresse.' });
+    if (!validPassword(password)) {
+        return res.status(400).json({ error: `Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen lang sein.` });
+    }
+    // Usernames are public, so a taken one may be said. A taken e-mail address may not (it would
+    // tell anyone which addresses have an account): the answer is the same as for a new one,
+    // and the address's owner gets a note instead of a code.
+    if (await User.findOne({ where: { username } })) {
+        return res.status(400).json({ error: 'Dieser Benutzername ist schon vergeben.' });
+    }
+    const owner = await User.findOne({ where: { email } });
+    if (owner) {
+        const note = 'Jemand wollte mit deiner E-Mail-Adresse ein neues Hochciv-Konto anlegen. Du hast schon eines ' +
+            `(${owner.username}). Warst du das, melde dich einfach an oder setze dein Passwort zurück.`;
+        await sendMail(email, 'Hochciv: Du hast schon ein Konto', note, note);
+        return res.json({ ok: true, message: 'Activation code sent' });
+    }
+    const password_hash = await bcrypt.hash(password, 10);
+    const user = User.build({ username, email, password_hash, isActive: false });
+    const activationCode = issueCode(user, 'activationCode', 'activationCodeExpiresAt', 60 * 60 * 1000); // 1 hour
+    await user.save();
+
+    const text = `Dein Hochciv Aktivierungscode lautet: ${activationCode}`;
+    await sendMail(email, 'Hochciv Account aktivieren', text, text);
+
+    return res.json({ ok: true, message: 'Activation code sent' });
 });
 
 // Activate endpoint
 router.post('/activate', registerLimit, async (req, res) => {
-    try {
-        const username = str(req.body.username, 30);
-        const code = str(req.body.code, 10);
-        if (!username || !code) return res.status(400).json({ error: 'Missing code' });
+    const username = str(req.body.username, 30);
+    const code = str(req.body.code, 10);
+    if (!username || !code) return res.status(400).json({ error: 'Missing code' });
 
-        // an unknown or active account answers like a wrong code (registration doesn't tell either)
-        const user = await User.findOne({ where: { username } });
-        if (!user || user.isActive) return res.status(400).json({ error: 'Ungültiger Code.' });
-        if (user.isBanned) return res.status(403).json({ error: 'Konto gesperrt' });
+    // an unknown or active account answers like a wrong code (registration doesn't tell either)
+    const user = await User.findOne({ where: { username } });
+    if (!user || user.isActive) return res.status(400).json({ error: 'Ungültiger Code.' });
+    if (user.isBanned) return res.status(403).json({ error: 'Konto gesperrt' });
 
-        const err = await consumeCode(user, 'activationCode', 'activationCodeExpiresAt', code);
-        if (err) return res.status(400).json({ error: err });
+    const err = await consumeCode(user, 'activationCode', 'activationCodeExpiresAt', code);
+    if (err) return res.status(400).json({ error: err });
 
-        user.isActive = true;
-        await user.save();
-        finishLogin(req, res, user);
-    } catch (err) {
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
+    user.isActive = true;
+    await user.save();
+    finishLogin(req, res, user);
 });
 
 // Login endpoint
@@ -197,6 +182,7 @@ router.post('/login', loginLimit, (req, res, next) => {
 
             finishLogin(req, res, user);
         } catch (e) {
+            console.error('Login error', e);
             res.status(500).json({ error: 'Internal Server Error' });
         }
     })(req, res, next);
@@ -205,36 +191,25 @@ router.post('/login', loginLimit, (req, res, next) => {
 // Bot accounts (utils/bots.js): { token } in the body or "Authorization: Bearer <token>" → a normal
 // session, so the bot's socket connections are logged in like a player's
 // own limit: one owner may run several bots from one address; a token can't be guessed anyway
-const botRateLimit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 30,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false
-});
+const botRateLimit = rateLimitLib.perMinute(30);
 router.post('/bot', botRateLimit, async (req, res) => {
-    try {
-        const header = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '');
-        const token = str(req.body && req.body.token, 200) || (header && header[1].length <= 200 ? header[1] : null);
-        if (!token) return res.status(400).json({ error: 'Token fehlt.' });
-        const bot = await User.findOne({ where: { botTokenHash: Bots.hashToken(token), accountType: 'bot' } });
-        if (!bot) return res.status(401).json({ error: 'Ungültiges Bot-Token.' });
-        const owner = bot.ownerId ? await User.findByPk(bot.ownerId) : null;
-        const why = Bots.botBlockedReason(bot, owner);
-        if (why) {
-            const until = bot.suspendedUntil && new Date(bot.suspendedUntil).getTime();
-            if (until > Date.now()) {
-                const retryAfter = Math.ceil((until - Date.now()) / 1000);
-                res.set('Retry-After', String(retryAfter));
-                return res.status(403).json({ error: why, code: 'suspended', retryAfter });
-            }
-            return res.status(403).json({ error: why });
+    const header = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '');
+    const token = str(req.body && req.body.token, 200) || (header && header[1].length <= 200 ? header[1] : null);
+    if (!token) return res.status(400).json({ error: 'Token fehlt.' });
+    const bot = await User.findOne({ where: { botTokenHash: Bots.hashToken(token), accountType: 'bot' } });
+    if (!bot) return res.status(401).json({ error: 'Ungültiges Bot-Token.' });
+    const owner = bot.ownerId ? await User.findByPk(bot.ownerId) : null;
+    const why = Bots.botBlockedReason(bot, owner);
+    if (why) {
+        const until = bot.suspendedUntil && new Date(bot.suspendedUntil).getTime();
+        if (until > Date.now()) {
+            const retryAfter = Math.ceil((until - Date.now()) / 1000);
+            res.set('Retry-After', String(retryAfter));
+            return res.status(403).json({ error: why, code: 'suspended', retryAfter });
         }
-        finishLogin(req, res, bot);
-    } catch (err) {
-        console.error('Bot login error', err);
-        res.status(500).json({ error: 'Internal Server Error' });
+        return res.status(403).json({ error: why });
     }
+    finishLogin(req, res, bot);
 });
 
 // A bot's own program takes it into the correspondence arena (async/ladder.js) or out of it, as its
@@ -243,15 +218,10 @@ router.post('/bot/arena', botRateLimit, async (req, res) => {
     if (!req.isAuthenticated() || !Bots.isBot(req.user)) return res.status(403).json({ error: 'Nur für Bot-Konten.' });
     const optedIn = req.body && req.body.arenaLadderOptIn;
     if (typeof optedIn !== 'boolean') return res.status(400).json({ error: 'Ungültige Aktion.' });
-    try {
-        await User.update({ arenaLadderOptIn: optedIn }, { where: { id: req.user.id, accountType: 'bot' } });
-        req.user.arenaLadderOptIn = optedIn;
-        require('../async/ladder').seen(req.user);     // out: no longer paired from now on
-        res.json({ arenaLadderOptIn: optedIn });
-    } catch (err) {
-        console.error('[Bots] Arena opt-in', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    await User.update({ arenaLadderOptIn: optedIn }, { where: { id: req.user.id, accountType: 'bot' } });
+    req.user.arenaLadderOptIn = optedIn;
+    require('../async/ladder').seen(req.user);     // out: no longer paired from now on
+    res.json({ arenaLadderOptIn: optedIn });
 });
 
 // --- MFA Login Routes ---
@@ -275,6 +245,7 @@ router.post('/login/email-otp/request', factorLimit, async (req, res) => {
         );
         res.json({ ok: true });
     } catch (err) {
+        console.error('[Auth] Sending the login code failed:', err);
         res.status(500).json({ error: 'Fehler beim Senden' });
     }
 });
@@ -438,60 +409,50 @@ router.post('/login/passkey/verify-passwordless', passkeyLimit, async (req, res)
 
 // Password reset request
 router.post('/reset-password/request', resetLimit, async (req, res) => {
-    try {
-        const email = str(req.body.email, 254);
-        if (!email) return res.status(400).json({ error: 'E-Mail ist erforderlich.' });
+    const email = str(req.body.email, 254);
+    if (!email) return res.status(400).json({ error: 'E-Mail ist erforderlich.' });
 
-        const user = await User.findOne({ where: { email } });
-        // Same answer when not found (no e-mail scanning) – and when the account had enough codes
-        // this hour: every code allows five guesses, so they are limited per account
-        if (!user || user.isBanned || !mayIssueCode(user, 'resetCode')) {
-            return res.json({ ok: true });
-        }
-
-        const resetCode = issueCode(user, 'resetCode', 'resetCodeExpiresAt', 60 * 60 * 1000); // 1 hour
-        await user.save();
-
-        const text = `Dein Code zum Zurücksetzen deines Hochciv Passworts lautet: ${resetCode}`;
-        await sendMail(user.email, 'Hochciv Passwort zurücksetzen', text, text);
-
+    const user = await User.findOne({ where: { email } });
+    // Same answer when not found (no e-mail scanning) – and when the account had enough codes
+    // this hour: every code allows five guesses, so they are limited per account
+    if (!user || user.isBanned || !mayIssueCode(user, 'resetCode')) {
         return res.json({ ok: true });
-    } catch (err) {
-        console.error('Reset request error', err);
-        return res.status(500).json({ error: 'Internal Server Error' });
     }
+
+    const resetCode = issueCode(user, 'resetCode', 'resetCodeExpiresAt', 60 * 60 * 1000); // 1 hour
+    await user.save();
+
+    const text = `Dein Code zum Zurücksetzen deines Hochciv Passworts lautet: ${resetCode}`;
+    await sendMail(user.email, 'Hochciv Passwort zurücksetzen', text, text);
+
+    return res.json({ ok: true });
 });
 
 // Password reset confirm
 router.post('/reset-password/confirm', resetLimit, async (req, res) => {
-    try {
-        const email = str(req.body.email, 254);
-        const code = str(req.body.code, 10);
-        const newPassword = req.body.newPassword;
-        if (!email || !code || !newPassword) {
-            return res.status(400).json({ error: 'E-Mail, Code und neues Passwort werden benötigt.' });
-        }
-        if (!validPassword(newPassword)) {
-            return res.status(400).json({ error: `Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen lang sein.` });
-        }
-        const user = await User.findOne({ where: { email } });
-        if (!user) {
-            return res.status(400).json({ error: 'Ungültiger Code oder E-Mail.' });
-        }
-
-        const err = await consumeCode(user, 'resetCode', 'resetCodeExpiresAt', code);
-        if (err) return res.status(400).json({ error: err });
-
-        user.password_hash = await bcrypt.hash(newPassword, 10);
-        user.isActive = true; // Automatically mark account as active since they proved ownership of the email
-        await user.save();
-        await destroyOtherSessions(sequelize, user.id);
-        await disconnectSessions(req.app.locals.io, user.id);
-        return res.json({ ok: true });
-    } catch (err) {
-        console.error('Reset confirm error', err);
-        return res.status(500).json({ error: 'Internal Server Error' });
+    const email = str(req.body.email, 254);
+    const code = str(req.body.code, 10);
+    const newPassword = req.body.newPassword;
+    if (!email || !code || !newPassword) {
+        return res.status(400).json({ error: 'E-Mail, Code und neues Passwort werden benötigt.' });
     }
+    if (!validPassword(newPassword)) {
+        return res.status(400).json({ error: `Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen lang sein.` });
+    }
+    const user = await User.findOne({ where: { email } });
+    if (!user) {
+        return res.status(400).json({ error: 'Ungültiger Code oder E-Mail.' });
+    }
+
+    const err = await consumeCode(user, 'resetCode', 'resetCodeExpiresAt', code);
+    if (err) return res.status(400).json({ error: err });
+
+    user.password_hash = await bcrypt.hash(newPassword, 10);
+    user.isActive = true; // Automatically mark account as active since they proved ownership of the email
+    await user.save();
+    await destroyOtherSessions(sequelize, user.id);
+    await disconnectSessions(req.app.locals.io, user.id);
+    return res.json({ ok: true });
 });
 
 // The second factor a new Google/Discord link waits for (/?oauth=mfa opens the dialog)
@@ -564,17 +525,12 @@ async function googleClientId() {
 // The web client ID (the app's serverClientId – public anyway) and a one-time nonce, which
 // Google writes into the ID token: a token can't be used twice or in another session.
 router.get('/google/app-config', googleLimit, async (req, res) => {
-    try {
-        const clientId = await googleClientId();
-        if (!clientId) return res.status(404).json({ error: 'Google Login ist nicht konfiguriert.' });
-        const nonce = crypto.randomBytes(18).toString('base64url');
-        req.session.googleNonce = { value: nonce, at: Date.now() };
-        res.set('Cache-Control', 'no-store');
-        res.json({ clientId, nonce });
-    } catch (err) {
-        console.error('[OAuth] Google app config error:', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    const clientId = await googleClientId();
+    if (!clientId) return res.status(404).json({ error: 'Google Login ist nicht konfiguriert.' });
+    const nonce = crypto.randomBytes(18).toString('base64url');
+    req.session.googleNonce = { value: nonce, at: Date.now() };
+    res.set('Cache-Control', 'no-store');
+    res.json({ clientId, nonce });
 });
 
 // { idToken } → { ok: true, linked } or { ok: false, reason } (reasons as in ?oauth=<reason>)
@@ -692,6 +648,7 @@ router.get('/oauth-status', async (req, res) => {
         }
         res.json(result);
     } catch (err) {
+        console.error('[Auth] Reading the OAuth providers failed:', err);
         res.json({ google: false, discord: false });
     }
 });

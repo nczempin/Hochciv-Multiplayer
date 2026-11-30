@@ -15,11 +15,15 @@
  *   penalty  – { userIds, mmr } – resigned accounts: a played game, in ranked games −mmr
  *   record   – players → the fields of the Game row
  *   after    – (game, transaction) → more writes that belong to the same result
+ *
+ *   penalize(userIds, mmr, { transaction }) – the penalty alone (book's penalty, a Rundenspiel
+ *              seat the KI took over): each account a played game and −mmr, not below 0 – in
+ *              the given transaction or a new one
  */
 const { sequelize, User, Game } = require('../models');
 const { calculateMMR } = require('./mmr');
 
-const BASE_MMR = 1000;
+const { BASE_MMR } = require('../config');
 const PLAYED = () => sequelize.literal('"gamesPlayed" + 1');
 
 async function book({ players, ranked, penalty, record, after }) {
@@ -44,12 +48,7 @@ async function book({ players, ranked, penalty, record, after }) {
             for (const p of players.filter(x => x.dbUserId))
                 await User.update({ gamesPlayed: PLAYED() }, { where: { id: p.dbUserId }, transaction });
         }
-        for (const id of penalized) {
-            await User.update({
-                gamesPlayed: PLAYED(),
-                ...(ranked && penalty.mmr ? { mmr: sequelize.literal(`GREATEST("mmr" - ${Number(penalty.mmr)}, 0)`) } : {}),
-            }, { where: { id }, transaction });
-        }
+        await penalize(penalized, ranked && penalty ? penalty.mmr : 0, { transaction });
 
         const game = await Game.create(record(players), { transaction });
         if (after) await after(game, transaction);
@@ -57,4 +56,16 @@ async function book({ players, ranked, penalty, record, after }) {
     });
 }
 
-module.exports = { book, BASE_MMR };
+async function penalize(userIds, mmr, { transaction } = {}) {
+    const run = async t => {
+        for (const id of userIds) {
+            await User.update({
+                gamesPlayed: PLAYED(),
+                ...(mmr ? { mmr: sequelize.literal(`GREATEST("mmr" - ${Number(mmr)}, 0)`) } : {}),
+            }, { where: { id }, transaction: t });
+        }
+    };
+    return transaction ? run(transaction) : sequelize.transaction(run);
+}
+
+module.exports = { book, penalize, BASE_MMR };

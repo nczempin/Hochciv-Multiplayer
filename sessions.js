@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const config = require('./config');
 const CivDraft = require('./utils/civdraft');
 const BotFilter = require('./utils/botfilter');
+const JoinCode = require('./utils/joinCode');
 
 // ─── In-memory session store ─────────────────────────────────────────────────
 
@@ -13,14 +14,7 @@ function generateId() {
 }
 
 function generateJoinCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O/1/I confusion
-    let code;
-    do {
-        code = '';
-        for (let i = 0; i < config.JOIN_CODE_LENGTH; i++)
-            code += chars[crypto.randomInt(chars.length)];
-    } while (codeIndex.has(code) || endedCodes.has(code));
-    return code;
+    return JoinCode.joinCode(config.JOIN_CODE_LENGTH, code => codeIndex.has(code) || endedCodes.has(code));
 }
 
 /*
@@ -193,8 +187,10 @@ function joinSession(joinCode, password, playerInfo, opts) {
     let fallbackName = cleanName(playerInfo.name, `Spieler ${playerIndex + 1}`);
 
     // Safety check for duplicate names upon initial join to prevent reconnect mixing
-    if (session.players.some(p => p.name === fallbackName)) {
-        fallbackName = fallbackName + " (2)";
+    // (counts up until the name is free: Anna, Anna (2), Anna (3), …)
+    const baseName = fallbackName;
+    for (let n = 2; session.players.some(p => p.name === fallbackName); n++) {
+        fallbackName = `${baseName} (${n})`;
     }
 
     // a spectator who takes a free seat stops watching
@@ -436,7 +432,7 @@ function updatePlayer(sessionId, playerIndex, updates) {
         player.ability = ability;
     }
     // Turn position (F34, turn order 'pick'): 0-based, null = none; the socket checks it is free
-    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < 8 ? updates.pos : null;
+    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < config.MAX_PLAYERS ? updates.pos : null;
     return true;
 }
 

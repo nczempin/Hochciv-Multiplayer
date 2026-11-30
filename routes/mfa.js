@@ -207,6 +207,7 @@ router.delete('/passkey/:id', async (req, res) => {
         await Passkey.destroy({ where: { id: req.params.id, UserId: req.user.id } });
         res.json({ ok: true });
     } catch (err) {
+        console.error('[MFA] Deleting a passkey failed:', err);
         res.status(500).json({ error: 'Fehler beim Löschen' });
     }
 });

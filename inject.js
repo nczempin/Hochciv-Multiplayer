@@ -28,6 +28,8 @@ const I18N = '<script src="/client/i18n.js"></script>';
 const LOGTEXT_JS = '<script src="/client/logtext.js"></script>';
 const PROFILE = '<script src="/client/profile.js"></script>';
 const MP = '<script src="js/mp.js"></script>';
+// The game constants of the server (window.MP_CONSTANTS) – before mp.js, which reads them
+const CONSTANTS = '<script src="/client/constants.js"></script>';
 // In-game chat (after mp.js, which it uses)
 const CHAT = '<script src="/client/chat.js"></script>';
 // The popup for the terms of use (after mp.js, whose login and lobby it wraps)
@@ -97,7 +99,9 @@ if (fs.existsSync(htmlPath)) {
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
     // a page patched before client/util.js existed: right in front of the first of our scripts
     if (!html.includes(UTIL) && html.includes(I18N)) html = html.replace(I18N, UTIL + '\n' + I18N);
-    const missing = [SOCKET_IO, UTIL, I18N, LOGTEXT_JS, PROFILE, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX].filter(tag => !html.includes(tag));
+    // a page patched before client/constants.js existed: right in front of mp.js
+    if (!html.includes(CONSTANTS) && html.includes(MP)) html = html.replace(MP, CONSTANTS + '\n' + MP);
+    const missing = [SOCKET_IO, UTIL, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX].filter(tag => !html.includes(tag));
     if (missing.length) html = html.replace('</body>', missing.join('\n') + '\n</body>');
     html = Assets.versioned(html, fileOf);
     fs.writeFileSync(htmlPath, html, 'utf8');

@@ -19,8 +19,10 @@ const txs = msg => HC_I18N.tr(msg);
 
 const ACC = {
     // may open the admin area – the review admin too, who only looks (routes/admin.js readOnly)
-    isAdmin: u => !!u && ['admin', 'superadmin', 'reviewadmin'].includes(u.role),
-    isReviewAdmin: u => !!u && u.role === 'reviewadmin',
+    // what the account's role may do (utils/roles.js; for showing and hiding only)
+    can: (u, cap) => !!u && Array.isArray(u.capabilities) && u.capabilities.includes(cap),
+    isAdmin: u => ACC.can(u, 'admin.view'),
+    isReviewAdmin: u => ACC.can(u, 'admin.view') && !ACC.can(u, 'admin.manage'),
 
     /** The logged-in user, or null (then the page goes back to the game). */
     me: async function () {
