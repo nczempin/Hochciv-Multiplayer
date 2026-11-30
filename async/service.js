@@ -655,14 +655,9 @@ async function retryResults() {
     }
 }
 
-/** 7-day takeover in a ranked game: a fixed −15 MMR, counts as a played (lost) game. */
+/** 7-day takeover in a ranked game: a fixed −15 MMR, counts as a played (lost) game – for all in one transaction. */
 async function applyPenalties(userIds) {
-    for (const id of userIds) {
-        await User.update({
-            mmr: sequelize.literal(`GREATEST("mmr" - ${L.MMR_PENALTY}, 0)`),
-            gamesPlayed: sequelize.literal('"gamesPlayed" + 1'),
-        }, { where: { id } });
-    }
+    await Rating.penalize(userIds, L.MMR_PENALTY);
 }
 
 // ── Public API (routes / sockets) ─────────────────────────────────────────────

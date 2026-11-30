@@ -6,6 +6,7 @@
  *
  *   · CQ-01 one ranked rule and one seat result for live games and Rundenspiele (game-core/)
  *   · CQ-11 one KI placement with the bot fallback
+ *   · CQ-12 penalties booked through Rating.penalize, in one transaction
  */
 const fs = require('fs');
 const path = require('path');
@@ -73,9 +74,37 @@ function cq11() {
     ok(copies.length === 0, 'CQ-11 no copies of the fallback left', copies.join(', '));
 }
 
+// ── CQ-12 ────────────────────────────────────────────────────────────────────
+// utils/rating.js against stand-in models: which updates run, in which transaction
+async function cq12() {
+    const models = path.join(ROOT, 'models', 'index.js');
+    const updates = [];
+    let opened = 0;
+    require.cache[models] = { id: models, filename: models, loaded: true, exports: {
+        sequelize: { literal: s => ({ sql: s }), transaction: async fn => { opened++; return fn('T' + opened); } },
+        User: { update: async (fields, opts) => { updates.push({ fields, id: opts.where.id, t: opts.transaction }); } },
+        Game: {},
+    } };
+    delete require.cache[require.resolve('../../utils/rating')];
+    const Rating = require('../../utils/rating');
+    await Rating.penalize(['a', 'b'], 15);
+    ok(opened === 1 && updates.length === 2 && updates.every(u => u.t === 'T1'), 'CQ-12 penalize: all accounts in one transaction');
+    ok(updates.every(u => u.fields.mmr.sql === 'GREATEST("mmr" - 15, 0)' && u.fields.gamesPlayed.sql === '"gamesPlayed" + 1'),
+        'CQ-12 penalize: −15 MMR, not below 0, and a played game');
+    updates.length = 0;
+    await Rating.penalize(['c'], 0, { transaction: 'OUTER' });
+    ok(opened === 1 && updates.length === 1 && updates[0].t === 'OUTER' && !('mmr' in updates[0].fields),
+        'CQ-12 penalize: in the caller\'s transaction; without mmr only the played game');
+    delete require.cache[models];
+    delete require.cache[require.resolve('../../utils/rating')];
+    ok(!/GREATEST/.test(src('async/service.js')) && /Rating\.penalize\(/.test(src('async/service.js')),
+        'CQ-12 the Rundenspiel penalties go through Rating.penalize');
+}
+
 (async () => {
     cq01();
     cq11();
+    await cq12();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
