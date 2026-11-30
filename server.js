@@ -311,6 +311,9 @@ app.use('/api/solo', require('./routes/solo'));
 // Discord Activity (Embedded App SDK)
 app.use('/api/activity', require('./routes/activity'));
 
+// Last: every route error ends as JSON, not as Express's HTML page (utils/http.js, CQ-05)
+app.use(require('./utils/http').errorHandler);
+
 // ── HTTP + Socket.IO ─────────────────────────────────────────────────────────
 
 const server = http.createServer(app);

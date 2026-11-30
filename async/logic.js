@@ -32,6 +32,8 @@
  * (draft / randomDraft, status 'civdraft'). Games without turnOrder keep the classic rules.
  */
 const appConfig = require('../config');
+const { isTileMap, rankedError } = require('../game-core/ranked');
+const { autoPlaceSeat } = require('../game-core/placement');
 const engine = require('../engine-adapter');
 const { renameInState } = require('../utils/rename');
 const Summary = require('../utils/summary');
@@ -51,6 +53,8 @@ const ENG = g => engine.forVersion(engineVersionOf(g));
 const tileOpts = on => on ? { hex: true, shape: 'tri14' } : {};
 
 const MAP_KEYS = ['0', 'plaettchen', 'marathon', 'eigene'];
+/** The map of a Rundenspiel: 'random' (the live lobby's name of the tile map) is the tile map, unknown keys the classic one. */
+const mapKeyOf = key => isTileMap(key) ? 'plaettchen' : MAP_KEYS.includes(key) ? key : '0';
 const { KI_TAKEOVER_LEVEL, MMR_PENALTY } = appConfig;   // client/constants.js
 /** Time per turn a host can pick for a Rundenspiel (days). */
 const TURN_DAYS = [1, 3, 7];
@@ -161,7 +165,7 @@ function create(host, opts) {
     if (!engine.ensureEngineLoaded()) return { error: 'Die Spiel-Engine ist noch nicht bereit.' };
     const raw = (opts && opts.config) || {};
     const config = {
-        mapKey: MAP_KEYS.includes(raw.mapKey) ? raw.mapKey : '0',
+        mapKey: mapKeyOf(raw.mapKey),
         civMode: CivDraft.CIV_MODES.includes(raw.civMode) ? raw.civMode : 'fixed',
         turnOrder: CivDraft.TURN_ORDERS.includes(raw.turnOrder) ? raw.turnOrder : 'classic',
         events: !!raw.events,
@@ -200,9 +204,8 @@ function create(host, opts) {
     const lim = limitsOf(null, config.mapKey, config.customMap);
     const cErr = countError(lim, total);
     if (cErr) return { error: cErr };
-    if (config.ranked && config.mapKey !== 'plaettchen') return { error: 'Gewertete Spiele werden auf der Plättchenkarte gespielt.' };
-    if (config.ranked && total > appConfig.MAX_RANKED_EMPIRES)
-        return { error: `Gewertete Spiele haben höchstens ${appConfig.MAX_RANKED_EMPIRES} Reiche.` };
+    const rErr = config.ranked && rankedError(config.mapKey, total);
+    if (rErr) return { error: rErr };
     // the weekly challenge (utils/challenge.js) is played alone; only the server creates it
     const challenge = opts && typeof opts.challenge === 'string' ? opts.challenge : null;
     if (total - ki < 2 && !challenge) return { error: 'Ein Rundenspiel braucht mindestens zwei Menschen.' };
@@ -600,11 +603,8 @@ function startPrephase(g) {
         const rnd = ENG(g).getEngine().mapRng(seed + 12345);
         plan.seats.forEach(ps => {
             const seat = g.seats[ps.idx];
-            if (seat.kind === 'ki') {
-                const err = typeof ENG(g).getEngine().kiPlaceSeat === 'function'
-                    ? ENG(g).getEngine().kiPlaceSeat(plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup) : 'no ki';
-                if (err) ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
-            } else if (seat.kind === 'bot') ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
+            if (seat.kind === 'ki') autoPlaceSeat(ENG(g).getEngine(), plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup, rnd);
+            else if (seat.kind === 'bot') ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
         });
         g.pre = { plan: deepCopy(plan) };
         g.status = 'placement';
@@ -863,9 +863,7 @@ function timeout(g) {
             const seat = g.seats[ps.idx];
             if (ps.cell != null || seat.kind !== 'human') continue;
             takeOver(seat);
-            const err = typeof ENG(g).getEngine().kiPlaceSeat === 'function'
-                ? ENG(g).getEngine().kiPlaceSeat(plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup) : 'no ki';
-            if (err) ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
+            autoPlaceSeat(ENG(g).getEngine(), plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup, rnd);
         }
         if (plan.seats.every(x => x.cell != null)) finishPlacement(g);
     } else if (g.status === 'draft') {
@@ -1086,5 +1084,5 @@ function view(g, userId) {
 module.exports = {
     create, createLadderGame, join, leave, cancel, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
     civDraftPick, waitingOn, summary, view, freeSeats, playerBotRoom, seatOf, stateIndex, isFree, engineVersionOf, ENG, summaryText,
-    MMR_PENALTY, KI_TAKEOVER_LEVEL, TURN_DAYS,
+    MMR_PENALTY, KI_TAKEOVER_LEVEL, TURN_DAYS, mapKeyOf,
 };

@@ -21,33 +21,18 @@ router.use((req, res, next) => {
 });
 
 router.get('/', async (req, res) => {
-    try {
-        res.json({ ...await Ladder.settings(), canManage: res.locals.canManageLadder });
-    } catch (err) {
-        console.error('[Ladder]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    res.json({ ...await Ladder.settings(), canManage: res.locals.canManageLadder });
 });
 
 router.get('/status', async (req, res) => {
-    try {
-        res.json(await Ladder.status());
-    } catch (err) {
-        console.error('[Ladder]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    res.json(await Ladder.status());
 });
 
 router.post('/', async (req, res) => {
-    try {
-        const settings = await Ladder.configure(req.body, req.user.username);
-        if (settings.error) return res.status(400).json({ error: settings.error });
-        console.log(`[Ladder] ${req.user.username} (${req.user.role}): ${JSON.stringify(settings)}`);
-        res.json(settings);
-    } catch (err) {
-        console.error('[Ladder]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    const settings = await Ladder.configure(req.body, req.user.username);
+    if (settings.error) return res.status(400).json({ error: settings.error });
+    console.log(`[Ladder] ${req.user.username} (${req.user.role}): ${JSON.stringify(settings)}`);
+    res.json(settings);
 });
 
 module.exports = router;

@@ -21,7 +21,7 @@ const LogText = require('./utils/logtext');
 const CivDraft = require('./utils/civdraft');
 
 /* Turn positions (F34, utils/civdraft.js): with 'pick' or 'random' the seats already sit in
-   position order � the engine keeps that order (seatOrder, v90+) instead of the nations' ORDER. */
+   position order – the engine keeps that order (seatOrder, v90+) instead of the nations' ORDER. */
 const bySeat = cfg => CivDraft.modesOf(cfg).turnOrder !== 'classic';
 
 // ── Build the engine sandbox ─────────────────────────────────────────────────
@@ -88,7 +88,10 @@ function makeAdapter(engineDir, label) {
                 sandbox.ALL_CIVS = vm.runInContext('typeof ALL_CIVS !== "undefined" ? ALL_CIVS : CIVS', sandbox);
                 sandbox.APP_VERSION = vm.runInContext('typeof APP_VERSION !== "undefined" ? APP_VERSION : "Unknown"', sandbox);
                 sandbox.victoryScore = vm.runInContext('typeof victoryScore === "function" ? victoryScore : null', sandbox);
-            } catch (e) { }
+            } catch (e) {
+                // without them the adapter runs without civ data and victory points – say so
+                console.warn(`[Engine Adapter] Reading CIVS/APP_VERSION/victoryScore of ${label} failed:`, e.message);
+            }
             // Scenes for the clients (utils/scenes.js): every action of a state that has a scene
             // log attached. The KI's planning copies have none, so they record nothing.
             sandbox.__sceneHook = (S, e) => {
@@ -232,7 +235,7 @@ function makeAdapter(engineDir, label) {
         const map = E.mapForPlayers(r.map, n, cfg.seed);
         if (!map) throw new Error(`Die Karte hat nur ${r.map.spawns.length} Startpunkte.`);
         // Turn positions (F34): position n starts on the map's n-th start point (of those in play),
-        // so the positions mean something on the map � mapForPlayers deals them at random.
+        // so the positions mean something on the map – mapForPlayers deals them at random.
         if (bySeat(cfg)) {
             const at = cap => r.map.spawns.findIndex(sp => sp[0] === cap.r && sp[1] === cap.c);
             map.capitals.sort((a, b) => at(a) - at(b));
