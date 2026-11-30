@@ -3,6 +3,7 @@
  *
  *   node tests/quality/split.test.js
  *
+ *   · CQ-09 seated-player events, the state change and the bot seat each written once in sockets/game.js
  *   · CQ-10 one builder for game:start, one emitter each for session:rematch and player:left
  *     (the messages themselves: tests/rematch, tests/spectators, tests/security/continuity)
  *   · CQ-13 one seat literal and one join-code lookup in sessions.js
@@ -36,6 +37,20 @@ function cq13() {
         'CQ-13 one code normalizer, one seat literal');
 }
 
+// ── CQ-09 ────────────────────────────────────────────────────────────────────
+function cq09() {
+    const g = src('sockets/game.js');
+    const count = re => (g.match(re) || []).length;
+    // chat:send answers spectators first, so it keeps its own check
+    ok(count(/if \(!bound\(\)\) return ack\(\{ error: 'Nicht verbunden\.' \}\)/g) === 1 && count(/onPlayer\('/g) === 13,
+        'CQ-09 the bound guard lives in onPlayer');
+    // (each count includes the function's own definition)
+    ok(count(/checkGameOver\(io, session\)/g) === 2 && count(/afterStateChange\(io, session\)/g) === 7,
+        'CQ-09 broadcastState + checkGameOver only in afterStateChange');
+    ok(count(/kind === 'bot' \|\| \w+\.kind === 'ki'/g) === 1, 'CQ-09 one bot seat check');
+    ok(typeof require('../../sockets/game') === 'function', 'CQ-09 sockets/game.js loads');
+}
+
 // ── CQ-10 ────────────────────────────────────────────────────────────────────
 function cq10() {
     const g = src('sockets/game.js');
@@ -46,6 +61,7 @@ function cq10() {
 }
 
 (async () => {
+    cq09();
     cq10();
     cq13();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
