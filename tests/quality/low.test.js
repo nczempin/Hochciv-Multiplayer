@@ -5,6 +5,7 @@
  *
  *   · CQ-22 the host's settings are checked once (sessions.cleanHostConfig), the payload is not
  *     changed, lobby:config sends one player update
+ *   · CQ-24 section headers sit above their code, no stacked JSDoc blocks
  */
 const fs = require('fs');
 const path = require('path');
@@ -47,8 +48,33 @@ function cq22() {
         'CQ-22 lobby:config writes nothing into the payload and emits one player update');
 }
 
+// ── CQ-24 ────────────────────────────────────────────────────────────────────
+function cq24() {
+    const files = ['sessions.js', 'sockets/game.js'];
+    const stacked = [];
+    for (const f of files) {
+        const lines = src(f).split(/\r?\n/);
+        lines.forEach((l, i) => { if (i && /^\s*\/\*\*/.test(l) && /\*\/\s*$/.test(lines[i - 1])) stacked.push(f + ':' + (i + 1)); });
+    }
+    ok(!stacked.length, 'CQ-24 no JSDoc block right after another', stacked.join(', '));
+
+    // a header and the first code after it (comment lines between them are part of the header)
+    const g = src('sockets/game.js');
+    const after = header => {
+        const i = g.indexOf(header);
+        if (i === -1) return '';
+        return g.slice(i).split(/\r?\n/).slice(1).find(l => l.trim() && !/^\s*(\/\/|\/\*|\*)/.test(l)) || '';
+    };
+    ok(after('// ── Pause (F27)').includes("'game:pause'"), 'CQ-24 the Pause header is above game:pause');
+    ok(after('// ── Resign (F16)').includes("'game:resign'"), 'CQ-24 the Resign header is above game:resign');
+    ok(after('// ── Turn timer ──').includes('turnTimeMs'), 'CQ-24 the Turn timer header is above the turn clock');
+    ok(after('// for tests/score').includes('module.exports.processGameOverMmr'), 'CQ-24 "for tests/score" marks the export');
+    ok(after('keep hostIndex pointing at the same player').includes('function fixHostAfterRemoval'), 'CQ-24 fixHostAfterRemoval has its comment');
+}
+
 (async () => {
     cq22();
+    cq24();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

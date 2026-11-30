@@ -501,9 +501,8 @@ function resetForRematch(sessionId) {
     return session;
 }
 
-/** Public lobbies to join, and public games that are running (to watch: status ≠ 'lobby'). */
 /**
- * The public lobbies and running games. For a bot account asking (`forBot` = { id, ownerId,
+ * The public lobbies to join and the running games to watch (status ≠ 'lobby'). For a bot account asking (`forBot` = { id, ownerId,
  * friendIds }: the accounts it is friends with) each lobby also says whether the host's bot filter
  * lets this bot in (playerBotsForYou; utils/botfilter.js).
  */

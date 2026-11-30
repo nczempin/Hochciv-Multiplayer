@@ -476,7 +476,6 @@ module.exports = function registerHandlers(io) {
             broadcastState(io, session);
         });
 
-        // ── Pause (F27): the host stops the game – nobody can act, the turn timer stands still ──
         // The client missed a state update (the heartbeat 'state:rev' has another rev than its last
         // state): the full state again, to this socket only – at most once in 2 s (scalability P1.8)
         let lastStateRequest = 0;
@@ -489,6 +488,7 @@ module.exports = function registerHandlers(io) {
             ack({ ok: true, rev: session.rev || 0 });
         });
 
+        // ── Pause (F27): the host stops the game – nobody can act, the turn timer stands still ──
         on(socket, 'game:pause', (data, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
             if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel anhalten.' });
@@ -538,7 +538,6 @@ module.exports = function registerHandlers(io) {
             setTimeout(() => sessions.removeSession(sessionId), 2000);
         });
 
-        // ── Resign (F16): the KI plays the seat to the end ───────────────────
         // The player report (client/report.js): points and counts over the rounds so far, for
         // players and spectators. Only the public part (Stats.trend); the end has 'game:stats'.
         on(socket, 'game:trend', (_data, ack) => {
@@ -547,6 +546,7 @@ module.exports = function registerHandlers(io) {
             ack({ trend: session.status === 'finished' ? Stats.publicStats(session.stats) : Stats.trend(session.stats) });
         });
 
+        // ── Resign (F16): the KI plays the seat to the end ───────────────────
         on(socket, 'game:resign', (_data, ack) => {
             if (!bound()) return ack({ error: 'Nicht verbunden.' });
             const S = session.state;
@@ -1065,7 +1065,6 @@ function civDraftPayload(session) {
     };
 }
 
-/** A lobby player was removed at `removedIndex` – keep hostIndex pointing at the same player. */
 /**
  * R-12: a lobby seat whose player stayed away for LOBBY_GRACE_MS is given up – as a disconnect in
  * the lobby used to do at once. Nobody left: the lobby is closed; the host gone: the next
@@ -1095,6 +1094,7 @@ function lobbyGraceOver(io, session, player, since) {
     sendIndices(io, session);
 }
 
+/** A lobby player was removed at `removedIndex` – keep hostIndex pointing at the same player. */
 function fixHostAfterRemoval(session, removedIndex) {
     if (session.hostIndex > removedIndex) session.hostIndex--;
     if (session.hostIndex >= session.players.length) session.hostIndex = 0;
@@ -1173,7 +1173,6 @@ function publicPlayers(session) {
     }));
 }
 
-/** Statistics over the rounds (utils/stats.js) – names from the lobby, KI seats show their nation. */
 /** Display names by state index: the lobby name of humans, null for KI seats (their nation is shown). */
 function stateNames(session) {
     return session.state.players.map(sp => {
@@ -1268,7 +1267,7 @@ function newScenes(session) {
     }
 }
 
-// ── Turn timer ────────────────────────────────────────────────────────────────
+// ── Start tiles: the end of placing ───────────────────────────────────────────
 
 /** Everyone has a start tile: the map is made and the game begins. */
 function finishPlacement(io, session) {
@@ -1304,6 +1303,8 @@ function placementTimeout(io, session) {
     }
     finishPlacement(io, session);
 }
+
+// ── Turn timer ────────────────────────────────────────────────────────────────
 
 const turnTimeMs = session => {
     const t = session.gameConfig && session.gameConfig.turnTime;
@@ -1469,7 +1470,6 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
     }
 }
 
-// for tests/score
 /**
  * The server shuts down (SIGTERM / SIGINT: a deploy, Watchtower, a reboot – server.js): every
  * running live game goes on as a Rundenspiel, as if its host had chosen "Als Rundenspiel
@@ -1512,6 +1512,7 @@ async function convertAllOnShutdown(io) {
 }
 
 module.exports.convertAllOnShutdown = convertAllOnShutdown;
+// for tests/score
 module.exports.processGameOverMmr = processGameOverMmr;
 // for the matchmaking (sockets/match.js)
 module.exports.startGame = startGame;
