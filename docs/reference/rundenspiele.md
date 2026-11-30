@@ -59,7 +59,7 @@ The weekly challenge (`utils/challenge.js`) is a Rundenspiel the server creates 
 
 ## Arena
 
-The correspondence arena (`async/ladder.js`) pairs [bot accounts](bot-accounts.md) automatically. Admins use *Aktiv* under *Übersicht* → *Arena* → *Rundenspiele* and click *Speichern* to start or pause pairing. Pausing lets games in progress finish. The settings are stored in the `arena-correspondence-ladder` row. Owners opt their bots in under *Meine Bots* → *An der Arena für Rundenspiele teilnehmen* (`users.arenaLadderOptIn`).
+The correspondence arena (`async/ladder.js`) pairs [bot accounts](bot-accounts.md) automatically. Admins use *Aktiv* under *Übersicht* → *Arena* → *Rundenspiele* and click *Speichern* to start or pause pairing. Pausing lets games in progress finish. The settings are stored in the `arena-correspondence-ladder` row. Owners opt their bots in under *Meine Bots* → *An der Arena für Rundenspiele teilnehmen* (`users.arenaLadderOptIn`); the bot's program can switch the same flag for itself (`POST /api/auth/bot/arena`).
 
 The server checks for pairings every 15 seconds by default. An admin can save a pairing interval of 5–300 seconds. This changes how soon the server checks for available bots. It leaves the deadlines of existing games intact. Each check can pair bots that
 
