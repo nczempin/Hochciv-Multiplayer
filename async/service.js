@@ -21,6 +21,7 @@ const reports = require('../utils/reports');
 const terms = require('../utils/terms');
 const Bots = require('../utils/bots');
 const Limits = require('../utils/account-limits');
+const { joinCodeAsync } = require('../utils/joinCode');
 
 const ENDED = ['finished', 'cancelled'];
 const Stats = require('../utils/stats');
@@ -677,12 +678,8 @@ async function botOf(u) {
     return u && u.accountType === 'bot' ? { id: u.id, ownerId: u.ownerId || null, friendIds: await BotFilter.friendIdsOf(u.id) } : null;
 }
 
-function generateJoinCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let code = '';
-    for (let i = 0; i < 8; i++) code += chars[crypto.randomInt(chars.length)];
-    return code;
-}
+// 8 characters (live games have JOIN_CODE_LENGTH), checked against the stored games
+const generateJoinCode = () => joinCodeAsync(8, async code => (await AsyncGame.count({ where: { joinCode: code } })) > 0);
 
 /** `internal`: set by the server only (the weekly challenge, utils/challenge.js), never by a request. */
 async function create(user, body, internal) {
@@ -695,7 +692,7 @@ async function create(user, body, internal) {
     const opts = Object.assign({}, body || {}, { challenge: internal && internal.challenge || undefined, seed: internal && internal.seed || undefined, arena: undefined });
     const { g, error } = L.create(userOf(user), opts);
     if (error) return { error };
-    g.joinCode = generateJoinCode();
+    g.joinCode = await generateJoinCode();
     g.waitSince = Date.now();
     g.reminded = false;
     const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: user.id }, rowFields(g)));
@@ -713,7 +710,7 @@ async function create(user, body, internal) {
 async function createLadderGame(a, b, options) {
     const { g, error } = L.createLadderGame(userOf(a), userOf(b), options);
     if (error) return { error };
-    g.joinCode = generateJoinCode();
+    g.joinCode = await generateJoinCode();
     g.waitSince = Date.now();
     g.reminded = false;
     const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: a.id }, rowFields(g)));
@@ -794,7 +791,7 @@ async function fromLive(hostUser, session, opts) {
         stats: session.stats ? JSON.parse(JSON.stringify(session.stats)) : null,
         marks: null, scenes: null, replay: null,
     };
-    g.joinCode = generateJoinCode();
+    g.joinCode = await generateJoinCode();
     g.waitSince = now;
     g.reminded = false;
     const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: hostUser.id }, rowFields(g)));
