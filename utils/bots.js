@@ -16,21 +16,19 @@
  */
 const crypto = require('crypto');
 const config = require('../config');
-
-const BOT_CREATOR_ROLES = ['botcreator', 'admin', 'superadmin'];
-const isAdminRole = role => role === 'admin' || role === 'superadmin';
+const { can } = require('./roles');
 
 const isBot = user => !!user && user.accountType === 'bot';
 
 /** May this account create and own bots? */
 function canCreateBots(user) {
-    return !!user && !isBot(user) && BOT_CREATOR_ROLES.includes(user.role);
+    return !!user && !isBot(user) && can(user, 'bots.create');
 }
 
 /** How many bots `user` may own (Infinity for admins). */
 function botLimitOf(user) {
     if (!canCreateBots(user)) return 0;
-    if (isAdminRole(user.role)) return Infinity;
+    if (can(user, 'admin.manage')) return Infinity;
     return Number.isInteger(user.botLimit) ? user.botLimit : config.BOTS_PER_OWNER;
 }
 
@@ -57,4 +55,4 @@ function botBlockedReason(bot, owner) {
     return null;
 }
 
-module.exports = { isBot, canCreateBots, botLimitOf, hashToken, newToken, botBlockedReason, BOT_CREATOR_ROLES };
+module.exports = { isBot, canCreateBots, botLimitOf, hashToken, newToken, botBlockedReason };

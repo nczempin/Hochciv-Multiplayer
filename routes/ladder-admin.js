@@ -1,11 +1,12 @@
 const express = require('express');
 const Ladder = require('../async/ladder');
+const { can } = require('../utils/roles');
 const router = express.Router();
 
 // Scope the ladder's permissions to this router so an organizer need not inherit global Admin.
 function ladderAccess(user) {
-    if (user.role === 'admin' || user.role === 'superadmin') return 'manage';
-    if (user.role === 'reviewadmin') return 'read';
+    if (can(user, 'admin.manage')) return 'manage';
+    if (can(user, 'admin.view')) return 'read';
     return null;
 }
 

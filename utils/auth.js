@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { Passkey } = require('../models');
 const terms = require('./terms');
 const { canCreateBots } = require('./bots');
+const { capabilitiesOf } = require('./roles');
 
 // Usernames are shown in many places (lobbies, admin panel, e-mails) – keep them plain.
 const USERNAME_RE = /^[A-Za-z0-9_-]{3,30}$/;
@@ -72,6 +73,8 @@ function userJson(user) {
         role: user.role,
         accountType: user.accountType || 'human',
         canCreateBots: canCreateBots(user),
+        // what the role may do (utils/roles.js) – for hiding buttons only, the server checks itself
+        capabilities: capabilitiesOf(user),
         // Only whether an account is linked – the provider ids stay on the server
         googleLinked: !!user.googleId,
         discordLinked: !!user.discordId,

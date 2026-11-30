@@ -132,7 +132,7 @@ const SORTS = {
     new: [['publishedAt', 'DESC']],
     played: [['loads', 'DESC'], ['favorites', 'DESC'], ['publishedAt', 'DESC']],
 };
-const isAdmin = user => !!user && (user.role === 'admin' || user.role === 'superadmin');
+const isAdmin = user => require('../utils/roles').can(user, 'admin.manage');
 // a LIKE pattern for `text` anywhere – its own % and _ count as letters
 const likeAnywhere = text => '%' + text.replace(/[\\%_]/g, ch => '\\' + ch) + '%';
 

@@ -29,8 +29,9 @@ async function detachBotsOf(io, ownerId) {
     }
 }
 
-const ROLES = ['user', 'botcreator', 'reviewadmin', 'admin', 'superadmin'];
-const isPrivileged = role => role === 'admin' || role === 'superadmin' || role === 'reviewadmin';
+const { ROLES, roleCan, can, readOnlyAdmin, requireCapability } = require('../utils/roles');
+// a privileged account (admin area) – only a superadmin manages it or hands its role out
+const isPrivileged = role => roleCan(role, 'admin.view');
 
 /*
  * The review admin ('reviewadmin') sees what a superadmin sees, but may never change anything:
@@ -39,7 +40,7 @@ const isPrivileged = role => role === 'admin' || role === 'superadmin' || role =
  * addresses only masked (p***@gmail.com), no second factors of other users.
  */
 const READ_ONLY_POSTS = new Set(['/words/check']);
-const isReviewAdmin = user => !!user && user.role === 'reviewadmin';
+const isReviewAdmin = readOnlyAdmin;
 function maskEmail(email) {
     if (!email) return email;
     const at = String(email).lastIndexOf('@');
@@ -51,15 +52,12 @@ function maskEmail(email) {
  * or that hands out admin rights, needs a superadmin.
  */
 function mayManage(actor, target) {
-    if (actor.role === 'superadmin') return true;
+    if (can(actor, 'admin.super')) return true;
     return !isPrivileged(target.role);
 }
 
 // Admin Middleware (allows admin, superadmin and – read only – review admin)
-function isAdmin(req, res, next) {
-    if (req.isAuthenticated() && ['admin', 'superadmin', 'reviewadmin'].includes(req.user.role)) return next();
-    res.status(403).json({ error: 'Nur für Administratoren' });
-}
+const isAdmin = requireCapability('admin.view', 'Nur für Administratoren');
 
 // The review admin only reads: every request that could change something is refused
 function readOnly(req, res, next) {
@@ -70,7 +68,7 @@ function readOnly(req, res, next) {
 
 // Super Admin Middleware (superadmin only; the review admin may look)
 function isSuperAdmin(req, res, next) {
-    if (req.isAuthenticated() && (req.user.role === 'superadmin'
+    if (req.isAuthenticated() && (can(req.user, 'admin.super')
         || (isReviewAdmin(req.user) && req.method === 'GET'))) return next();
     res.status(403).json({ error: 'Nur für Super-Administratoren' });
 }
@@ -149,7 +147,7 @@ router.get('/users', async (req, res) => {
         const byId = new Map(users.map(u => [u.id, u]));
         const owned = {};
         users.forEach(u => { if (u.accountType === 'bot' && u.ownerId) owned[u.ownerId] = (owned[u.ownerId] || 0) + 1; });
-        const masked = isReviewAdmin(req.user);
+        const masked = !can(req.user, 'admin.personalData');
         res.json(users.map(u => {
             const j = u.toJSON();
             if (masked) j.email = maskEmail(j.email);
@@ -260,12 +258,12 @@ router.post('/users/:id/action', (req, res, next) => (['ban', 'unban', 'set_mmr'
         } else if (action === 'make_admin' || action === 'set_role') {
             const role = action === 'make_admin' ? 'admin' : req.body.role;
             if (!ROLES.includes(role)) return res.status(400).json({ error: 'Ungültige Rolle' });
-            if (isPrivileged(role) && req.user.role !== 'superadmin') {
+            if (isPrivileged(role) && !can(req.user, 'admin.super')) {
                 return res.status(403).json({ error: 'Nur Super-Administratoren vergeben Admin-Rechte.' });
             }
             if (targetUser.id === req.user.id) return res.status(400).json({ error: 'Du kannst deine eigene Rolle nicht ändern.' });
             // without bot rights the bots stop; they work again when the rights come back
-            detachBots = Bots.canCreateBots(targetUser) && !Bots.BOT_CREATOR_ROLES.includes(role);
+            detachBots = Bots.canCreateBots(targetUser) && !roleCan(role, 'bots.create');
             targetUser.role = role;
         } else if (action === 'set_bot_limit') {
             // null: back to the default (config.BOTS_PER_OWNER)
