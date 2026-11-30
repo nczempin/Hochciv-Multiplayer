@@ -237,6 +237,23 @@ router.post('/bot', botRateLimit, async (req, res) => {
     }
 });
 
+// A bot's own program takes it into the correspondence arena (async/ladder.js) or out of it, as its
+// owner can under Meine Bots (POST /api/bots/:id/ladder-opt-in): whoever holds the token runs the bot
+router.post('/bot/arena', botRateLimit, async (req, res) => {
+    if (!req.isAuthenticated() || !Bots.isBot(req.user)) return res.status(403).json({ error: 'Nur für Bot-Konten.' });
+    const optedIn = req.body && req.body.arenaLadderOptIn;
+    if (typeof optedIn !== 'boolean') return res.status(400).json({ error: 'Ungültige Aktion.' });
+    try {
+        await User.update({ arenaLadderOptIn: optedIn }, { where: { id: req.user.id, accountType: 'bot' } });
+        req.user.arenaLadderOptIn = optedIn;
+        require('../async/ladder').seen(req.user);     // out: no longer paired from now on
+        res.json({ arenaLadderOptIn: optedIn });
+    } catch (err) {
+        console.error('[Bots] Arena opt-in', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
+});
+
 // --- MFA Login Routes ---
 router.post('/login/email-otp/request', factorLimit, async (req, res) => {
     try {

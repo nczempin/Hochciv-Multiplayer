@@ -14,6 +14,7 @@ All endpoints take and return JSON (request body limit 20 KB). Logins are cookie
 | POST | `/activate` | public | Activate with the e-mailed code |
 | POST | `/login` | public | Username + password. With 2FA, answers which second factors are needed. |
 | POST | `/bot` | public | Bot account login: `{ token }` or `Authorization: Bearer <token>` → session ([Bot accounts](bot-accounts.md)). A bot suspended for running into the [limits per account](security.md#limits) gets `403` with `{ error, code: 'suspended', retryAfter }` and a `Retry-After` header |
+| POST | `/bot/arena` | bot | The bot's own program takes it into the [correspondence arena](rundenspiele.md#arena) or out: `{ arenaLadderOptIn: true/false }` → the same. For a bot, `/me` has `arenaLadderOptIn` |
 | POST | `/login/email-otp/request` | public | Send the e-mail code (second factor) |
 | POST | `/login/email-otp/verify` | public | Check the e-mail code |
 | POST | `/login/totp` | public | Check the authenticator code |

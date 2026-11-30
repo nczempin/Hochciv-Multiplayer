@@ -76,6 +76,8 @@ function userJson(user) {
         googleLinked: !!user.googleId,
         discordLinked: !!user.discordId,
         termsAccepted: terms.accepted(user),
+        // a bot's program sees whether it takes part in the arena (POST /api/auth/bot/arena)
+        ...(user.accountType === 'bot' ? { arenaLadderOptIn: !!user.arenaLadderOptIn } : {}),
     };
 }
 

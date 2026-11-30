@@ -191,6 +191,17 @@ async function server() {
         ok(in1.status === 200 && in1.data.arenaLadderOptIn === true
             && (await S.o1('GET', '/api/bots')).data.bots.find(b => b.id === A.id).arenaLadderOptIn === true, 'the owner opts the bot in');
         ok((await optIn(S.admin, Bb, true)).status === 200, 'an admin may opt a bot in too');
+        // the bot's own program: its own switch, not /api/bots
+        const self = (who, on) => who('POST', '/api/auth/bot/arena', { arenaLadderOptIn: on });
+        ok((await self(guest, true)).status === 403 && (await self(S.o1, true)).status === 403
+            && (await self(C.session, 'yes')).status === 400, 'only a bot switches itself, with true or false');
+        const selfIn = await self(C.session, true);
+        ok(selfIn.status === 200 && selfIn.data.arenaLadderOptIn === true
+            && (await C.session('GET', '/api/auth/me')).data.arenaLadderOptIn === true
+            && (await S.o3('GET', '/api/bots')).data.bots.find(b => b.id === C.id).arenaLadderOptIn === true,
+            'a bot opts itself in, its owner sees it');
+        ok((await self(C.session, false)).status === 200
+            && (await C.session('GET', '/api/auth/me')).data.arenaLadderOptIn === false, 'and out again');
 
         // The admin's settings
         const first = await S.admin('GET', '/api/admin/ladder');
