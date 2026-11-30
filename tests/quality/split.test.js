@@ -8,6 +8,7 @@
  *   · CQ-10 one builder for game:start, one emitter each for session:rematch and player:left
  *     (the messages themselves: tests/rematch, tests/spectators, tests/security/continuity)
  *   · CQ-13 one seat literal and one join-code lookup in sessions.js
+ *   · CQ-16 one JSON request helper (MPUtil.api) for the map browser and the player profile
  */
 const fs = require('fs');
 const path = require('path');
@@ -53,7 +54,7 @@ function cq09() {
 }
 
 // ── CQ-07 / CQ-16 ────────────────────────────────────────────────────────────
-// client/util.js in a browser-like context: one escape for every page
+// client/util.js in a browser-like context: one escape and one JSON request for every page
 async function cq16() {
     const vm = require('vm');
     const os = require('os');
@@ -65,13 +66,26 @@ async function cq16() {
     const U = ctx.window.MPUtil;
     ok(U.esc(`<a href="x" title='y'>&</a>`) === '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;' && U.esc(null) === '' && U.esc(0) === '0',
         'CQ-07 MPUtil.esc escapes & < > " \'');
+    ctx.reply = { ok: true, json: async () => ({ maps: [1] }) };
+    const d = await U.api('/api/maps/x', { method: 'POST', body: { on: true } });
+    ok(d.maps[0] === 1 && calls[0].opts.method === 'POST' && calls[0].opts.body === '{"on":true}'
+        && calls[0].opts.headers['Content-Type'] === 'application/json', 'CQ-16 MPUtil.api: JSON body, parsed answer');
+    await U.api('/api/profile/u');
+    ok(calls[1].opts.method === 'GET' && !('body' in calls[1].opts), 'CQ-16 MPUtil.api: GET without a body');
+    const err = async (reply, opts) => { ctx.reply = reply; try { await U.api('/x', opts); return null; } catch (e) { return e.message; } };
+    ok(await err({ ok: false, json: async () => ({ error: 'Spieler nicht gefunden.' }) }) === 'tr:Spieler nicht gefunden.'
+        && await err({ ok: true, json: async () => ({ error: 'Nein.' }) }) === 'tr:Nein.'
+        && await err({ ok: false, json: async () => { throw new Error('html'); } }, { error: 'Profil konnte nicht geladen werden.' }) === 't:Profil konnte nicht geladen werden.',
+        'CQ-16 MPUtil.api: the server message translated, else the fallback');
 
-    // no escape bodies of their own left
+    // no escape bodies and JSON wrappers of their own left
     const files = ['mp.js', 'client/account-common.js', 'client/account.html', 'client/admin.html', 'client/challenge.js', 'client/endscreen.js',
         'client/friends.js', 'client/gamestats.js', 'client/maps/maps.js', 'client/pause.js', 'client/presets.js', 'client/profile.js',
         'client/ranking.js', 'client/victory.js'];
     const copies = files.filter(f => /\/&\/g, '&amp;'|'&': '&amp;'/.test(src(f)) || !/= MPUtil\.esc;/.test(src(f)));
     ok(copies.length === 0, 'CQ-07 every page uses MPUtil.esc', copies.join(', '));
+    ok(['client/maps/maps.js', 'client/profile.js'].every(f => /MPUtil\.api\(/.test(src(f)) && !/res\.json\(\)/.test(src(f))),
+        'CQ-16 maps and profile use MPUtil.api');
     ok(['client/account.html', 'client/admin.html'].every(f => src(f).indexOf('src="util.js"') !== -1 && src(f).indexOf('src="util.js"') < src(f).indexOf('src="i18n.js"')),
         'CQ-07 account and admin load util.js first');
 

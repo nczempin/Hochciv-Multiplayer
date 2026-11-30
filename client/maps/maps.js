@@ -26,14 +26,7 @@
         ['favorites', '★ Favoriten', true], ['mine', 'Meine', true],
     ];
 
-    async function api(path, method, body) {
-        const opts = { method: method || 'GET', cache: 'no-cache', credentials: 'include' };
-        if (body !== undefined) Object.assign(opts, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        const res = await fetch(`${MP.serverUrl}/api/maps${path}`, opts);
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || data.error) throw new Error(data.error ? TXS(data.error) : TX('Fehler'));
-        return data;
-    }
+    const api = (path, method, body) => MPUtil.api(`${MP.serverUrl}/api/maps${path}`, { method, body });
 
     const MB = {
         tab: 'popular', q: '', players: '', page: 0,
@@ -291,9 +284,7 @@
             if (!confirm(m.author ? TX('„%s" aus dem Browser entfernen? Die Karte bleibt im Konto von %s, ihr Code funktioniert nicht mehr.', m.name, m.author)
                 : TX('„%s" aus dem Browser entfernen? Ihr Code funktioniert dann nicht mehr.', m.name))) return;
             try {
-                const res = await fetch(`${MP.serverUrl}/api/admin/maps/${encodeURIComponent(m.id)}/unpublish`, { method: 'POST', credentials: 'include' });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.error ? TXS(data.error) : TX('Fehler'));
+                await MPUtil.api(`${MP.serverUrl}/api/admin/maps/${encodeURIComponent(m.id)}/unpublish`, { method: 'POST' });
                 this.list = this.list.filter(x => x !== m);
                 this.favs = this.favs.filter(f => f.id !== m.id);
                 this.closeDetail();

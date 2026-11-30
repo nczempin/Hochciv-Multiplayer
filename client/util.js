@@ -9,5 +9,18 @@
     /** Escape text for use inside HTML – element text and attributes in either quote. */
     const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    window.MPUtil = { esc };
+    /**
+     * A JSON request to the server: the answer's data, or an Error with the server's message in
+     * the player's language (client/i18n.js) – `error` is the German text when there is none.
+     */
+    async function api(url, { method = 'GET', body, error = 'Fehler' } = {}) {
+        const opts = { method, cache: 'no-cache', credentials: 'include' };
+        if (body !== undefined) Object.assign(opts, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const res = await fetch(url, opts);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error) throw new Error(data.error ? HC_I18N.tr(data.error) : HC_I18N.t(error));
+        return data;
+    }
+
+    window.MPUtil = { esc, api };
 })();
