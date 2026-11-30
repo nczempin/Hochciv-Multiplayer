@@ -1,7 +1,11 @@
 const sessions = require('../sessions');
+const { User } = require('../models');
+const AsyncService = require('../async/service');
 const engine = require('../engine-adapter');
 const Rating = require('../utils/rating');
-const { finalPoints } = require('../utils/score');
+const { isTileMap, rankedError } = require('../game-core/ranked');
+const { seatResult } = require('../game-core/result');
+const { autoPlaceSeat } = require('../game-core/placement');
 const config = require('../config');
 const chat = require('../utils/chat');
 const reports = require('../utils/reports');
@@ -546,7 +550,7 @@ module.exports = function registerHandlers(io) {
             session.converting = true;
             let r;
             try {
-                r = await require('../async/service').fromLive(socket.request.user, session, { turnDays: data.turnDays });
+                r = await AsyncService.fromLive(socket.request.user, session, { turnDays: data.turnDays });
             } catch (err) {
                 console.error(`[ToAsync] Session ${sessionId}:`, err);
                 r = { error: 'Das Spiel konnte nicht umgewandelt werden.' };
@@ -809,7 +813,7 @@ function beginGame(io, session) {
     sessions.recordActivity(session.id);
 
     const gc = session.gameConfig;
-    const isPlaettchen = gc.mapKey === 'plaettchen' || gc.mapKey === 'random';
+    const isPlaettchen = isTileMap(gc.mapKey);
     const isCustom = gc.mapKey === 'eigene';
     if (isCustom && !gc.customMap) return 'Es ist noch keine eigene Karte gewählt.';
     // Marathon (v83): the standard random map 24 × 36 (four realms) or a custom map set
@@ -831,9 +835,8 @@ function beginGame(io, session) {
         return lim.min === lim.max ? `Auf dieser Karte spielen genau ${lim.min} Reiche.` : `Auf dieser Karte spielen ${lim.min} bis ${lim.max} Reiche.`;
     if (humans > total - kiSeats)
         return `Es sind ${humans} Spieler in der Lobby – eingestellt sind ${total} Reiche, davon ${kiSeats} für die KI.`;
-    if (gc.ranked && !isPlaettchen) return 'Gewertete Spiele werden auf der Plättchenkarte gespielt.';
-    if (gc.ranked && total > config.MAX_RANKED_EMPIRES)
-        return `Gewertete Spiele haben höchstens ${config.MAX_RANKED_EMPIRES} Reiche.`;
+    const rErr = gc.ranked && rankedError(gc.mapKey, total);
+    if (rErr) return rErr;
     // a KI seat counts as 1000 MMR: alone against the KI, MMR could be farmed (Rundenspiele check
     // the same in async/logic.js; matchmaking only starts with two)
     if (gc.ranked && session.players.filter(p => p.kind === 'human').length < 2)
@@ -953,9 +956,7 @@ function launch(io, session, { freeCivs, isPlaettchen, isMarathon }) {
             plan.seats.forEach(seat => {
                 const spl = session.players[seat.idx];
                 if (spl && spl.kind === 'ki') {
-                    const err = typeof engineApi.kiPlaceSeat === 'function'
-                        ? engineApi.kiPlaceSeat(plan, seat, { civ: spl.civ, ability: spl.ability }, session.gameConfig.setup) : 'no ki';
-                    if (err) engineApi.botPlaceSeat(plan, seat, rnd);
+                    autoPlaceSeat(engineApi, plan, seat, { civ: spl.civ, ability: spl.ability }, session.gameConfig.setup, rnd);
                 } else if (spl && spl.kind === 'bot') {
                     engineApi.botPlaceSeat(plan, seat, rnd);
                 } else {
@@ -1318,9 +1319,7 @@ function placementTimeout(io, session) {
     for (const seat of st.humanSeats) {
         if (seat.cell != null) continue;
         const lp = session.players[seat.idx] || {};
-        const err = typeof E.kiPlaceSeat === 'function'
-            ? E.kiPlaceSeat(st.plan, seat, { civ: lp.civ, ability: lp.ability }, session.gameConfig.setup) : 'no ki';
-        if (err) E.botPlaceSeat(st.plan, seat, st.rnd);
+        autoPlaceSeat(E, st.plan, seat, { civ: lp.civ, ability: lp.ability }, session.gameConfig.setup, st.rnd);
         st.placedCount++;
         console.log(`[Turn timer] Session ${session.id}: placing time up, the KI placed the start tile of ${lp.name || seat.idx}`);
     }
@@ -1409,21 +1408,8 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
             // Map lobby player to state player (indexes can differ due to sorting/barbarians)
             const finalIndex = engine.stateIndexOf(session.state, i, lp);
 
-            // S.over = { winner, winners: [stateIndex, ...], how, ... } (current engine);
-            // very old engines used { id: civ }.
-            const over = session.state.over || {};
-            const isWinner = Array.isArray(over.winners) ? (finalIndex !== -1 && over.winners.includes(finalIndex))
-                : over.id ? (lp.civ === over.id) : false;
-
-            let scoreDetails = null;
-            if (finalIndex !== -1) {
-                try {
-                    scoreDetails = engine.getEngine().victoryScore(session.state, finalIndex) || null;
-                } catch (e) {
-                    console.error('Error fetching score for player', finalIndex, e);
-                }
-            }
-            const points = finalPoints(scoreDetails, isWinner);   // × WIN_FACTOR for the winner
+            // winner, victory score and points (× WIN_FACTOR for the winner), as in a Rundenspiel
+            const { isWinner, scoreDetails, points } = seatResult(engine.getEngine(), session.state, finalIndex, lp.civ);
 
             // a player who resigned is out of the rating, like a Rundenspiel seat the KI took over
             const gaveUp = !!lp.resigned;
@@ -1502,7 +1488,6 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
  * Returns [{ session, asyncId } | { session, error }].
  */
 async function convertAllOnShutdown(io) {
-    const { User } = require('../models');
     const out = [];
     for (const [id, session] of sessions.getAllSessions()) {
         const S = session.state;
@@ -1514,7 +1499,7 @@ async function convertAllOnShutdown(io) {
         let r;
         try {
             const user = await User.findByPk(lp.dbUserId);
-            r = user ? await require('../async/service').fromLive(user, session, { restart: true }) : { error: 'account gone' };
+            r = user ? await AsyncService.fromLive(user, session, { restart: true }) : { error: 'account gone' };
         } catch (err) {
             r = { error: err.message || String(err) };
         }
