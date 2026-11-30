@@ -20,37 +20,13 @@ const reports = require('../utils/reports');
 
 const router = express.Router();
 
-const limit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 60,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const limit = rateLimitLib.perMinute(60);
 // the map browser: read-only, a search per typing pause – more than saving and favorites
-const browseLimit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 120,
-    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const browseLimit = rateLimitLib.perMinute(120);
 // guessing codes: far fewer tries than normal use needs
-const codeLimit = rateLimitLib({
-    windowMs: 60 * 1000,
-    max: 20,
-    message: { error: 'Zu viele Code-Abfragen. Bitte warte eine Minute.' },
-    standardHeaders: true,
-    legacyHeaders: false,
-});
+const codeLimit = rateLimitLib.perMinute(20, { message: { error: 'Zu viele Code-Abfragen. Bitte warte eine Minute.' } });
 
-const send = (res, p) => p.then(r => {
-    if (r && r.error) return res.status(400).json(r);
-    res.json(r || { ok: true });
-}).catch(err => {
-    console.error('[Maps API]', err);
-    res.status(500).json({ error: 'Serverfehler' });
-});
+const send = require('../utils/http').sendResult('[Maps API]');
 
 router.get('/code/:code', codeLimit, (req, res) =>
     send(res, service.byCode(req.params.code, req.user ? req.user.id : null)));
@@ -59,10 +35,7 @@ const viewer = req => (req.isAuthenticated && req.isAuthenticated() ? req.user :
 router.get('/browse', browseLimit, (req, res) => send(res, service.browse(viewer(req), req.query || {})));
 router.post('/browse/:id/pick', browseLimit, (req, res) => send(res, service.pick(viewer(req), req.params.id)));
 
-router.use((req, res, next) => {
-    if (req.isAuthenticated && req.isAuthenticated()) return next();
-    res.status(401).json({ error: 'Karten im Konto gibt es nur mit Anmeldung.' });
-});
+router.use(require('../utils/auth').requireLogin('Karten im Konto gibt es nur mit Anmeldung.'));
 router.use(limit);
 
 router.get('/', (req, res) => send(res, service.list(req.user)));
