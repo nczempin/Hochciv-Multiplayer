@@ -19,7 +19,7 @@
 const { sequelize, User, Game } = require('../models');
 const { calculateMMR } = require('./mmr');
 
-const BASE_MMR = 1000;
+const { BASE_MMR } = require('../config');
 const PLAYED = () => sequelize.literal('"gamesPlayed" + 1');
 
 async function book({ players, ranked, penalty, record, after }) {

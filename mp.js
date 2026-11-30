@@ -28,9 +28,10 @@ const MP = {
     user: null,
     asyncId: null,          // id of the open asynchronous game ("Rundenspiel"), else null
     lastTurnKey: null,
-    WIN_FACTOR: 2,          // the winner's victoryScore is multiplied by this – same as utils/score.js
-    TURN_TIMES: [0, 60, 120, 180, 300, 600],    // turn timer choices in seconds (sockets/game.js)
-    MAX_RANKED_EMPIRES: 3,                      // ranked games: at most three empires (config.js)
+    // shared with the server (client/constants.js, loaded before this file by inject.js)
+    WIN_FACTOR: MP_CONSTANTS.WIN_FACTOR,                // the winner's victoryScore is multiplied by this
+    TURN_TIMES: MP_CONSTANTS.TURN_TIMES,                // turn timer choices in seconds
+    MAX_RANKED_EMPIRES: MP_CONSTANTS.MAX_RANKED_EMPIRES, // ranked games: at most three empires
     /** Ranked is possible: the tile map with at most three empires (sockets/game.js, async/logic.js). */
     rankedOk: function (mapKey, total) {
         return (mapKey === 'plaettchen' || mapKey === 'random') && total <= this.MAX_RANKED_EMPIRES;
@@ -80,7 +81,7 @@ const MP = {
         if (this.asyncId) this.socket.emit('async:resign', { id: this.asyncId }, done);
         else this.socket.emit('game:resign', {}, done);
     },
-    RESIGN_MMR: 15,                 // utils/resign.js MMR_PENALTY
+    RESIGN_MMR: MP_CONSTANTS.MMR_PENALTY,     // client/constants.js
     /**
      * The end of the game comes from the server in German: the engine's victory texts (also per
      * claim in over.score) and the two of utils/resign.js. With several claims the engine joins

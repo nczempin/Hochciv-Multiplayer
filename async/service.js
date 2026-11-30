@@ -743,7 +743,7 @@ async function fromLive(hostUser, session, opts) {
     }
     const gc = session.gameConfig || {};
     const ranked = gc.ranked === true;
-    const takeover = ranked ? 'schwer' : 'mittel';
+    const takeover = ranked ? L.KI_TAKEOVER_LEVEL.ranked : L.KI_TAKEOVER_LEVEL.normal;
     const now = Date.now();
     const guests = [];
     const seats = session.players.map((lp, slot) => {

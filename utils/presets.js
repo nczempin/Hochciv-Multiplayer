@@ -13,12 +13,13 @@
  * stays when the other saves over it. The settings are only stored here – a lobby still checks
  * them when they are applied (sockets/game.js lobby:config, async/logic.js create).
  */
+const config = require('../config');
 const CivDraft = require('./civdraft');
 
 const MAX = 10;
 const NAME_MAX = 40;
 const MAPS = ['0', 'tiles', 'marathon', 'eigene'];
-const TURN_TIMES = [0, 60, 120, 180, 300, 600];
+const TURN_TIMES = config.TURN_TIMES;
 const TURN_DAYS = [1, 3, 7];
 
 const bool = v => (typeof v === 'boolean' ? v : undefined);

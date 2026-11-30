@@ -181,7 +181,7 @@ module.exports = function registerMatchHandlers(io) {
             for (const m of matches.values()) if (m.users.some(x => x.userId === u.id)) return { ok: true, pending: true };
             const was = queue.get(u.id);
             queue.set(u.id, {
-                userId: u.id, name: u.username, mmr: u.mmr || 1000, socketId: socket.id, since: was ? was.since : Date.now(),
+                userId: u.id, name: u.username, mmr: u.mmr || config.BASE_MMR, socketId: socket.id, since: was ? was.since : Date.now(),
                 isBot: u.accountType === 'bot', allowBots: data.allowBots === true, ownerId: u.ownerId || null,
             });
             socket.data.matchUserId = u.id;
