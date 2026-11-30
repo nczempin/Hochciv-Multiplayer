@@ -10,7 +10,7 @@
  */
 const { Op } = require('sequelize');
 const crypto = require('crypto');
-const { AsyncGame, User, sequelize } = require('../models');
+const { AsyncGame, User, ReplayFrame, sequelize } = require('../models');
 const L = require('./logic');
 const engine = require('../engine-adapter');
 const { notify } = require('../utils/notify');
@@ -30,6 +30,10 @@ const Summary = require('../utils/summary');
 const Scenes = require('../utils/scenes');
 const Discord = require('../utils/discord');
 const BotFilter = require('../utils/botfilter');
+// the arena ladder and the weekly challenge call back into this module – they require it when
+// they need it, so both can be required here at load time (CQ-18 of the code quality review)
+const Ladder = require('./ladder');
+const Challenge = require('../utils/challenge');
 
 const DAY = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = Number(process.env.ASYNC_TIMEOUT_MS) || 7 * DAY;
@@ -611,7 +615,7 @@ async function processResult(g) {
                     gameId: created.id, replay: false };
                 await sequelize.query(`UPDATE async_games SET data = jsonb_set(data, '{result}', CAST(:result AS jsonb)) WHERE id = :id`,
                     { replacements: { result: JSON.stringify(result), id: g.id }, transaction });
-                if (g.config.arenaLadder) await require('./ladder').book(g, result.winners, transaction);   // the arena standings
+                if (g.config.arenaLadder) await Ladder.book(g, result.winners, transaction);   // the arena standings
             },
         });
         g.result = result;
@@ -623,11 +627,11 @@ async function processResult(g) {
         }
         Facts.storeLater(game.id);                     // overall statistics (utils/facts.js), from the replay
         if (g.config.challenge) {
-            try { await require('../utils/challenge').recordResult(g, players, game.id); }
+            try { await Challenge.recordResult(g, players, game.id); }
             catch (err) { console.error(`[Challenge] Result of ${g.id} failed:`, err); }
         }
         g.result = { ...result, replay };
-        if (g.config.arenaLadder) require('./ladder').changed();
+        if (g.config.arenaLadder) Ladder.changed();
     } catch (err) {
         console.error(`[Async] Result processing failed for ${g.id}:`, err);
         // nothing was booked: the sweep tries again (retryResults)
@@ -709,7 +713,7 @@ async function createLadderGame(a, b, options) {
     g.reminded = false;
     const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: a.id }, rowFields(g)));
     g.id = row.id;
-    await require('./ladder').enter(g).catch(err => console.error('[Ladder] Standings row:', err.message));
+    await Ladder.enter(g).catch(err => console.error('[Ladder] Standings row:', err.message));
     cacheCreated(g);
     notify(L.waitingOn(g).userIds, { type: 'turn', gameId: g.id,
         subject: 'Du bist am Zug', text: 'Lege dein Startplättchen in deinem Rundenspiel.' });
@@ -794,7 +798,6 @@ async function fromLive(hostUser, session, opts) {
     // the replay so far: the live frames become the Rundenspiel's frame rows (utils/replay.js)
     const rec = session.replay;
     if (rec && rec.frames && rec.frames.length) {
-        const { ReplayFrame } = require('../models');
         await ReplayFrame.bulkCreate(rec.frames.map((data, seq) => ({ gameKey: g.id, seq, data })));
         g.replay = { key: rec.key, seq: rec.frames.length };
     }
@@ -941,7 +944,7 @@ async function list(user) {
     try {
         const hit = lists.get(user.id);
         if (hit && hit.value && hit.gen === publicGen && Date.now() - hit.at < LIST_TTL_MS) {
-            if (Bots.isBot(user)) require('./ladder').seen(user);
+            if (Bots.isBot(user)) Ladder.seen(user);
             return hit.value;
         }
         // a save while it is computed drops `mark` – then the answer is not kept
@@ -1011,7 +1014,7 @@ async function listOf(user) {
         // Spectator mode: public games that are being played, to watch
         listRows(`"isPublic" AND status = 'playing' AND NOT (${ME})`, [user.id], 20),
     ]);
-    if (Bots.isBot(u)) require('./ladder').seen(u);     // a bot that asks for its games is there to play
+    if (Bots.isBot(u)) Ladder.seen(u);     // a bot that asks for its games is there to play
     const sum = row => summarize(row, bot);
     return {
         notifyEmail: u ? u.notifyEmail : true,
@@ -1227,7 +1230,7 @@ function init(ioServer) {
     const t = setInterval(sweep, SWEEP_MS);
     t.unref();
     setTimeout(() => { resume().then(sweep); }, 15000).unref();
-    require('./ladder').start();
+    Ladder.start();
 }
 
 async function setNotifyEmail(user, on) {

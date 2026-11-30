@@ -1,4 +1,6 @@
 const sessions = require('../sessions');
+const { User } = require('../models');
+const AsyncService = require('../async/service');
 const engine = require('../engine-adapter');
 const Rating = require('../utils/rating');
 const { isTileMap, rankedError } = require('../game-core/ranked');
@@ -548,7 +550,7 @@ module.exports = function registerHandlers(io) {
             session.converting = true;
             let r;
             try {
-                r = await require('../async/service').fromLive(socket.request.user, session, { turnDays: data.turnDays });
+                r = await AsyncService.fromLive(socket.request.user, session, { turnDays: data.turnDays });
             } catch (err) {
                 console.error(`[ToAsync] Session ${sessionId}:`, err);
                 r = { error: 'Das Spiel konnte nicht umgewandelt werden.' };
@@ -1486,7 +1488,6 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
  * Returns [{ session, asyncId } | { session, error }].
  */
 async function convertAllOnShutdown(io) {
-    const { User } = require('../models');
     const out = [];
     for (const [id, session] of sessions.getAllSessions()) {
         const S = session.state;
@@ -1498,7 +1499,7 @@ async function convertAllOnShutdown(io) {
         let r;
         try {
             const user = await User.findByPk(lp.dbUserId);
-            r = user ? await require('../async/service').fromLive(user, session, { restart: true }) : { error: 'account gone' };
+            r = user ? await AsyncService.fromLive(user, session, { restart: true }) : { error: 'account gone' };
         } catch (err) {
             r = { error: err.message || String(err) };
         }

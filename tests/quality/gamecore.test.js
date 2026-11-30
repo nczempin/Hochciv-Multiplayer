@@ -7,6 +7,7 @@
  *   · CQ-01 one ranked rule and one seat result for live games and Rundenspiele (game-core/)
  *   · CQ-11 one KI placement with the bot fallback
  *   · CQ-12 penalties booked through Rating.penalize, in one transaction
+ *   · CQ-18 async/service.js and sockets/game.js require their modules at load time
  */
 const fs = require('fs');
 const path = require('path');
@@ -101,8 +102,19 @@ async function cq12() {
         'CQ-12 the Rundenspiel penalties go through Rating.penalize');
 }
 
+// ── CQ-18 ────────────────────────────────────────────────────────────────────
+function cq18() {
+    const inline = ['async/service.js', 'sockets/game.js'].map(f => [f, src(f).split('\n').filter(l => /require\(/.test(l) && !/^(const|let) /.test(l)).length])
+        .filter(([, n]) => n).map(([f, n]) => f + ': ' + n);
+    ok(inline.length === 0, 'CQ-18 no inline requires left', inline.join(', '));
+    const s = require('../../async/service');
+    ok(['fromLive', 'flushAll'].every(k => typeof s[k] === 'function') && typeof require('../../async/ladder').book === 'function'
+        && typeof require('../../utils/challenge').recordResult === 'function', 'CQ-18 the modules load completely');
+}
+
 (async () => {
     cq01();
+    cq18();
     cq11();
     await cq12();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
