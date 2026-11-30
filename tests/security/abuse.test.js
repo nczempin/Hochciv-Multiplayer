@@ -100,7 +100,7 @@ function fakeSocket() {
         const size = r => Buffer.byteLength(JSON.stringify(r));
         const point = { s: 123456, c: 12, pop: 345, t: 23, a: 45, w: 2, d: 7 };
         const game = n => ({
-            version: 'v110', durationRounds: n, participants: [{ name: 'A' }], facts: {},
+            version: 'v112', durationRounds: n, participants: [{ name: 'A' }], facts: {},
             stats: { players: [], events: [], rounds: Array.from({ length: n }, (_, i) => ({ r: i + 1, p: Array(8).fill(point) })) },
         });
         const small = game(50);
