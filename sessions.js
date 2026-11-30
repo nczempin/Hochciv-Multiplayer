@@ -187,8 +187,10 @@ function joinSession(joinCode, password, playerInfo, opts) {
     let fallbackName = cleanName(playerInfo.name, `Spieler ${playerIndex + 1}`);
 
     // Safety check for duplicate names upon initial join to prevent reconnect mixing
-    if (session.players.some(p => p.name === fallbackName)) {
-        fallbackName = fallbackName + " (2)";
+    // (counts up until the name is free: Anna, Anna (2), Anna (3), …)
+    const baseName = fallbackName;
+    for (let n = 2; session.players.some(p => p.name === fallbackName); n++) {
+        fallbackName = `${baseName} (${n})`;
     }
 
     // a spectator who takes a free seat stops watching
