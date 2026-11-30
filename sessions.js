@@ -86,6 +86,24 @@ function clientIdOf(info) {
     return typeof id === 'string' && id.trim() ? id.slice(0, 100) : null;
 }
 
+/** A human seat – the host's or a joined player's; info: { civ, ability, bot fields (botSeat) }. */
+function humanSeat(index, name, clientId, info) {
+    return {
+        index,
+        name,
+        clientId,
+        civ: cleanKey(info.civ, 'griechenland'),
+        ability: cleanKey(info.ability, 'basis'),
+        kind: 'human',
+        connected: false,
+        socketId: null,
+        ...botSeat(info),
+    };
+}
+
+/** A join code as typed (any case; '' for none) – the key of codeIndex and endedCodes. */
+const codeOf = joinCode => String(joinCode || '').toUpperCase();
+
 /**
  * Create a new multiplayer session.
  * @param {object} gameConfig  – map, mode, wonders, events, etc.
@@ -111,19 +129,7 @@ function createSession(gameConfig, hostInfo) {
         lastActivity: Date.now(),
         emptySince: null,
         hostIndex: 0,
-        players: [
-            {
-                index: 0,
-                name: cleanName(hostInfo.name, 'Host'),
-                clientId: hostClientId,
-                civ: cleanKey(hostInfo.civ, 'griechenland'),
-                ability: cleanKey(hostInfo.ability, 'basis'),
-                kind: 'human',
-                connected: false,
-                socketId: null,
-                ...botSeat(hostInfo),
-            },
-        ],
+        players: [humanSeat(0, cleanName(hostInfo.name, 'Host'), hostClientId, hostInfo)],
         state: null,                  // filled when game starts
         spectators: [],               // { clientId, name, socketId, connected } – see addSpectator
     };
@@ -150,7 +156,7 @@ function createSession(gameConfig, hostInfo) {
 function joinSession(joinCode, password, playerInfo, opts) {
     const clientId = clientIdOf(playerInfo);
     if (!clientId) return INVALID_CLIENT;
-    const sessionId = codeIndex.get(String(joinCode || '').toUpperCase());
+    const sessionId = codeIndex.get(codeOf(joinCode));
     if (!sessionId) return 'Ungültiger Beitrittscode.';
     const session = sessions.get(sessionId);
     if (!session) return 'Sitzung nicht gefunden.';
@@ -189,17 +195,7 @@ function joinSession(joinCode, password, playerInfo, opts) {
 
     // a spectator who takes a free seat stops watching
     if (session.spectators) session.spectators = session.spectators.filter(w => w.clientId !== clientId);
-    session.players.push({
-        index: playerIndex,
-        name: fallbackName,
-        clientId,
-        civ: cleanKey(playerInfo.civ, 'griechenland'),
-        ability: cleanKey(playerInfo.ability, 'basis'),
-        kind: 'human',
-        connected: false,
-        socketId: null,
-        ...botSeat(playerInfo),
-    });
+    session.players.push(humanSeat(playerIndex, fallbackName, clientId, playerInfo));
 
     return { sessionId, playerIndex };
 }
@@ -213,7 +209,7 @@ function joinSession(joinCode, password, playerInfo, opts) {
 function addSpectator(joinCode, password, info, opts) {
     const clientId = clientIdOf(info);
     if (!clientId) return INVALID_CLIENT;
-    const code = String(joinCode || '').toUpperCase();
+    const code = codeOf(joinCode);
     const sessionId = codeIndex.get(code);
     if (!sessionId) {
         // ended and gone (#208): the replay, with the same password check as a session
@@ -502,7 +498,7 @@ function getPublicSessions(forBot) {
  * @returns {object|string} summary or error string
  */
 function previewSession(joinCode, password) {
-    const sessionId = codeIndex.get(String(joinCode).toUpperCase());
+    const sessionId = codeIndex.get(codeOf(joinCode));
     if (!sessionId) return 'Ungültiger Beitrittscode.';
     const s = sessions.get(sessionId);
     if (!s) return 'Sitzung nicht gefunden.';
@@ -577,9 +573,8 @@ function activityOf(userId) {
 
 /** A live lobby by code, for invitations from it (utils/friends.js). */
 function lobbyByCode(joinCode) {
-    const id = codeIndex.get(String(joinCode || '').toUpperCase());
-    const s = id ? sessions.get(id) : null;
-    return s || null;
+    const id = codeIndex.get(codeOf(joinCode));
+    return (id && sessions.get(id)) || null;
 }
 
 function recordActivity(sessionId) {

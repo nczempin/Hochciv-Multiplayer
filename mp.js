@@ -1,6 +1,5 @@
 /** Escape text for use inside HTML (names come from other players). */
-const escHtml = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const escHtml = MPUtil.esc;
 
 /* Older game versions served at /<version>/ for Rundenspiele started on them (GAME_DIRS in
    engine-adapter.js), and the version of this page. */
@@ -2790,7 +2789,7 @@ const ASYNC = {
     placing: false,
     form: null,
 
-    esc: t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    esc: MPUtil.esc,
     civ: k => (typeof CIVS !== 'undefined' && MP.civByKey(k)) || null,
     civLabel: function (k) {
         const c = this.civ(k);

@@ -10,8 +10,7 @@ if (window.self !== window.top) {
 }
 
 /** Escape text for use inside HTML (usernames, e-mails, player names, …). */
-const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const esc = MPUtil.esc;
 /** Player name that opens the player profile (client/profile.js) when it belongs to an account. */
 const nameLink = (name, userId) => window.PROFILE ? PROFILE.link(name, userId) : esc(name);
 /* The page in the player's language (client/i18n.js): tx() for texts, txs() for server messages. */

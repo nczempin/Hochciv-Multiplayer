@@ -16,8 +16,7 @@
     'use strict';
     if (window.PRESETS) return;
 
-    const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const esc = MPUtil.esc;
     const tx = (de, ...args) => HC_I18N.t(de, ...args);
     const base = () => (typeof MP !== 'undefined' && MP.serverUrl) || '';
 

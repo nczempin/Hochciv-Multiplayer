@@ -56,6 +56,15 @@ function on(socket, event, handler) {
     });
 }
 
+// A computer seat: KI fill-in or a bot
+const isBotSeat = p => p.kind === 'bot' || p.kind === 'ki';
+
+/** After every change of the game state: the new state to everybody, then the end check. */
+function afterStateChange(io, session) {
+    broadcastState(io, session);
+    checkGameOver(io, session);
+}
+
 /**
  * Register Socket.IO event handlers on the given server instance.
  * @param {import('socket.io').Server} io
@@ -72,6 +81,9 @@ module.exports = function registerHandlers(io) {
         const myIndex = () => (session ? session.players.indexOf(me) : -1);
         const bound = () => !!session && myIndex() !== -1;
         const isHost = () => bound() && myIndex() === session.hostIndex;
+        // an event only a seated player may send: the handler runs only when bound
+        const onPlayer = (event, handler) => on(socket, event, (data, ack) =>
+            bound() ? handler(data, ack) : ack({ error: 'Nicht verbunden.' }));
 
         // ── Authenticate / bind to a session ─────────────────────────────────
         // The seat is found by the client's secret clientId (from /api/sessions or /join),
@@ -102,7 +114,7 @@ module.exports = function registerHandlers(io) {
                 const idx = s.players.indexOf(player);
                 if (sessions.kickPlayer(s.id, idx, true)) {
                     fixHostAfterRemoval(s, idx);
-                    io.to(s.id).emit('player:left', { playerIndex: idx, name: player.name, players: publicPlayers(s), newHostIndex: s.hostIndex });
+                    emitPlayerLeft(io, s, idx, player.name);
                     sendIndices(io, s);
                 }
                 return ack({ error: sessions.BANNED });
@@ -171,13 +183,10 @@ module.exports = function registerHandlers(io) {
             // If game is already playing, send current state to the reconnecting player right away
             if (s.status === 'playing' && s.state) {
                 const sortedStateIndex = engine.stateIndexOf(s.state, playerIndex, me);
-                socket.emit('game:start', {
-                    state: engine.stateForPlayer(s.state, sortedStateIndex),
-                    yourIndex: sortedStateIndex, rev: s.rev || 0,
-                    turn: turnInfo(s), paused: s.paused || null,
+                socket.emit('game:start', gameStartPayload(s, sortedStateIndex, {
                     // back in the middle of one's own turn: its summary again
                     summary: s.lastSummary && s.lastSummary.me === sortedStateIndex ? s.lastSummary : undefined,
-                });
+                }));
             }
         });
 
@@ -197,13 +206,12 @@ module.exports = function registerHandlers(io) {
             if (s.status === 'draft' && s.draft) socket.emit('draft:update', engine.draftPayload(s));
             if (s.status === 'civdraft' && s.civDraft) socket.emit('civdraft:update', civDraftPayload(s));
             if (s.status === 'playing' && s.state) {
-                socket.emit('game:start', { state: engine.stateForPlayer(s.state, -1), yourIndex: -1, rev: s.rev || 0, turn: turnInfo(s), paused: s.paused || null });
+                socket.emit('game:start', gameStartPayload(s, -1));
             }
         }
 
         // ── Kick Player (Host only) ──────────────────────────────────────────
-        on(socket, 'session:kick', (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('session:kick', (data, ack) => {
             if (!isHost()) return ack({ error: 'Nur der Host kann kicken.' });
             sessions.recordActivity(sessionId);
 
@@ -224,12 +232,7 @@ module.exports = function registerHandlers(io) {
                 fixHostAfterRemoval(session, targetIndex);
 
                 ack({ ok: true });
-                io.to(sessionId).emit('player:left', {
-                    playerIndex: targetIndex,
-                    name: kickedPlayer ? kickedPlayer.name : 'Spieler',
-                    players: publicPlayers(session),
-                    newHostIndex: session.hostIndex
-                });
+                emitPlayerLeft(io, session, targetIndex, kickedPlayer ? kickedPlayer.name : 'Spieler');
                 sendIndices(io, session);
             } else {
                 ack({ error: 'Konnte Spieler nicht kicken.' });
@@ -237,8 +240,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Update Lobby Config (Host only) ──────────────────────────────────
-        on(socket, 'lobby:config', (newConfig, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('lobby:config', (newConfig, ack) => {
             if (!isHost()) return ack({ error: 'Nur der Host kann Einstellungen ändern.' });
             sessions.recordActivity(sessionId);
 
@@ -291,8 +293,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Update Player Config (Lobby) ─────────────────────────────────────
-        on(socket, 'lobby:player:update', (updates, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('lobby:player:update', (updates, ack) => {
             if (session.status !== 'lobby') return ack({ error: 'Spiel läuft bereits.' });
             sessions.recordActivity(sessionId);
             // Turn position (F34): one player per position
@@ -318,8 +319,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Ready check (F17): a player confirms the lobby; the host may start anyway ──
-        on(socket, 'lobby:ready', (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('lobby:ready', (data, ack) => {
             if (session.status !== 'lobby') return ack({ error: 'Spiel läuft bereits.' });
             sessions.recordActivity(sessionId);
             me.ready = data.ready !== false;
@@ -328,8 +328,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Start the game (host only) ───────────────────────────────────────
-        on(socket, 'game:start', async (_data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('game:start', async (_data, ack) => {
             if (!isHost())
                 return ack({ error: 'Nur der Host kann das Spiel starten.' });
             if (session.status !== 'lobby')
@@ -342,8 +341,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Marathon draft: a human picks an ability ─────────────────────────
-        on(socket, 'draft:pick', (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('draft:pick', (data, ack) => {
             if (session.status !== 'draft') return ack({ error: 'Kein Draft aktiv.' });
             sessions.recordActivity(sessionId);
 
@@ -356,8 +354,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Nation draft (F34): a human picks a nation (and its ability) ────────
-        on(socket, 'civdraft:pick', (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('civdraft:pick', (data, ack) => {
             if (session.status !== 'civdraft' || !session.civDraft) return ack({ error: 'Kein Draft aktiv.' });
             sessions.recordActivity(sessionId);
             const err = CivDraft.pick(session.civDraft.D, myIndex(), String(data.id),
@@ -368,8 +365,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Game action ──────────────────────────────────────────────────────
-        on(socket, 'action', (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('action', (data, ack) => {
             if (session.status !== 'playing')
                 return ack({ error: 'Spiel läuft nicht.' });
             if (!session.state)
@@ -387,8 +383,7 @@ module.exports = function registerHandlers(io) {
 
             engine.attachScenes(session.state, session);      // what everybody sees played (utils/scenes.js)
             const err = engine.applyAction(session.state, finalIndex, data.type, params, () => {
-                broadcastState(io, session);
-                checkGameOver(io, session);
+                afterStateChange(io, session);
             });
             // Refused (F30): the client already played the move on its own copy, so it gets the
             // authoritative state back with the reason and puts its board back.
@@ -399,8 +394,7 @@ module.exports = function registerHandlers(io) {
             ack({ ok: true });
 
             // Re-sync all connected clients immediately after a valid action
-            broadcastState(io, session);
-            checkGameOver(io, session);
+            afterStateChange(io, session);
         });
 
         // ── Placement actions (for simultaneous plaettchen map) ─────────────────────
@@ -459,33 +453,16 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Rematch (host only): the finished game goes back to its lobby ─────
-        on(socket, 'session:rematch', (_data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('session:rematch', (_data, ack) => {
             if (!isHost()) return ack({ error: 'Nur der Host kann eine Revanche starten.' });
             const r = sessions.resetForRematch(sessionId);
             if (typeof r === 'string') return ack({ error: r });
             ack({ ok: true });
-            // Players who left are no longer in the lobby; everyone else gets their new seat
-            session.players.forEach((p, i) => {
-                if (!p.socketId) return;
-                io.to(p.socketId).emit('session:rematch', {
-                    playerIndex: i, hostIndex: session.hostIndex,
-                    players: publicPlayers(session), gameConfig: session.gameConfig,
-                });
-            });
-            // spectators keep watching: the lobby, then the next game
-            for (const w of session.spectators || []) {
-                if (!w.connected || !w.socketId) continue;
-                io.to(w.socketId).emit('session:rematch', {
-                    playerIndex: -1, spectator: true, hostIndex: session.hostIndex,
-                    players: publicPlayers(session), gameConfig: session.gameConfig,
-                });
-            }
+            emitRematch(io, session);
         });
 
         // ── Turn timer: an absent player takes their seat back from the KI ───
-        on(socket, 'turn:reclaim', (_data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('turn:reclaim', (_data, ack) => {
             if (session.status !== 'playing' || !session.state) return ack({ error: 'Spiel läuft nicht.' });
             if (!me.afk || me.resigned) return ack({ ok: true });
             const S = session.state;
@@ -515,8 +492,7 @@ module.exports = function registerHandlers(io) {
             ack({ ok: true, rev: session.rev || 0 });
         });
 
-        on(socket, 'game:pause', (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('game:pause', (data, ack) => {
             if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel anhalten.' });
             const S = session.state;
             if (session.status !== 'playing' || !S || S.over) return ack({ error: 'Spiel läuft nicht.' });
@@ -539,8 +515,7 @@ module.exports = function registerHandlers(io) {
         });
 
         // ── Continue as a Rundenspiel (F27): the running game moves to async/service.js ──
-        on(socket, 'game:toAsync', async (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('game:toAsync', async (data, ack) => {
             if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel als Rundenspiel fortsetzen.' });
             const S = session.state;
             if (session.status !== 'playing' || !S || S.over || session.converting) return ack({ error: 'Spiel läuft nicht.' });
@@ -573,8 +548,7 @@ module.exports = function registerHandlers(io) {
             ack({ trend: session.status === 'finished' ? Stats.publicStats(session.stats) : Stats.trend(session.stats) });
         });
 
-        on(socket, 'game:resign', (_data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+        onPlayer('game:resign', (_data, ack) => {
             const S = session.state;
             if (session.status !== 'playing' || !S || S.over) return ack({ error: 'Spiel läuft nicht.' });
             if (me.resigned) return ack({ ok: true });
@@ -602,12 +576,10 @@ module.exports = function registerHandlers(io) {
                 // it was our turn: the KI plays it now, then the game goes on
                 session.turnClock = null;
                 engine.finishTurnForAbsent(S, level, true, () => {
-                    broadcastState(io, session);
-                    checkGameOver(io, session);
+                    afterStateChange(io, session);
                 });
             }
-            broadcastState(io, session);
-            checkGameOver(io, session);
+            afterStateChange(io, session);
         });
 
         /**
@@ -646,12 +618,7 @@ module.exports = function registerHandlers(io) {
                 const nextHost = s.players.find(q => q.connected && q !== p);
                 if (nextHost) s.hostIndex = s.players.indexOf(nextHost);
             }
-            io.to(sid).emit('player:left', {
-                playerIndex,
-                name: p.name,
-                players: publicPlayers(s),
-                newHostIndex: s.hostIndex
-            });
+            emitPlayerLeft(io, s, playerIndex, p.name);
         }
 
         // ── Disconnect ───────────────────────────────────────────────────────
@@ -784,12 +751,27 @@ function restoreLobby(io, session, snap, error) {
         return;
     }
     // placement and Marathon draft show the game: the way back is the rematch's
+    emitRematch(io, session, error);
+}
+
+/**
+ * Everyone back in the lobby (a rematch, a failed start after placement / Marathon draft):
+ * players who left are no longer in it, everyone else gets their new seat; spectators keep
+ * watching – the lobby, then the next game.
+ */
+function emitRematch(io, session, error) {
+    const msg = { hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, error };
     session.players.forEach((p, i) => {
-        if (p.socketId) io.to(p.socketId).emit('session:rematch', { playerIndex: i, hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, error });
+        if (p.socketId) io.to(p.socketId).emit('session:rematch', { playerIndex: i, ...msg });
     });
     for (const w of session.spectators || []) {
-        if (w.connected && w.socketId) io.to(w.socketId).emit('session:rematch', { playerIndex: -1, spectator: true, hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, error });
+        if (w.connected && w.socketId) io.to(w.socketId).emit('session:rematch', { playerIndex: -1, spectator: true, ...msg });
     }
+}
+
+/** A seat left the lobby: everyone gets who it was, the seats now and the host. */
+function emitPlayerLeft(io, session, playerIndex, name) {
+    io.to(session.id).emit('player:left', { playerIndex, name, players: publicPlayers(session), newHostIndex: session.hostIndex });
 }
 
 /** A failed step after startGame (nation draft, Marathon draft, placement): restore the lobby. */
@@ -1109,12 +1091,7 @@ function lobbyGraceOver(io, session, player, since) {
     }
     if (wasHost) session.hostIndex = next;
     else fixHostAfterRemoval(session, playerIndex);
-    io.to(session.id).emit('player:left', {
-        playerIndex,
-        name: player.name,
-        players: publicPlayers(session),
-        newHostIndex: session.hostIndex
-    });
+    emitPlayerLeft(io, session, playerIndex, player.name);
     sendIndices(io, session);
 }
 
@@ -1149,18 +1126,27 @@ function emitGameStart(io, session) {
     session.players.forEach((lobbyPlayer, lobbyIndex) => {
         if (lobbyPlayer.socketId) {
             const finalIndex = engine.stateIndexOf(session.state, lobbyIndex, lobbyPlayer);
-            io.to(lobbyPlayer.socketId).emit('game:start', {
-                state: engine.stateForPlayer(session.state, finalIndex),
-                yourIndex: finalIndex, rev: session.rev || 0,
-                turn: turnInfo(session), paused: session.paused || null,
-            });
+            io.to(lobbyPlayer.socketId).emit('game:start', gameStartPayload(session, finalIndex));
         }
     });
     for (const w of session.spectators || []) {
         if (!w.connected || !w.socketId) continue;
-        io.to(w.socketId).emit('game:start', { state: engine.stateForPlayer(session.state, -1), yourIndex: -1, rev: session.rev || 0, turn: turnInfo(session), paused: session.paused || null });
+        io.to(w.socketId).emit('game:start', gameStartPayload(session, -1));
     }
     session.startSnapshot = null;           // the game runs: no way back to the lobby (R-09)
+}
+
+/**
+ * The 'game:start' message for state index `idx` (-1: a spectator) – at the start, on a
+ * reconnect and for spectators alike; `extra`: more fields for this one receiver.
+ */
+function gameStartPayload(session, idx, extra) {
+    return {
+        state: engine.stateForPlayer(session.state, idx),
+        yourIndex: idx, rev: session.rev || 0,
+        turn: turnInfo(session), paused: session.paused || null,
+        ...extra,
+    };
 }
 
 /** Marathon: all abilities are drafted – start the real game with them. */
@@ -1188,7 +1174,7 @@ function publicPlayers(session) {
         userId: p.dbUserId || null,     // account for the player profile (client/profile.js)
         kind: p.kind,                   // 'human' | 'ki' (the client places KI seats like the server)
         botAccount: !!p.playerBot,      // a bot account plays this human seat (utils/bots.js)
-        isBot: p.kind === 'bot' || p.kind === 'ki',     // computer seat (KI fill-in)
+        isBot: isBotSeat(p),     // computer seat (KI fill-in)
         afk: !!p.afk,                   // turn timer: the KI plays this absent player's seat
         resigned: !!p.resigned,         // gave up: the KI plays the seat to the end
         pos: Number.isInteger(p.pos) ? p.pos : null,    // turn position asked for (F34, 0-based)
@@ -1382,15 +1368,11 @@ function timeOutTurn(io, session) {
     const asIs = !lp.afk && lp.connected && !!lp.socketId;
     if (lp.socketId) io.to(lp.socketId).emit('turn:timeout', { afk: lp.afk, asIs });
     engine.attachScenes(S, session);
-    const changed = () => {
-        broadcastState(io, session);
-        checkGameOver(io, session);
-    };
+    const changed = () => afterStateChange(io, session);
     if (asIs) engine.endTurnAsIs(S, changed);
     else engine.finishTurnForAbsent(S, level, lp.afk, changed);
     if (lp.afk) io.to(session.id).emit('lobby:player:updated', publicPlayers(session));
-    broadcastState(io, session);
-    checkGameOver(io, session);
+    afterStateChange(io, session);
 }
 
 /**
@@ -1423,7 +1405,7 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
                 civ: lp.civ,
                 ability: lp.ability,
                 drafted: lp.drafted || null,
-                isBot: lp.kind === 'bot' || lp.kind === 'ki',
+                isBot: isBotSeat(lp),
                 botAccount: !!lp.playerBot,
                 points: points,
                 scoreDetails: scoreDetails,
