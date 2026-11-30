@@ -144,12 +144,31 @@ function cq28() {
     ok(run(again) === again, 'CQ-28 a second run changes nothing');
 }
 
+// ── CQ-31 ────────────────────────────────────────────────────────────────────
+function cq31() {
+    const sessions = require('../../sessions');
+    const router = require('../../routes/admin');
+    const layer = router.stack.find(l => l.route && l.route.path === '/metrics' && l.route.methods.get);
+    const handler = layer.route.stack[layer.route.stack.length - 1].handle;
+    const metrics = () => { let out; handler({}, { json: j => { out = j; } }); return out; };
+    const before = metrics().playersOnline;
+    const r = sessions.createSession({ mapKey: '0' }, { name: 'Host', clientId: 'cq31-host-aaaa' });
+    const s = sessions.getSession(r.sessionId);
+    s.players[0].connected = true;
+    s.players.push({ kind: 'human', connected: false, name: 'away' }, { kind: 'ki', connected: true, name: 'KI' },
+        { kind: 'human', connected: true, playerBot: true, name: 'bot account' }, { kind: 'human', connected: true, name: 'Guest' });
+    const m = metrics();
+    ok(m.playersOnline - before === 2, 'CQ-31 playersOnline counts connected people only', `${m.playersOnline - before} of 5 seats`);
+    sessions.removeSession(r.sessionId);
+}
+
 (async () => {
     cq22();
     cq24();
     cq25();
     cq26();
     cq28();
+    cq31();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

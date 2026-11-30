@@ -95,7 +95,9 @@ router.use((req, res, next) => {
 // --- Metrics & Config ---
 router.get('/metrics', (req, res) => {
     const activeLobbies = sessions.getAllSessions();
-    const playersOnline = activeLobbies.reduce((sum, lobby) => sum + lobby.players.length, 0);
+    // people at a lobby or game right now: not KI seats, bots, player-bot accounts or players who left
+    const playersOnline = activeLobbies.reduce((sum, lobby) =>
+        sum + lobby.players.filter(p => p.kind === 'human' && p.connected && !p.playerBot).length, 0);
 
     res.json({
         ...serverState.getMetrics(),
