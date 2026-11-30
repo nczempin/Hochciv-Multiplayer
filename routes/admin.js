@@ -94,7 +94,7 @@ router.use((req, res, next) => {
 
 // --- Metrics & Config ---
 router.get('/metrics', (req, res) => {
-    const activeLobbies = Array.from(sessions.getAllSessions().values());
+    const activeLobbies = sessions.getAllSessions();
     const playersOnline = activeLobbies.reduce((sum, lobby) => sum + lobby.players.length, 0);
 
     res.json({
@@ -386,7 +386,7 @@ router.post('/words/check', (req, res) => {
 
 // --- Lobby Management ---
 router.get('/lobbies', (req, res) => {
-    const list = Array.from(sessions.getAllSessions().values()).map(s => ({
+    const list = sessions.getAllSessions().map(s => ({
         id: s.id,
         joinCode: s.joinCode,
         status: s.status,
@@ -459,7 +459,7 @@ const LIVE_RUNNING = ['civdraft', 'placement', 'draft', 'playing'];
 router.get('/running', async (req, res) => {
     try {
         const current = engine.version();
-        const live = Array.from(sessions.getAllSessions().values())
+        const live = sessions.getAllSessions()
             .filter(s => LIVE_RUNNING.includes(s.status))
             .map(s => {
                 const S = s.state;

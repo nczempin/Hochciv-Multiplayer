@@ -72,9 +72,29 @@ function cq24() {
     ok(after('keep hostIndex pointing at the same player').includes('function fixHostAfterRemoval'), 'CQ-24 fixHostAfterRemoval has its comment');
 }
 
+// ── CQ-25 ────────────────────────────────────────────────────────────────────
+function cq25() {
+    const sessions = require('../../sessions');
+    const r = sessions.createSession({ mapKey: '0' }, { name: 'Host', clientId: 'cq25-host-aaaa' });
+    const all = sessions.getAllSessions();
+    ok(Array.isArray(all) && all.some(s => s.id === r.sessionId), 'CQ-25 getAllSessions gives an array of the sessions');
+    all.length = 0;
+    ok(sessions.getSession(r.sessionId) && sessions.getAllSessions().length > 0, 'CQ-25 changing that array leaves the sessions as they are');
+    sessions.removeSession(r.sessionId);
+
+    const game = require('../../sockets/game');
+    const io = { on() {}, to: () => ({ emit() {} }), sockets: { sockets: new Map() } };
+    game(io);
+    ok(!Object.keys(io).some(k => k.startsWith('__')), 'CQ-25 the timers are not kept on the io object');
+    ok(typeof game.stopTimers === 'function', 'CQ-25 stopTimers for tests');
+    game.stopTimers();
+    ok(!/io\.__\w+Interval/.test(src('sockets/game.js')), 'CQ-25 no io.__*Interval left');
+}
+
 (async () => {
     cq22();
     cq24();
+    cq25();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

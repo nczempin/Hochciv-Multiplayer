@@ -56,6 +56,9 @@ function on(socket, event, handler) {
  * Register Socket.IO event handlers on the given server instance.
  * @param {import('socket.io').Server} io
  */
+// The heartbeat and turn timer loops: one each per process, started by registerHandlers
+const timers = { sync: null, turn: null };
+
 module.exports = function registerHandlers(io) {
 
     io.on('connection', (socket) => {
@@ -640,12 +643,12 @@ module.exports = function registerHandlers(io) {
     // Every 15 s a heartbeat with the state's rev (a few bytes): a client that missed an update
     // asks for the state ('state:request'). The full state goes out again only as a safety net,
     // every 60 s to games played in the last minute (scalability P1.8).
-    if (!io.__syncInterval) {
+    if (!timers.sync) {
         let tick = 0;
-        io.__syncInterval = setInterval(() => {
+        timers.sync = setInterval(() => {
             const now = Date.now();
             const full = ++tick % SAFETY_TICKS === 0;
-            for (const session of sessions.getAllSessions().values()) {
+            for (const session of sessions.getAllSessions()) {
                 if (session.status === 'playing' && session.state) {
                     try {
                         if (full && now - session.lastActivity < SAFETY_RESYNC_MS) broadcastState(io, session);
@@ -657,13 +660,13 @@ module.exports = function registerHandlers(io) {
             }
         }, HEARTBEAT_MS);
         // like the turn timer: the loop alone must not keep the process alive (tests, shutdown)
-        io.__syncInterval.unref();
+        timers.sync.unref();
     }
     // Turn timer: once a second, end the turns whose time is up
-    if (!io.__turnInterval) {
-        io.__turnInterval = setInterval(() => {
+    if (!timers.turn) {
+        timers.turn = setInterval(() => {
             const now = Date.now();
-            for (const session of sessions.getAllSessions().values()) {
+            for (const session of sessions.getAllSessions()) {
                 const cd = session.status === 'civdraft' && session.civDraft;
                 if (cd && cd.deadline && now >= cd.deadline) {
                     try { civDraftTimeout(io, session); } catch (err) { console.error(`[Turn timer] Draft timeout in session ${session.id}:`, err); }
@@ -683,9 +686,14 @@ module.exports = function registerHandlers(io) {
                 }
             }
         }, 1000);
-        io.__turnInterval.unref();
+        timers.turn.unref();
     }
 };
+
+/** Stop the loops above – for tests; stopTimers('sync') stops the heartbeat only. */
+function stopTimers(...which) {
+    for (const k of which.length ? which : Object.keys(timers)) { clearInterval(timers[k]); timers[k] = null; }
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -1482,7 +1490,8 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
 async function convertAllOnShutdown(io) {
     const { User } = require('../models');
     const out = [];
-    for (const [id, session] of sessions.getAllSessions()) {
+    for (const session of sessions.getAllSessions()) {
+        const id = session.id;
         const S = session.state;
         if (session.status !== 'playing' || !S || S.over || session.converting || session.converted) continue;
         const account = p => p && p.kind === 'human' && p.dbUserId && !p.resigned;
@@ -1512,6 +1521,7 @@ async function convertAllOnShutdown(io) {
 }
 
 module.exports.convertAllOnShutdown = convertAllOnShutdown;
+module.exports.stopTimers = stopTimers;
 // for tests/score
 module.exports.processGameOverMmr = processGameOverMmr;
 // for the matchmaking (sockets/match.js)

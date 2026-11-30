@@ -107,8 +107,7 @@ const all = (s, ev) => s.got.filter(m => m.event === ev);
     const beats = all(a, 'state:rev').length, full = all(a, 'state:update');
     ok(full.length >= 1 && full.every(m => m.data.state) && beats >= 2, 'every 4th heartbeat the full state again', `${beats} heartbeats, ${full.length} full`);
 
-    clearInterval(io.__syncInterval);
-    clearInterval(io.__turnInterval);
+    registerHandlers.stopTimers();
     console.log(failed ? `\n${failed} failed` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

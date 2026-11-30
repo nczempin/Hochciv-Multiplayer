@@ -642,7 +642,7 @@ module.exports = {
     resetForRematch,
     getPublicSessions,
     recordActivity,
-    getAllSessions: () => sessions,
+    getAllSessions: () => [...sessions.values()],      // a copy: the Map stays in here
     GAME_ENDED,
     noteGameRecord,
     _endedCodes: endedCodes,      // for tests

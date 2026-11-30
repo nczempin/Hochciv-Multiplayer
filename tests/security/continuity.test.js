@@ -41,7 +41,7 @@ const io = {
     sockets: { sockets },
 };
 registerHandlers(io);
-clearInterval(io.__syncInterval);     // the turn timer stays: it runs the placement timeout (R-24)
+registerHandlers.stopTimers('sync');     // the turn timer stays: it runs the placement timeout (R-24)
 
 function connect(user) {
     const s = {

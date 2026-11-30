@@ -79,7 +79,7 @@ async function mergeInto(into, from) {
     require('./facts').changed();
 
     // Live games in memory: the seat now belongs to the merged account
-    for (const s of sessions.getAllSessions().values()) {
+    for (const s of sessions.getAllSessions()) {
         for (const p of s.players) {
             if (p.dbUserId === from.id) Object.assign(p, { dbUserId: into.id, dbUsername: into.username, mmr: into.mmr });
         }
