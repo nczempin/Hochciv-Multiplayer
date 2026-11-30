@@ -1,8 +1,17 @@
 /**
  * Patches the fetched game in public/ (called by entrypoint.sh and the Dockerfile):
  *   • loads the Socket.IO client from this server (Discord Activities may not use CDNs),
- *   • adds the multiplayer texts (client/i18n.js), the game log in the player's language (client/logtext.js), the player profile (client/profile.js), mp.js, the scene player (client/scenes.js), the in-game chat (client/chat.js), the post-game statistics (client/stats.js), the player report (client/report.js), the overall statistics (client/gamestats.js), the replay viewer (client/replay.js), the matchmaking (client/matchmaking.js), the sound and tab alerts (client/alerts.js), the friends list (client/friends.js), the leaderboard (client/ranking.js), the weekly challenge (client/challenge.js), the end of a game in full screen (client/victory.js), the lobby presets (client/presets.js), pause and "continue as a Rundenspiel" (client/pause.js), the single-player recorder (client/solo.js), the Discord Activity bridge, the
- *     map browser (client/maps), the mobile layer (client/mobile) and the map effects (client/fx.js) to index.html,
+ *   • adds to index.html the multiplayer texts (client/i18n.js), the game log in the player's
+ *     language (client/logtext.js), the player profile (client/profile.js), mp.js, the scene
+ *     player (client/scenes.js), the in-game chat (client/chat.js), the post-game statistics
+ *     (client/stats.js), the player report (client/report.js), the overall statistics
+ *     (client/gamestats.js), the replay viewer (client/replay.js), the matchmaking
+ *     (client/matchmaking.js), the sound and tab alerts (client/alerts.js), the friends list
+ *     (client/friends.js), the leaderboard (client/ranking.js), the weekly challenge
+ *     (client/challenge.js), the end of a game in full screen (client/victory.js), the lobby
+ *     presets (client/presets.js), pause and "continue as a Rundenspiel" (client/pause.js), the
+ *     single-player recorder (client/solo.js), the Discord Activity bridge, the map browser
+ *     (client/maps), the mobile layer (client/mobile) and the map effects (client/fx.js),
  *   • points mp.js at this server,
  *   • writes a content hash into every script and stylesheet tag (utils/assets.js), so browsers
  *     keep these files until they change.
@@ -97,12 +106,17 @@ if (fs.existsSync(htmlPath)) {
     html = html.replace(/<script\s+src="https:\/\/cdn\.socket\.io\/[^"]*"\s*><\/script>/g, SOCKET_IO);
     if (!html.includes(MAPS_CSS)) html = html.replace('</head>', MAPS_CSS + '\n</head>');
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
-    // a page patched before client/util.js existed: right in front of the first of our scripts
-    if (!html.includes(UTIL) && html.includes(I18N)) html = html.replace(I18N, UTIL + '\n' + I18N);
-    // a page patched before client/constants.js existed: right in front of mp.js
-    if (!html.includes(CONSTANTS) && html.includes(MP)) html = html.replace(MP, CONSTANTS + '\n' + MP);
-    const missing = [SOCKET_IO, UTIL, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX].filter(tag => !html.includes(tag));
-    if (missing.length) html = html.replace('</body>', missing.join('\n') + '\n</body>');
+    // The order the scripts load in. A missing tag goes right after the nearest one before it on
+    // the page (or before the nearest one after it), so a partly patched page keeps this order.
+    const ORDER = [SOCKET_IO, UTIL, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
+    ORDER.forEach((tag, i) => {
+        if (html.includes(tag)) return;
+        const prev = ORDER.slice(0, i).reverse().find(t => html.includes(t));
+        const next = ORDER.slice(i + 1).find(t => html.includes(t));
+        html = prev ? html.replace(prev, prev + '\n' + tag)
+            : next ? html.replace(next, tag + '\n' + next)
+            : html.replace('</body>', tag + '\n</body>');
+    });
     html = Assets.versioned(html, fileOf);
     fs.writeFileSync(htmlPath, html, 'utf8');
 }

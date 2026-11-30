@@ -92,8 +92,10 @@ router.use((req, res, next) => {
 
 // --- Metrics & Config ---
 router.get('/metrics', (req, res) => {
-    const activeLobbies = Array.from(sessions.getAllSessions().values());
-    const playersOnline = activeLobbies.reduce((sum, lobby) => sum + lobby.players.length, 0);
+    const activeLobbies = sessions.getAllSessions();
+    // people at a lobby or game right now: not KI seats, bots, player-bot accounts or players who left
+    const playersOnline = activeLobbies.reduce((sum, lobby) =>
+        sum + lobby.players.filter(p => p.kind === 'human' && p.connected && !p.playerBot).length, 0);
 
     res.json({
         ...serverState.getMetrics(),
@@ -323,7 +325,7 @@ router.post('/words/check', (req, res) => {
 
 // --- Lobby Management ---
 router.get('/lobbies', (req, res) => {
-    const list = Array.from(sessions.getAllSessions().values()).map(s => ({
+    const list = sessions.getAllSessions().map(s => ({
         id: s.id,
         joinCode: s.joinCode,
         status: s.status,
@@ -375,7 +377,7 @@ router.post('/stats/recompute', isSuperAdmin, async (req, res) => {
 const LIVE_RUNNING = ['civdraft', 'placement', 'draft', 'playing'];
 router.get('/running', async (req, res) => {
     const current = engine.version();
-    const live = Array.from(sessions.getAllSessions().values())
+    const live = sessions.getAllSessions()
         .filter(s => LIVE_RUNNING.includes(s.status))
         .map(s => {
             const S = s.state;

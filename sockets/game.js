@@ -69,6 +69,9 @@ function afterStateChange(io, session) {
  * Register Socket.IO event handlers on the given server instance.
  * @param {import('socket.io').Server} io
  */
+// The heartbeat and turn timer loops: one each per process, started by registerHandlers
+const timers = { sync: null, turn: null };
+
 module.exports = function registerHandlers(io) {
 
     io.on('connection', (socket) => {
@@ -244,28 +247,7 @@ module.exports = function registerHandlers(io) {
             if (!isHost()) return ack({ error: 'Nur der Host kann Einstellungen ändern.' });
             sessions.recordActivity(sessionId);
 
-            // Empires in all / KI seats: whole numbers in range, the rest is checked at the start
-            if (newConfig && typeof newConfig === 'object') {
-                const int = (v, lo, hi) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : undefined;
-                if (newConfig.playerCount !== undefined) newConfig.playerCount = int(newConfig.playerCount, 2, config.MAX_PLAYERS);
-                if (newConfig.kiCount !== undefined) newConfig.kiCount = int(newConfig.kiCount, 0, config.MAX_PLAYERS - 1);
-                if (newConfig.randomCivs !== undefined) newConfig.randomCivs = !!newConfig.randomCivs;
-                // F34: nation mode and turn order; randomCivs stays in step for older readers
-                if (newConfig.civMode !== undefined) {
-                    if (!CivDraft.CIV_MODES.includes(newConfig.civMode)) delete newConfig.civMode;
-                    else newConfig.randomCivs = newConfig.civMode === 'random';
-                } else if (newConfig.randomCivs !== undefined) {
-                    newConfig.civMode = newConfig.randomCivs ? 'random' : 'fixed';
-                }
-                if (newConfig.turnOrder !== undefined && !CivDraft.TURN_ORDERS.includes(newConfig.turnOrder)) delete newConfig.turnOrder;
-                if (newConfig.turnTime !== undefined) newConfig.turnTime = TURN_TIMES.includes(newConfig.turnTime) ? newConfig.turnTime : 0;
-                // player-bots (sessions.js playerBotPolicy): on/off, at most so many (null = no limit)
-                if (newConfig.playerBots !== undefined) newConfig.playerBots = newConfig.playerBots === true;
-                if (newConfig.playerBotLimit !== undefined) newConfig.playerBotLimit = int(newConfig.playerBotLimit, 1, config.MAX_PLAYERS) || null;
-                if (newConfig.isPublic !== undefined) newConfig.isPublic = newConfig.isPublic === true;
-                if (newConfig.hexTiles !== undefined) newConfig.hexTiles = newConfig.hexTiles === true;
-                if (newConfig.expCivs !== undefined) newConfig.expCivs = newConfig.expCivs === true;
-            }
+            // the values are checked in sessions.cleanHostConfig (via updateConfig).
             // A custom map comes from the host's browser: only a checked, clean copy is kept
             if (newConfig && newConfig.customMap !== undefined) {
                 const r = engine.checkCustomMap(newConfig.customMap);
@@ -281,12 +263,11 @@ module.exports = function registerHandlers(io) {
                 const offered = new Set(engine.civsFor(updated).map(c => c.k));
                 const out = session.players.filter(p => p.civ && p.civ !== 'random' && p.civ !== 'zufall' && !offered.has(p.civ));
                 out.forEach(p => { p.civ = 'random'; p.ability = 'random'; });
-                if (out.length) io.to(sessionId).emit('lobby:player:updated', publicPlayers(session));
                 // ready check (F17): new settings have to be confirmed again
-                if (session.players.some(p => p.ready)) {
-                    session.players.forEach(p => { p.ready = false; });
-                    io.to(sessionId).emit('lobby:player:updated', publicPlayers(session));
-                }
+                const wasReady = session.players.some(p => p.ready);
+                session.players.forEach(p => { p.ready = false; });
+                // one update for both
+                if (out.length || wasReady) io.to(sessionId).emit('lobby:player:updated', publicPlayers(session));
             } else {
                 ack({ error: 'Konnte Einstellungen nicht aktualisieren.' });
             }
@@ -479,7 +460,6 @@ module.exports = function registerHandlers(io) {
             broadcastState(io, session);
         });
 
-        // ── Pause (F27): the host stops the game – nobody can act, the turn timer stands still ──
         // The client missed a state update (the heartbeat 'state:rev' has another rev than its last
         // state): the full state again, to this socket only – at most once in 2 s (scalability P1.8)
         let lastStateRequest = 0;
@@ -492,6 +472,7 @@ module.exports = function registerHandlers(io) {
             ack({ ok: true, rev: session.rev || 0 });
         });
 
+        // ── Pause (F27): the host stops the game – nobody can act, the turn timer stands still ──
         onPlayer('game:pause', (data, ack) => {
             if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel anhalten.' });
             const S = session.state;
@@ -539,7 +520,6 @@ module.exports = function registerHandlers(io) {
             setTimeout(() => sessions.removeSession(sessionId), 2000);
         });
 
-        // ── Resign (F16): the KI plays the seat to the end ───────────────────
         // The player report (client/report.js): points and counts over the rounds so far, for
         // players and spectators. Only the public part (Stats.trend); the end has 'game:stats'.
         on(socket, 'game:trend', (_data, ack) => {
@@ -548,6 +528,7 @@ module.exports = function registerHandlers(io) {
             ack({ trend: session.status === 'finished' ? Stats.publicStats(session.stats) : Stats.trend(session.stats) });
         });
 
+        // ── Resign (F16): the KI plays the seat to the end ───────────────────
         onPlayer('game:resign', (_data, ack) => {
             const S = session.state;
             if (session.status !== 'playing' || !S || S.over) return ack({ error: 'Spiel läuft nicht.' });
@@ -633,12 +614,12 @@ module.exports = function registerHandlers(io) {
     // Every 15 s a heartbeat with the state's rev (a few bytes): a client that missed an update
     // asks for the state ('state:request'). The full state goes out again only as a safety net,
     // every 60 s to games played in the last minute (scalability P1.8).
-    if (!io.__syncInterval) {
+    if (!timers.sync) {
         let tick = 0;
-        io.__syncInterval = setInterval(() => {
+        timers.sync = setInterval(() => {
             const now = Date.now();
             const full = ++tick % SAFETY_TICKS === 0;
-            for (const session of sessions.getAllSessions().values()) {
+            for (const session of sessions.getAllSessions()) {
                 if (session.status === 'playing' && session.state) {
                     try {
                         if (full && now - session.lastActivity < SAFETY_RESYNC_MS) broadcastState(io, session);
@@ -650,13 +631,13 @@ module.exports = function registerHandlers(io) {
             }
         }, HEARTBEAT_MS);
         // like the turn timer: the loop alone must not keep the process alive (tests, shutdown)
-        io.__syncInterval.unref();
+        timers.sync.unref();
     }
     // Turn timer: once a second, end the turns whose time is up
-    if (!io.__turnInterval) {
-        io.__turnInterval = setInterval(() => {
+    if (!timers.turn) {
+        timers.turn = setInterval(() => {
             const now = Date.now();
-            for (const session of sessions.getAllSessions().values()) {
+            for (const session of sessions.getAllSessions()) {
                 const cd = session.status === 'civdraft' && session.civDraft;
                 if (cd && cd.deadline && now >= cd.deadline) {
                     try { civDraftTimeout(io, session); } catch (err) { console.error(`[Turn timer] Draft timeout in session ${session.id}:`, err); }
@@ -676,9 +657,14 @@ module.exports = function registerHandlers(io) {
                 }
             }
         }, 1000);
-        io.__turnInterval.unref();
+        timers.turn.unref();
     }
 };
+
+/** Stop the loops above – for tests; stopTimers('sync') stops the heartbeat only. */
+function stopTimers(...which) {
+    for (const k of which.length ? which : Object.keys(timers)) { clearInterval(timers[k]); timers[k] = null; }
+}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -1070,7 +1056,6 @@ function civDraftPayload(session) {
     };
 }
 
-/** A lobby player was removed at `removedIndex` – keep hostIndex pointing at the same player. */
 /**
  * R-12: a lobby seat whose player stayed away for LOBBY_GRACE_MS is given up – as a disconnect in
  * the lobby used to do at once. Nobody left: the lobby is closed; the host gone: the next
@@ -1095,6 +1080,7 @@ function lobbyGraceOver(io, session, player, since) {
     sendIndices(io, session);
 }
 
+/** A lobby player was removed at `removedIndex` – keep hostIndex pointing at the same player. */
 function fixHostAfterRemoval(session, removedIndex) {
     if (session.hostIndex > removedIndex) session.hostIndex--;
     if (session.hostIndex >= session.players.length) session.hostIndex = 0;
@@ -1117,7 +1103,7 @@ function checkGameOver(io, session) {
     io.to(session.id).emit('game:stats', { stats: Stats.publicStats(session.stats) });
     // Always record history, calculate MMR only if ranked
     const isRanked = session.gameConfig && session.gameConfig.ranked === true;
-    processGameOverMmr(session, io, session.id, isRanked);
+    processGameOverMmr(session, io, isRanked);
 }
 
 /** Send every connected player the fresh game state and their own state index (spectators: -1). */
@@ -1182,7 +1168,6 @@ function publicPlayers(session) {
     }));
 }
 
-/** Statistics over the rounds (utils/stats.js) – names from the lobby, KI seats show their nation. */
 /** Display names by state index: the lobby name of humans, null for KI seats (their nation is shown). */
 function stateNames(session) {
     return session.state.players.map(sp => {
@@ -1277,7 +1262,7 @@ function newScenes(session) {
     }
 }
 
-// ── Turn timer ────────────────────────────────────────────────────────────────
+// ── Start tiles: the end of placing ───────────────────────────────────────────
 
 /** Everyone has a start tile: the map is made and the game begins. */
 function finishPlacement(io, session) {
@@ -1311,6 +1296,8 @@ function placementTimeout(io, session) {
     }
     finishPlacement(io, session);
 }
+
+// ── Turn timer ────────────────────────────────────────────────────────────────
 
 const turnTimeMs = session => {
     const t = session.gameConfig && session.gameConfig.turnTime;
@@ -1378,7 +1365,8 @@ function timeOutTurn(io, session) {
 /**
  * Handle game over stats processing, database persistence, and Rating scaling.
  */
-async function processGameOverMmr(session, io, sessionId, isRanked = false) {
+async function processGameOverMmr(session, io, isRanked = false) {
+    const sessionId = session.id;
     try {
         if (!engine.getEngine().victoryScore) return console.error('victoryScore function not exposed from engine');
 
@@ -1459,7 +1447,6 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
     }
 }
 
-// for tests/score
 /**
  * The server shuts down (SIGTERM / SIGINT: a deploy, Watchtower, a reboot – server.js): every
  * running live game goes on as a Rundenspiel, as if its host had chosen "Als Rundenspiel
@@ -1471,7 +1458,8 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
  */
 async function convertAllOnShutdown(io) {
     const out = [];
-    for (const [id, session] of sessions.getAllSessions()) {
+    for (const session of sessions.getAllSessions()) {
+        const id = session.id;
         const S = session.state;
         if (session.status !== 'playing' || !S || S.over || session.converting || session.converted) continue;
         const account = p => p && p.kind === 'human' && p.dbUserId && !p.resigned;
@@ -1501,6 +1489,8 @@ async function convertAllOnShutdown(io) {
 }
 
 module.exports.convertAllOnShutdown = convertAllOnShutdown;
+module.exports.stopTimers = stopTimers;
+// for tests/score
 module.exports.processGameOverMmr = processGameOverMmr;
 // for the matchmaking (sockets/match.js)
 module.exports.startGame = startGame;

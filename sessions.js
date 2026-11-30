@@ -59,10 +59,33 @@ const HOST_CONFIG_KEYS = new Set([
     'playerCount', 'kiCount', 'noKi', 'civMode', 'randomCivs', 'turnOrder', 'turnTime',
     'playerBots', 'playerBotLimit', 'playerBotFilter', 'isPublic',
 ]);
+/**
+ * The host's settings (creating a session, lobby:config): only the host's keys, each value
+ * checked in one place. A new object – the payload stays as it came. The custom map is checked
+ * by the engine (sockets/game.js), the rest when the game starts.
+ */
 function cleanHostConfig(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     for (const k of Object.keys(raw)) if (HOST_CONFIG_KEYS.has(k)) out[k] = raw[k];
+    // Empires in all / KI seats: whole numbers in range
+    const int = (v, lo, hi) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : undefined;
+    if (out.playerCount !== undefined) out.playerCount = int(out.playerCount, 2, 8);
+    if (out.kiCount !== undefined) out.kiCount = int(out.kiCount, 0, 7);
+    if (out.randomCivs !== undefined) out.randomCivs = !!out.randomCivs;
+    // F34: nation mode and turn order; randomCivs stays in step for older readers
+    if (out.civMode !== undefined) {
+        if (!CivDraft.CIV_MODES.includes(out.civMode)) delete out.civMode;
+        else out.randomCivs = out.civMode === 'random';
+    } else if (out.randomCivs !== undefined) {
+        out.civMode = out.randomCivs ? 'random' : 'fixed';
+    }
+    if (out.turnOrder !== undefined && !CivDraft.TURN_ORDERS.includes(out.turnOrder)) delete out.turnOrder;
+    if (out.turnTime !== undefined) out.turnTime = config.TURN_TIMES.includes(out.turnTime) ? out.turnTime : 0;
+    // player-bots (playerBotPolicy): on/off, at most so many (null = no limit)
+    if (out.playerBots !== undefined) out.playerBots = out.playerBots === true;
+    if (out.playerBotLimit !== undefined) out.playerBotLimit = int(out.playerBotLimit, 1, 8) || null;
+    for (const k of ['isPublic', 'hexTiles', 'expCivs']) if (out[k] !== undefined) out[k] = out[k] === true;
     // which bots may join (utils/botfilter.js): only a clean copy, null = every bot
     if ('playerBotFilter' in out) out.playerBotFilter = BotFilter.clean(out.playerBotFilter);
     return out;
@@ -470,9 +493,8 @@ function resetForRematch(sessionId) {
     return session;
 }
 
-/** Public lobbies to join, and public games that are running (to watch: status ≠ 'lobby'). */
 /**
- * The public lobbies and running games. For a bot account asking (`forBot` = { id, ownerId,
+ * The public lobbies to join and the running games to watch (status ≠ 'lobby'). For a bot account asking (`forBot` = { id, ownerId,
  * friendIds }: the accounts it is friends with) each lobby also says whether the host's bot filter
  * lets this bot in (playerBotsForYou; utils/botfilter.js).
  */
@@ -513,6 +535,7 @@ function previewSession(joinCode, password) {
 function sessionSummary(s) {
     const bots = playerBotPolicy(s);
     const cfg = s.gameConfig;
+    const modes = CivDraft.modesOf(cfg);
     // empires in all as the lobby shows them (mp.js lobbyCounts); a new lobby has none set yet
     const empires = Math.min(config.MAX_PLAYERS, Number.isInteger(cfg.playerCount) ? cfg.playerCount
         : cfg.noKi ? s.players.length : Math.max(4, s.players.length));
@@ -524,7 +547,7 @@ function sessionSummary(s) {
         hostName: s.players[s.hostIndex] ? s.players[s.hostIndex].name : 'Host',
         playersCount: s.players.length,
         maxPlayers: humanSeats(s),
-        mapKey: s.gameConfig.mapKey || '0',
+        mapKey: cfg.mapKey || '0',
         round: s.state ? s.state.round : null,
         spectators: spectatorCount(s),
         // player-bots: allowed at all, and how many more may join (null = no limit)
@@ -538,8 +561,8 @@ function sessionSummary(s) {
         kiCount: Math.max(0, Math.min(empires - 1, Number.isInteger(cfg.kiCount) ? cfg.kiCount : 0)),
         difficulty: cfg.difficulty || null,
         randomCivs: !!cfg.randomCivs,
-        civMode: CivDraft.modesOf(cfg).civMode,
-        turnOrder: CivDraft.modesOf(cfg).turnOrder,
+        civMode: modes.civMode,
+        turnOrder: modes.turnOrder,
         events: !!cfg.events,
         eventMode: cfg.eventMode === 'easy' ? 'easy' : 'hard',
         wonders: !!cfg.wonders,
@@ -611,7 +634,7 @@ module.exports = {
     resetForRematch,
     getPublicSessions,
     recordActivity,
-    getAllSessions: () => sessions,
+    getAllSessions: () => [...sessions.values()],      // a copy: the Map stays in here
     GAME_ENDED,
     noteGameRecord,
     _endedCodes: endedCodes,      // for tests

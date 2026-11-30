@@ -27,15 +27,6 @@ const GAMES = [
 // what the browser needs – everything else in the game folder is development material
 const KEEP = new Set(['index.html', 'sw.js', 'manifest.webmanifest', 'favicon.ico', 'js', 'css', 'data', 'icons']);
 
-function copyDir(src, dst) {
-    fs.mkdirSync(dst, { recursive: true });
-    for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-        const s = path.join(src, e.name), d = path.join(dst, e.name);
-        if (e.isDirectory()) copyDir(s, d);
-        else fs.copyFileSync(s, d);
-    }
-}
-
 // Empty public/ instead of removing it: in the image only public/ belongs to the user the server
 // runs as – the rest of /app (the server's code) is read-only for it (Dockerfile)
 fs.mkdirSync(OUT, { recursive: true });
@@ -47,12 +38,8 @@ for (const g of GAMES) {
         process.exit(1);
     }
     const dst = path.join(OUT, g.to);
-    fs.mkdirSync(dst, { recursive: true });
-    for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-        if (!KEEP.has(e.name)) continue;
-        const s = path.join(src, e.name), d = path.join(dst, e.name);
-        if (e.isDirectory()) copyDir(s, d); else fs.copyFileSync(s, d);
-    }
+    // what KEEP names at the top of the game folder, and everything below it
+    fs.cpSync(src, dst, { recursive: true, filter: s => s === src || KEEP.has(path.relative(src, s).split(path.sep)[0]) });
     fs.mkdirSync(path.join(dst, 'js'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'mp.js'), path.join(dst, 'js', 'mp.js'));
     execFileSync(process.execPath, [path.join(ROOT, 'inject.js'), dst], { stdio: 'inherit' });
