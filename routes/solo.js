@@ -35,14 +35,9 @@ const daily = rateLimitLib({
 });
 
 router.post('/games', isAuthenticated, noBots, limit, daily, async (req, res) => {
-    try {
-        const r = await solo.store(req.user, req.body);
-        if (r.error) return res.status(r.limit ? 429 : 400).json({ error: r.error });
-        res.json(r);
-    } catch (err) {
-        console.error('[Solo]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    const r = await solo.store(req.user, req.body);
+    if (r.error) return res.status(r.limit ? 429 : 400).json({ error: r.error });
+    res.json(r);
 });
 
 module.exports = router;

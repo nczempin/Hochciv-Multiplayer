@@ -39,26 +39,16 @@ function query(q) {
 }
 
 router.get('/', limit, async (req, res) => {
-    try {
-        res.set('Cache-Control', 'public, max-age=60');
-        res.json(await GameStats.overall(query(req.query), false));
-    } catch (err) {
-        console.error('[Stats] Overall', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json(await GameStats.overall(query(req.query), false));
 });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 router.get('/player/:userId', limit, async (req, res) => {
-    try {
-        const userId = String(req.params.userId);
-        if (!UUID_RE.test(userId)) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
-        res.set('Cache-Control', 'private, max-age=60');
-        res.json(await GameStats.overall(Object.assign(query(req.query), { user: userId }), false));
-    } catch (err) {
-        console.error('[Stats] Player', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    const userId = String(req.params.userId);
+    if (!UUID_RE.test(userId)) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
+    res.set('Cache-Control', 'private, max-age=60');
+    res.json(await GameStats.overall(Object.assign(query(req.query), { user: userId }), false));
 });
 
 module.exports = router;

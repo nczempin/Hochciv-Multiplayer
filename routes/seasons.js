@@ -21,18 +21,13 @@ router.use(rateLimitLib({
 }));
 
 router.get('/leaderboard', async (req, res) => {
-    try {
-        const r = await seasons.leaderboard({
-            seasonId: typeof req.query.season === 'string' ? req.query.season.slice(0, 16) : null,
-            type: req.query.type,
-            me: req.user || null,
-        });
-        if (r.error) return res.status(404).json(r);
-        res.json(r);
-    } catch (err) {
-        console.error('[Seasons]', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    const r = await seasons.leaderboard({
+        seasonId: typeof req.query.season === 'string' ? req.query.season.slice(0, 16) : null,
+        type: req.query.type,
+        me: req.user || null,
+    });
+    if (r.error) return res.status(404).json(r);
+    res.json(r);
 });
 
 module.exports = router;

@@ -41,9 +41,6 @@ const limit = rateLimitLib({
     legacyHeaders: false
 });
 
-/** Express 4 does not catch rejected promises of async handlers. */
-const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
-
 /** { clientId, clientSecret, botToken } of the Discord application, or null if not configured. */
 async function discordApp() {
     const p = await OAuthProvider.findOne({ where: { provider: 'discord' } });
@@ -214,15 +211,15 @@ cleanupTimer.unref();
 
 // ── Routes ──────────────────────────────────────────────────────────────────
 
-router.get('/config', wrap(async (_req, res) => {
+router.get('/config', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     const app = await discordApp();
     if (!app) return res.status(503).json({ error: 'Discord-Activity ist auf diesem Server nicht eingerichtet.' });
     // Same-origin links (Impressum …) open on the public website through Discord
     res.json({ clientId: app.clientId, publicSiteUrl: config.BASE_URL });
-}));
+});
 
-router.post('/token', limit, wrap(async (req, res) => {
+router.post('/token', limit, async (req, res) => {
     const code = req.body && req.body.code;
     if (typeof code !== 'string' || !code || code.length > 200) return res.status(400).json({ error: 'Ungültiger Code.' });
     const app = await discordApp();
@@ -243,9 +240,9 @@ router.post('/token', limit, wrap(async (req, res) => {
         return res.status(401).json({ error: 'Discord-Anmeldung fehlgeschlagen.' });
     }
     res.json({ access_token: r.data.access_token });
-}));
+});
 
-router.post('/lobby', limit, wrap(async (req, res) => {
+router.post('/lobby', limit, async (req, res) => {
     const auth = req.get('authorization') || '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     const instanceId = req.body && req.body.instanceId;
@@ -270,9 +267,9 @@ router.post('/lobby', limit, wrap(async (req, res) => {
     if (typeof result === 'string') return res.status(409).json({ error: result });
     linkAccount(result, account);
     res.json(result);
-}));
+});
 
-router.post('/terms', limit, wrap(async (req, res) => {
+router.post('/terms', limit, async (req, res) => {
     const auth = req.get('authorization') || '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     if (!token) return res.status(401).json({ error: 'Nicht angemeldet.' });
@@ -282,7 +279,7 @@ router.post('/terms', limit, wrap(async (req, res) => {
     if (!user) return res.status(401).json({ error: 'Discord-Anmeldung abgelaufen. Bitte die Activity neu starten.' });
     await terms.accept(await activityAccount(user));
     res.json({ ok: true });
-}));
+});
 
 // Anyone could write here (no login, no token), so the endpoint is off unless ACTIVITY_DEBUG=on –
 // only for debugging the Activity; otherwise the bridge's reports go nowhere (404)

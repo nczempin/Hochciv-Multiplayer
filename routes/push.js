@@ -49,51 +49,36 @@ router.post('/token', async (req, res) => {
     const token = tokenOf(req);
     if (!token) return res.status(400).json({ error: 'Ungültiges Token' });
     const platform = 'android';     // the only app so far
-    try {
-        // One phone, one owner: the app unregisters the device when its user logs out. Another
-        // account takes it over only once the login that registered it has ended – a token
-        // alone (shared device, logs, backup) doesn't move someone's notifications (R-19).
-        const hash = sessionHash(req);
-        const [device, created] = await DeviceToken.findOrCreate({
-            where: { token },
-            defaults: { token, platform, UserId: req.user.id, lastSeenAt: new Date(), sessionHash: hash },
-        });
-        if (!created && device.UserId !== req.user.id) {
-            if (await ownerStillLoggedIn(device)) return res.status(409).json({ error: 'Dieses Gerät ist noch mit einem anderen Konto angemeldet.' });
-            await device.update({ UserId: req.user.id, platform, lastSeenAt: new Date(), sessionHash: hash });
-        } else if (!created && (device.sessionHash !== hash || Date.now() - device.lastSeenAt > 60 * 1000)) {
-            await device.update({ platform, lastSeenAt: new Date(), sessionHash: hash });
-        }
-        const devices = await DeviceToken.findAll({ where: { UserId: req.user.id }, order: [['lastSeenAt', 'DESC']] });
-        for (const old of devices.slice(MAX_DEVICES)) await old.destroy();
-        res.json({ ok: true, enabled: push.enabled() });
-    } catch (err) {
-        console.error('[Push] Register failed:', err);
-        res.status(500).json({ error: 'Serverfehler' });
+    // One phone, one owner: the app unregisters the device when its user logs out. Another
+    // account takes it over only once the login that registered it has ended – a token
+    // alone (shared device, logs, backup) doesn't move someone's notifications (R-19).
+    const hash = sessionHash(req);
+    const [device, created] = await DeviceToken.findOrCreate({
+        where: { token },
+        defaults: { token, platform, UserId: req.user.id, lastSeenAt: new Date(), sessionHash: hash },
+    });
+    if (!created && device.UserId !== req.user.id) {
+        if (await ownerStillLoggedIn(device)) return res.status(409).json({ error: 'Dieses Gerät ist noch mit einem anderen Konto angemeldet.' });
+        await device.update({ UserId: req.user.id, platform, lastSeenAt: new Date(), sessionHash: hash });
+    } else if (!created && (device.sessionHash !== hash || Date.now() - device.lastSeenAt > 60 * 1000)) {
+        await device.update({ platform, lastSeenAt: new Date(), sessionHash: hash });
     }
+    const devices = await DeviceToken.findAll({ where: { UserId: req.user.id }, order: [['lastSeenAt', 'DESC']] });
+    for (const old of devices.slice(MAX_DEVICES)) await old.destroy();
+    res.json({ ok: true, enabled: push.enabled() });
 });
 
 router.delete('/token', async (req, res) => {
     const token = tokenOf(req);
     if (!token) return res.status(400).json({ error: 'Ungültiges Token' });
-    try {
-        await DeviceToken.destroy({ where: { token, UserId: req.user.id } });
-        res.json({ ok: true });
-    } catch (err) {
-        console.error('[Push] Unregister failed:', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    await DeviceToken.destroy({ where: { token, UserId: req.user.id } });
+    res.json({ ok: true });
 });
 
 router.post('/notify', async (req, res) => {
     const on = !!(req.body && req.body.on);
-    try {
-        await User.update({ notifyPush: on }, { where: { id: req.user.id } });
-        res.json({ ok: true, notifyPush: on });
-    } catch (err) {
-        console.error('[Push] Setting failed:', err);
-        res.status(500).json({ error: 'Serverfehler' });
-    }
+    await User.update({ notifyPush: on }, { where: { id: req.user.id } });
+    res.json({ ok: true, notifyPush: on });
 });
 
 module.exports = router;

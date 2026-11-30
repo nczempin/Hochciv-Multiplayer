@@ -98,43 +98,33 @@ router.post('/sessions/preview', lobbyLimit, (req, res) => {
 router.get('/public-sessions', async (req, res) => {
     const id = botId(req);
     if (!id) return res.json(sessions.getPublicSessions());
-    try {
-        const { Op } = require('sequelize');
-        const { Friendship } = require('../models');
-        const rows = await Friendship.findAll({ where: { status: 'accepted', [Op.or]: [{ userId: id }, { friendId: id }] }, attributes: ['userId', 'friendId'] });
-        const friendIds = new Set(rows.map(r => (r.userId === id ? r.friendId : r.userId)));
-        res.json(sessions.getPublicSessions({ id, ownerId: req.user.ownerId || null, friendIds }));
-    } catch (err) {
-        console.error('Public sessions', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
+    const { Op } = require('sequelize');
+    const { Friendship } = require('../models');
+    const rows = await Friendship.findAll({ where: { status: 'accepted', [Op.or]: [{ userId: id }, { friendId: id }] }, attributes: ['userId', 'friendId'] });
+    const friendIds = new Set(rows.map(r => (r.userId === id ? r.friendId : r.userId)));
+    res.json(sessions.getPublicSessions({ id, ownerId: req.user.ownerId || null, friendIds }));
 });
 
 // ── GET /api/playerbots — the bot accounts a lobby host can choose from (bot filter) ──
 // Every bot that may play (not banned), with its owner; for a logged-in person also whether it is
 // their own bot and whether they are friends (utils/botfilter.js).
 router.get('/playerbots', async (req, res) => {
-    try {
-        const bots = await User.findAll({
-            where: { accountType: 'bot', isBanned: false },
-            attributes: ['id', 'username', 'ownerId'],
-            order: [['username', 'ASC']],
-            limit: 500,
-        });
-        const ownerIds = [...new Set(bots.map(b => b.ownerId).filter(Boolean))];
-        const owners = new Map((await User.findAll({ where: { id: ownerIds }, attributes: ['id', 'username'] })).map(o => [o.id, o.username]));
-        const me = req.user && req.user.accountType !== 'bot' ? req.user.id : null;
-        const friends = me ? await BotFilter.friendsAmong(me, bots.map(b => b.id)) : new Set();
-        res.json({
-            bots: bots.map(b => ({
-                id: b.id, username: b.username, owner: owners.get(b.ownerId) || null,
-                own: !!me && b.ownerId === me, friend: friends.has(b.id),
-            })),
-        });
-    } catch (err) {
-        console.error('Player bots', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
+    const bots = await User.findAll({
+        where: { accountType: 'bot', isBanned: false },
+        attributes: ['id', 'username', 'ownerId'],
+        order: [['username', 'ASC']],
+        limit: 500,
+    });
+    const ownerIds = [...new Set(bots.map(b => b.ownerId).filter(Boolean))];
+    const owners = new Map((await User.findAll({ where: { id: ownerIds }, attributes: ['id', 'username'] })).map(o => [o.id, o.username]));
+    const me = req.user && req.user.accountType !== 'bot' ? req.user.id : null;
+    const friends = me ? await BotFilter.friendsAmong(me, bots.map(b => b.id)) : new Set();
+    res.json({
+        bots: bots.map(b => ({
+            id: b.id, username: b.username, owner: owners.get(b.ownerId) || null,
+            own: !!me && b.ownerId === me, friend: friends.has(b.id),
+        })),
+    });
 });
 
 // ── GET /api/settings — public settings for navigation and links ──
@@ -187,18 +177,13 @@ router.delete('/sessions/:id', (req, res) => {
 // Humans and bot accounts share the MMR, but each has its own list (utils/bots.js)
 
 router.get('/leaderboard', async (req, res) => {
-    try {
-        const users = await User.findAll({
-            where: { accountType: req.query.type === 'bot' ? 'bot' : 'human' },
-            attributes: ['id', 'username', 'mmr', 'gamesPlayed'],
-            order: [['mmr', 'DESC']],
-            limit: 100
-        });
-        res.json(users);
-    } catch (err) {
-        console.error('Leaderboard error', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
+    const users = await User.findAll({
+        where: { accountType: req.query.type === 'bot' ? 'bot' : 'human' },
+        attributes: ['id', 'username', 'mmr', 'gamesPlayed'],
+        order: [['mmr', 'DESC']],
+        limit: 100
+    });
+    res.json(users);
 });
 
 module.exports = router;
