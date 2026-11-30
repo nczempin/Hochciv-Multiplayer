@@ -48,7 +48,7 @@ async function book({ players, ranked, penalty, record, after }) {
             for (const p of players.filter(x => x.dbUserId))
                 await User.update({ gamesPlayed: PLAYED() }, { where: { id: p.dbUserId }, transaction });
         }
-        await penalize(penalized, ranked ? penalty.mmr : 0, { transaction });
+        await penalize(penalized, ranked && penalty ? penalty.mmr : 0, { transaction });
 
         const game = await Game.create(record(players), { transaction });
         if (after) await after(game, transaction);

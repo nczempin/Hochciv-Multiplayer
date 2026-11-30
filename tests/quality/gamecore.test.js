@@ -109,6 +109,17 @@ async function cq12() {
     await Rating.penalize(['c'], 0, { transaction: 'OUTER' });
     ok(opened === 1 && updates.length === 1 && updates[0].t === 'OUTER' && !('mmr' in updates[0].fields),
         'CQ-12 penalize: in the caller\'s transaction; without mmr only the played game');
+    // a ranked result without a penalty (the usual end of a game, tests/score/win-bonus)
+    const m = require.cache[models].exports;
+    Object.assign(m.sequelize, { transaction: async fn => fn({ LOCK: { UPDATE: 'U' } }) });
+    m.User.findAll = async () => [];
+    m.Game.create = async fields => ({ id: 'g1', ...fields });
+    let booked = null;
+    try {
+        booked = await Rating.book({ players: [{ dbUserId: 'a', isWinner: true, points: 10 }, { dbUserId: 'b', isWinner: false, points: 5 }],
+            ranked: true, record: () => ({}) });
+    } catch (e) { booked = e; }
+    ok(booked && booked.id === 'g1', 'CQ-12 book: a ranked game without a penalty', booked instanceof Error ? booked.message : '');
     delete require.cache[models];
     delete require.cache[require.resolve('../../utils/rating')];
     ok(!/GREATEST/.test(src('async/service.js')) && /Rating\.penalize\(/.test(src('async/service.js')),
