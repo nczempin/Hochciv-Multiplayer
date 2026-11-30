@@ -21,6 +21,8 @@ const jsPath = path.join(dir, 'js', 'mp.js');
 
 const SOCKET_IO = '<script src="/socket.io/socket.io.min.js"></script>';
 // Multiplayer texts in the player's language – before profile.js and mp.js, which use them
+// Shared client helpers (client/util.js: MPUtil.esc, MPUtil.api) – first, every script below uses them
+const UTIL = '<script src="/client/util.js"></script>';
 const I18N = '<script src="/client/i18n.js"></script>';
 // The game log in the player's language (after client/i18n.js, before mp.js, which uses it)
 const LOGTEXT_JS = '<script src="/client/logtext.js"></script>';
@@ -93,7 +95,9 @@ if (fs.existsSync(htmlPath)) {
     html = html.replace(/<script\s+src="https:\/\/cdn\.socket\.io\/[^"]*"\s*><\/script>/g, SOCKET_IO);
     if (!html.includes(MAPS_CSS)) html = html.replace('</head>', MAPS_CSS + '\n</head>');
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
-    const missing = [SOCKET_IO, I18N, LOGTEXT_JS, PROFILE, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX].filter(tag => !html.includes(tag));
+    // a page patched before client/util.js existed: right in front of the first of our scripts
+    if (!html.includes(UTIL) && html.includes(I18N)) html = html.replace(I18N, UTIL + '\n' + I18N);
+    const missing = [SOCKET_IO, UTIL, I18N, LOGTEXT_JS, PROFILE, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX].filter(tag => !html.includes(tag));
     if (missing.length) html = html.replace('</body>', missing.join('\n') + '\n</body>');
     html = Assets.versioned(html, fileOf);
     fs.writeFileSync(htmlPath, html, 'utf8');

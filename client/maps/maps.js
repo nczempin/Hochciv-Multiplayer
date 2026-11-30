@@ -20,7 +20,7 @@
     if (window.MAPBROWSER || typeof mapThumb !== 'function' || typeof MP === 'undefined') return;
 
     const $id = id => document.getElementById(id);
-    const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const esc = MPUtil.esc;
     const TABS = [
         ['popular', 'Beliebt'], ['new', 'Neu'], ['played', 'Meistgespielt'],
         ['favorites', '★ Favoriten', true], ['mine', 'Meine', true],

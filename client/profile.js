@@ -12,8 +12,7 @@
     'use strict';
     if (window.PROFILE) return;
 
-    const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const esc = MPUtil.esc;
     // texts in the player's language (client/i18n.js)
     const tx = (de, ...args) => HC_I18N.t(de, ...args);
     // nation name in the player's language: the server sends German (civ) and English (civEn)

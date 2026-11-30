@@ -4,6 +4,7 @@
  *   node tests/quality/split.test.js
  *
  *   · CQ-09 seated-player events, the state change and the bot seat each written once in sockets/game.js
+ *   · CQ-07 one HTML escape (client/util.js) for every page, loaded first
  *   · CQ-10 one builder for game:start, one emitter each for session:rematch and player:left
  *     (the messages themselves: tests/rematch, tests/spectators, tests/security/continuity)
  *   · CQ-13 one seat literal and one join-code lookup in sessions.js
@@ -51,6 +52,46 @@ function cq09() {
     ok(typeof require('../../sockets/game') === 'function', 'CQ-09 sockets/game.js loads');
 }
 
+// ── CQ-07 / CQ-16 ────────────────────────────────────────────────────────────
+// client/util.js in a browser-like context: one escape for every page
+async function cq16() {
+    const vm = require('vm');
+    const os = require('os');
+    const calls = [];
+    const ctx = { window: {}, HC_I18N: { tr: m => 'tr:' + m, t: m => 't:' + m } };
+    ctx.fetch = async (url, opts) => { calls.push({ url, opts }); return ctx.reply; };
+    vm.createContext(ctx);
+    vm.runInContext(src('client/util.js'), ctx);
+    const U = ctx.window.MPUtil;
+    ok(U.esc(`<a href="x" title='y'>&</a>`) === '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;' && U.esc(null) === '' && U.esc(0) === '0',
+        'CQ-07 MPUtil.esc escapes & < > " \'');
+
+    // no escape bodies of their own left
+    const files = ['mp.js', 'client/account-common.js', 'client/account.html', 'client/admin.html', 'client/challenge.js', 'client/endscreen.js',
+        'client/friends.js', 'client/gamestats.js', 'client/maps/maps.js', 'client/pause.js', 'client/presets.js', 'client/profile.js',
+        'client/ranking.js', 'client/victory.js'];
+    const copies = files.filter(f => /\/&\/g, '&amp;'|'&': '&amp;'/.test(src(f)) || !/= MPUtil\.esc;/.test(src(f)));
+    ok(copies.length === 0, 'CQ-07 every page uses MPUtil.esc', copies.join(', '));
+    ok(['client/account.html', 'client/admin.html'].every(f => src(f).indexOf('src="util.js"') !== -1 && src(f).indexOf('src="util.js"') < src(f).indexOf('src="i18n.js"')),
+        'CQ-07 account and admin load util.js first');
+
+    // inject.js on a fresh game copy and on one patched before util.js existed: util.js before i18n.js and mp.js
+    const { execFileSync } = require('child_process');
+    for (const old of [false, true]) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cq16-'));
+        fs.mkdirSync(path.join(dir, 'js'));
+        fs.writeFileSync(path.join(dir, 'js', 'mp.js'), '');
+        const pre = old ? '<script src="/client/i18n.js"></script>\n<script src="js/mp.js"></script>\n' : '';
+        fs.writeFileSync(path.join(dir, 'index.html'), `<html><head></head><body>\n${pre}</body></html>`);
+        execFileSync(process.execPath, [path.join(ROOT, 'inject.js'), dir], { cwd: ROOT, stdio: 'ignore' });
+        const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+        const at = s => html.indexOf(s);
+        ok(at('/client/util.js') !== -1 && at('/client/util.js') < at('/client/i18n.js') && at('/client/i18n.js') < at('js/mp.js')
+            && html.split('/client/util.js').length === 2, `CQ-07 inject.js loads util.js first (${old ? 'patched before' : 'fresh copy'})`);
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
 // ── CQ-10 ────────────────────────────────────────────────────────────────────
 function cq10() {
     const g = src('sockets/game.js');
@@ -64,6 +105,7 @@ function cq10() {
     cq09();
     cq10();
     cq13();
+    await cq16();
     console.log(failed ? `\n${failed} FAILED` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
