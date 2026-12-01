@@ -760,13 +760,14 @@ function makeAdapter(engineDir, label) {
     }
 
     /**
-     * The state as clients get it: a deep copy without the dice state S.seed (see createGame) –
+     * The state as clients get it: a shallow copy without the dice state S.seed (see createGame) –
      * with it a client could compute every roll ahead. Everything else on the board is open
      * information. The client only previews its own moves locally; the server's state replaces
-     * that preview right after.
+     * that preview right after. The nested objects are the game's own (CQ-08): every caller
+     * serializes the view at once (Socket.IO's emit, res.json) and never changes it.
      */
     function stateForPlayer(state, _pi) {
-        const copy = JSON.parse(JSON.stringify(state));
+        const copy = { ...state };
         delete copy.seed;
         // the weekly challenge's fixed dice: with them (and fixedRand, public engine code) a client
         // could work out every tech roll and event of the week before it happens

@@ -56,6 +56,6 @@ Documentation of the Hochciv multiplayer server. Start with **[How it works](ove
 
 ## Other documents
 
-* [TASKS.md](../TASKS.md) – the feature roadmap (F1–F12) and the status of each feature.
-* [Base-assumtions.md](../Base-assumtions.md) – working rules for this repository (also read by coding agents).
+* [TASKS.md](../TASKS.md) – the feature roadmap and the status of each feature; the sections of finished features are in [TASKS-archive.md](../TASKS-archive.md).
+* [Base-assumptions.md](../Base-assumptions.md) – working rules for this repository (also read by coding agents).
 * [archive/mmr-account-plan.md](archive/mmr-account-plan.md) – the original plan for accounts and MMR (historical, superseded by the pages above).

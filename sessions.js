@@ -307,10 +307,7 @@ function removeSession(sessionId) {
         codeIndex.delete(session.joinCode);
         sessions.delete(sessionId);
         if (session.status === 'finished') {
-            endedCodes.set(session.joinCode, {
-                password: session.password, players: [], spectators: [],
-                gameRecord: session.gameRecord || null, at: Date.now(),
-            });
+            endedCodes.set(session.joinCode, { password: session.password, gameRecord: session.gameRecord || null, at: Date.now() });
         }
     }
 }
@@ -376,9 +373,9 @@ const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 function passwordMatches(session, password) {
     return typeof password === 'string' && crypto.timingSafeEqual(sha(password), sha(session.password));
 }
-/** null if `password` opens `session`, else the error. */
+/** null if `password` opens `session` (a live session or an ended code of endedCodes, which has no seats), else the error. */
 function checkPassword(session, password, clientId, opts = {}) {
-    const known = !!opts.trusted || (typeof clientId === 'string' && (session.players.some(p => p.clientId === clientId)
+    const known = !!opts.trusted || (typeof clientId === 'string' && ((session.players || []).some(p => p.clientId === clientId)
         || (session.spectators || []).some(w => w.clientId === clientId)));
     const now = Date.now();
     const g = session.passwordGuard || (session.passwordGuard = { fails: 0, since: now, lockedUntil: 0 });
