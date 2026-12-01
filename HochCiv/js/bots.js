@@ -207,8 +207,11 @@ function botStep(S, pi, army, goal, why) {
   log(S, 'act', T('%s: Armee %s → %s/%s.', civOf(S.players[pi]).n, why, goal[0], goal[1]));
   return true;
 }
-/* Eine Stadt gilt als belagert, wenn der letzte Zugkampf gewonnen wurde – der nächste
-   Erfolg erobert sie (S.sieges zählt bis 2). */
+/* Eine Stadt gilt als belagert, sobald der Bot an ihr einen Kampf gewonnen hat und der Zähler
+   läuft: an einer gewöhnlichen Stadt der letzte Zugkampf – der nächste Erfolg erobert sie
+   (S.sieges zählt bis 2) –, an der Hauptstadt seit v114 irgendeiner, denn ihre Treffer bleiben
+   (drei, auch mit Pausen; siegeHitsNeeded). „Eine begonnene Belagerung abschließen" (Prio 1 und 6)
+   heißt dort: weiter angreifen, bis der dritte sitzt. */
 function siegeReady(S, pi, city) { return (S.sieges[pi + '|' + city.id] || 0) >= 1; }
 /* Wie viele eigene Armeen in Reichweite nötig wären, damit der Angriff durchkommt.
    null, wenn es auch mit allen nicht reicht. */
@@ -233,10 +236,12 @@ function botFlankOk(S, pi, army, e, t) {
 }
 /* Feindliche Armeen, die diese eigene Stadt bedrohen.
    Maßstab ist keine Kraftrechnung, sondern die **laufende Belagerung**: Erst wenn ein
-   Gegner den ersten Kampf gewonnen hat (Zähler 1/2), wird verteidigt.
-   Das genügt, weil eine Eroberung zwei erfolgreiche Züge in Folge braucht. Zieht man
-   Verteidiger ab und beginnt dadurch überhaupt erst eine Belagerung, bleibt immer noch
-   eine volle Runde, um sie zurückzuholen – dieselbe Vorwarnzeit, die auch der Mensch hat. */
+   Gegner den ersten Kampf gewonnen hat (Zähler 1/2, an der Hauptstadt 1/3), wird verteidigt.
+   Das genügt, weil eine Eroberung zwei erfolgreiche Züge in Folge braucht (die Hauptstadt seit
+   v114 drei, auch mit Pausen). Zieht man Verteidiger ab und beginnt dadurch überhaupt erst eine
+   Belagerung, bleibt immer noch eine volle Runde, um sie zurückzuholen – dieselbe Vorwarnzeit,
+   die auch der Mensch hat. An der Hauptstadt bleibt der Zähler stehen: Wer dort einmal getroffen
+   hat, gilt als Bedrohung, sobald er wieder in Reichweite steht. */
 function threateningArmies(S, pi, city) {
   const out = [];
   for (let i = 0; i < S.players.length; i++) {

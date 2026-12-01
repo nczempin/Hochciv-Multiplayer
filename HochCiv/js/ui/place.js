@@ -114,7 +114,7 @@ function drawPlace() {
   // sieht, was man spielt.
   const civ = seatCiv(seat), abil = seatAbil(seat);
   note.innerHTML = `<b>${SYM[civ.sym]} ${esc(civ.n)}</b>` +
-    (abil ? ` · <span class="pl-abil" title="${esc(abil.e)}">${esc(abil.n)}</span>` : '') +
+    (abil ? ` · <span class="pl-abil" title="${esc(abilEffect(abil, st.cfg))}">${esc(abil.n)}</span>` : '') +
     ' · ' + T('Lage %s von %s', st.o + 1, TRI_ROT.length) + ' · ' +
     (st.cell == null ? T('Hauptstadt auf ein markiertes Feld tippen')
       : T('Hauptstadt gesetzt – „Fertig", wenn es passt')) +

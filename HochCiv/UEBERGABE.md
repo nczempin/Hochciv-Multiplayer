@@ -1,4 +1,4 @@
-# Hochzeivilization — Projekt-Übergabe (Stand 26.11., `sw.js` v113)
+# Hochzeivilization — Projekt-Übergabe (Stand 1.12., `sw.js` v114)
 
 Dieses Dokument ist so geschrieben, dass es in einen neuen Chat kopiert werden kann.
 
@@ -10,7 +10,7 @@ Home-Bildschirm hinzugefügt** (PWA, funktioniert offline). Vollständige Regel-
 automatischen Bots, Solo-gegen-Bots und Hotseat für 2–4 Menschen. Oberfläche **deutsch
 und englisch** (zwei Flaggen im Hauptmenü, Deutsch ist Vorgabe und Quelle).
 
-## Letzte Sitzungen auf einen Blick (v61 → v113)
+## Letzte Sitzungen auf einen Blick (v61 → v114)
 
 Für den Einstieg in einen neuen Chat – was sich zuletzt getan hat, in dieser Reihenfolge:
 
@@ -67,7 +67,13 @@ Für den Einstieg in einen neuen Chat – was sich zuletzt getan hat, in dieser 
 | v110 | Anweisung des Autors, ohne Rückfrage: **Sklaverei 4 Münzen** je geopferter Bevölkerung (`SLAVERY_COINS`; v84–v109 7, bis v83 10). Regel, „In allen Städten opfern", Knopf und Protokoll lesen die Konstante; fest steht die Zahl nur im Techtext, deutsch und englisch – `test.js` prüft jetzt beide | Regel |
 | v111 | Anweisungen des Autors (22.11.), drei Rückfragen (Rom, Hauptstadt von Atlantis, Stapeln): **Berserker** statt Seefahrer (Grundfähigkeit der Wikinger); **Sklaverei 5 Münzen**; **zu viert immer die 14 Dreiecke** (der Eintrag „experimentell" und die Form aus 10 fallen weg); **zu zweit 8 Dreiecke** – das Sechseck offen, die Startdreiecke außen an gegenüberliegenden Kanten; Häkchen **Experimentelle Zivilisationen** mit neun Reichen und zehn Fähigkeiten (Rom: Legion/Via Appia, Venedig, Aztekenreich, Ägypten, Deutschland, Atlantis, Maya, China, USA), Aztekenreich und Ägypten nur mit Weltwundern | Regel, Oberfläche |
 | v112 | Anweisung des Autors, ohne Rückfrage: **Atlantis ganz entfernt** (aus v111 – gewann dort 12 von 12 KI-Partien): Zivilisation, Regeln (Gründen auf dem Meer, Städte doppelt), KI, Texte, Zeichen und Tests. Ein Spielstand von v111 mit Atlantis lädt weiter (das Reich spielt als freie Grundzivilisation ohne Fähigkeit, `migrateState`), „Nochmal spielen" lost den Platz neu aus (`recipeNow`) | Regel |
+| v114 | Sechs Anweisungen des Autors (1.12.), vier Rückfragen vorab: **Hauptstadt** verteidigt wie jede Stadt (`CAPITAL_DEFENSE` entfällt) und fällt erst nach **drei gewonnenen Belagerungen, auch mit Pausen** – je Angreifer, nie zurückgesetzt (`siegeHitsNeeded`, `CAPITAL_SIEGE_HITS`; KI: `kiSiegeOneLeft`; Erstes Spiel: Militärweg in Runde 7); **Eisenbahn 1/10** je Schritt (`RAIL_STEP`, gerundet); **übersprungene Zeitalter** werden mitgewürfelt, wenn eine Technologie aus einem ungewürfelten Zeitalter kommt (Kopieren, Bibliothek; `rollAgesUpTo`, `p.rolled`); **Venedig wächst doppelt so oft** (`VENICE_GROWTH`); **Deutschland stapelt auch Militär und Spezial** (`techZahl`: Machtverlust 1/6, Macht 2, Bewegung 12, Armeen 1 × Anzahl, Erobern +1, Sieg `beide` 3/5 · 3/7 · 1/3). Dabei behoben: `doResearch` nahm Erforschtes noch einmal an (KI-Bündel). Neu im Stadtblatt: Treffer anderer an der eigenen Stadt | Regel + KI + Fehler |
 | v113 | Anweisung des Autors (26.11.), zwei Runden Rückfragen vorab: **Vereinfachtes Spiel** auf der Seite „Erstes Spiel" (abgesetzt, ohne Unterzeile) – 1 gegen 1 gegen die KI auf einer gespiegelten Zufallskarte 10 × 16 nur aus Grasland, Meer und Gebirge (mit kleinen Binnenmeeren, Land in einem Stück), keine Fähigkeiten, keine Straßen, kein Wirtschaftssieg; **zwei Bäume** (Forschung & Produktion, Militär & Spezial) mit 18 + 19 Technologien, fünf Kosten nur dort anders (`js/einfach.js`, `EINFACH_TECHS`/`EINFACH_KOSTEN`/`techFeld`, `S.einfach`). Andere Spielarten unverändert, geprüft mit dem neuen `tools_gegenprobe.js` (39 Partien, 128 Bildschirme alt gegen neu) | Modus + Oberfläche |
+
+Neu in v114: der erste Punkt unter „Was das Spiel heute kann", ausführlich in `ANNAHMEN.md`
+(Abschnitt „Hauptstadt: drei Treffer, keine Zusatzverteidigung · Eisenbahn 1/10 · übersprungene
+Zeitalter · Venedig wächst doppelt · Deutschland stapelt auch Militär (v114)"), vier Fragilitäten, ein
+Eintrag in der Bug-Historie, Verifikationsmethode 9 ergänzt, die offenen Punkte 78 und 79.
 
 Neu in v113: der erste Punkt unter „Was das Spiel heute kann", ausführlich in `ANNAHMEN.md`
 (Abschnitt „Vereinfachtes Spiel (v113)"), die Zeilen `js/einfach.js` und `tools_gegenprobe.js` in der
@@ -261,34 +267,34 @@ Territoriumsklausel) hat der Autor in v104 entschieden.
 
 | Datei | Zeilen | Inhalt |
 |---|---|---|
-| `js/i18n.js` | 1449 | Sprachen: `LANG`, `setLang`, `DATA_EN` (Spielobjekte), `UI_EN` + `T()` (Oberflächensätze), `missingStrings()` |
+| `js/i18n.js` | 1453 | Sprachen: `LANG`, `setLang`, `DATA_EN` (Spielobjekte), `UI_EN` + `T()` (Oberflächensätze), `missingStrings()` |
 | `data/civs.json` | 165 | **Quelle** für die Zivilisationen · `node tools_civs.js` → `js/civs.js` |
 | `js/civs.js` | 118 | ERZEUGT: `CIVS` (die vier), seit v111 `EXP_CIVS` (experimentelle, Felder `exp`/`wo`) und `ALL_CIVS`, `CIV_BY_KEY`, `ORDER` (Zugfolge), `BARB_CIV` – nicht von Hand ändern |
-| `js/data.js` | 620 | `APP_VERSION`, TERRAIN (inkl. Vulkan und `X` „Kein Feld"), TECHS (66, davon 62 Grundspiel) samt `OLD_TECH_COSTS`/`techBase` (alter Techtree, Spielstände von vor v82), `CIV_TECH` (v107: Wikinger → Navigation), feste Karten, `mapRng`, EVENT_ROWS (18), WONDERS (18), Regelkonstanten |
-| `js/hex.js` | 161 | Hexraster (pointy-top, odd-r), `hexDistance`, `hexOpposite`, `reachable` (Heap, seit v77), `pathSteps` |
+| `js/data.js` | 632 | `APP_VERSION`, TERRAIN (inkl. Vulkan und `X` „Kein Feld"), TECHS (66, davon 62 Grundspiel) samt `OLD_TECH_COSTS`/`techBase` (alter Techtree, Spielstände von vor v82), `CIV_TECH` (v107: Wikinger → Navigation), feste Karten, `mapRng`, EVENT_ROWS (18), WONDERS (18), Regelkonstanten |
+| `js/hex.js` | 163 | Hexraster (pointy-top, odd-r), `hexDistance`, `hexOpposite`, `reachable` (Heap, seit v77), `pathSteps` |
 | `js/tiles.js` | 353 | Dreiecksplättchen: Würfelgeometrie, `TILE_POOL` (20), `TILE_SHAPES` (2/3/4: `tri8`, `tri9`, `tri14` – seit v111 je Spielerzahl eine, alle mit den Startdreiecken außen), `SHAPE_BY_KEY`, Plan, Legeregeln (`seatFreeCells`), Ertragsvorschau und dominierte Startfelder (`placeYieldTable`, `dominatedCells`), Kartenbau |
-| `js/engine.js` | 2514 | Kernregeln: Einkommen, Kurse, Kampf, Bewegung, Wachstum inkl. Nahrungsgrenze, Handelsrouten, Zivilisationsfähigkeiten, Sieg, Zugablauf, Protokoll · `powerView` (Machtansicht), `canFlank`, `foundSiteError`/`withFoundTable` · `isAuto`/`kindTag` (Bot oder KI) · Sammelaktionen `growAll`/`growAllPlan`/`sacrificeAll` und `freeActions` (v87) |
+| `js/engine.js` | 2599 | Kernregeln: Einkommen, Kurse, Kampf, Bewegung, Wachstum inkl. Nahrungsgrenze, Handelsrouten, Zivilisationsfähigkeiten, Sieg, Zugablauf, Protokoll · `powerView` (Machtansicht), `canFlank`, `foundSiteError`/`withFoundTable` · `isAuto`/`kindTag` (Bot oder KI) · Sammelaktionen `growAll`/`growAllPlan`/`sacrificeAll` und `freeActions` (v87) |
 | `js/expansion.js` | 531 | Ereignisse, Barbaren (neutrale Fraktion), Weltwunder, Kultursieg, Bot-Wunderbau |
-| `js/bots.js` | 487 | Bot-Züge, Siedlerbewegung, **neunstufige Armeeprioritäten** (`botPlanArmies` für 1–6, `botMoveArmy` für 7–9), Bot-Forschung |
-| `js/ki.js` | 1957 | **KI nach den Regeln für Menschen** (v77): Lage (`kiContext`), Bewertung (`kiValue`, `kiRisk` mit Ernstfall und Plätzen an der Stadt `kiAttackSlots`, `kiOffense`), Kandidaten und Planer auf Kopien (`kiCandidates`, `kiPlan`), Militärpakete (Angriff, Verteidigung, Flanke), Aufstellen, Startplättchen (`kiPlaceSeat`), Stufen (`KI_PARAMS`) |
+| `js/bots.js` | 492 | Bot-Züge, Siedlerbewegung, **neunstufige Armeeprioritäten** (`botPlanArmies` für 1–6, `botMoveArmy` für 7–9), Bot-Forschung |
+| `js/ki.js` | 1968 | **KI nach den Regeln für Menschen** (v77): Lage (`kiContext`), Bewertung (`kiValue`, `kiRisk` mit Ernstfall und Plätzen an der Stadt `kiAttackSlots`, `kiOffense`), Kandidaten und Planer auf Kopien (`kiCandidates`, `kiPlan`), Militärpakete (Angriff, Verteidigung, Flanke), Aufstellen, Startplättchen (`kiPlaceSeat`), Stufen (`KI_PARAMS`) |
 | `js/anim.js` | 165 | **Züge von KI und Bots nachspielen** (v94, ohne Oberfläche): Aufnahme über `LOG_HOOK` (`animAufnahme`, `animSnap`), seit v95 je Aktion eine Szene (`animSzenen`; Art aus `log(…, art)` oder `animUnterschied`, Inhalt `animDetails`), Sätze (`animText`); abgespielt in `ui.js` (`playAnim`, `animFaktor`, `animDraw`, `animMarks`, `animCaption`) |
 | `js/marathon.js` | 369 | **Marathon** (v83): Kartengenerator (`marathonTerrain`, Rauschen, Kämme, Flüsse), Hauptstädte (`marathonCapitals`, `marathonStartYield`), Draft (`draftView`, `draftNew`, `draftOptions`, `draftPick`, `ALL_ABILITIES`), Wahl der KI (`KI_DRAFT_BASE`, `kiDraftValue`, `kiDraftPick`); **Fähigkeitswahl der Plättchenkarte** (v107: `pickWanted`, `pickNew`, `kiPickAbility`, `pickApply`) |
 | `js/einfach.js` | 230 | **Vereinfachtes Spiel** (v113): gespiegelte Zufallskarte 10 × 16 aus Grasland, Meer und Gebirge (`einfachKarte`: `einfachGelaende`, `einfachHauptstaedte`, `einfachBinnenmeere`, `einfachSpiegel`), Aufbau einer Partie (`einfachCfg`), passende Spieltipps (`einfachTipps`). Die Regeln dazu in `js/data.js` (`EINFACH_TECHS`, `EINFACH_KOSTEN`, `EINFACH_BAUM`, `techFeld`, `felderVon`) und über `S.einfach` in `engine.js`/`ki.js`; Start und „Nochmal spielen“ in `js/ui/end.js` (`startEinfach`), der Knopf in `fgSeite`, die Kurzregeln in `js/ui/boot.js` (`einfachRegelnHtml`) |
 | `js/ui/base.js` | 187 | Oberfläche, seit v102 je Bildschirm eine Datei (Reihenfolge: die `<script>`-Tags in `index.html`, die einzige Liste). Hier: `show`, `toast`, `modal`, Blätter (`sheet`, Ruhezeit), Leiste, Drehung (im Spiel immer), `store`/`load`/`saveGame` |
 | `js/ui/map.js` | 567 | SVG-Karte (`drawMap`), Geländezeichen, Erträge im Gründungsmodus, Machtringe, Flüsse, Kampfbilder, `attachTaps` |
-| `js/ui/game.js` | 432 | Spielbildschirm: `redraw`, Kopfzeile (`hudStand`: Runde, Bevölkerung mit Siegstrich, Vorrat), `pulseCiv`, Gründungsmodus, `tapHex`, Kosten am Knopf (`costText`/`paidText`), Feld- und Stadtblatt, Straßen, Ertragsübersicht |
+| `js/ui/game.js` | 442 | Spielbildschirm: `redraw`, Kopfzeile (`hudStand`: Runde, Bevölkerung mit Siegstrich, Vorrat), `pulseCiv`, Gründungsmodus, `tapHex`, Kosten am Knopf (`costText`/`paidText`), Feld- und Stadtblatt, Straßen, Ertragsübersicht |
 | `js/ui/sheets.js` | 330 | Technologiebogen, Macht, Fähigkeiten (Punkte der Freien Forschung), Würfelzeilen, Protokoll |
 | `js/ui/turns.js` | 407 | Zugende, KI- und Bot-Züge, Kampf- und Zug-Nachspiel (Szenen, Satz, laufender Vorrat), Bot-Blatt |
 | `js/ui/end.js` | 208 | Nochmal spielen (Rezept, Stufen), Spielende (Ergebnis als Titel, Tipp, Stufe im Knopf), Konfetti |
 | `js/ui/world.js` | 229 | Ereignis der Runde, Welt, Wunder, Nahrung, freie Wahl, `humanTurnStart` |
-| `js/ui/setup.js` | 358 | die eine Vorliebe (`prefs.anim`, `setAnim`); Aufbau: Spielart, Plätze (eine Zeile, Fähigkeitswahl mit Wirkung), Karte, Startspieler, Rezept, Doppelte |
+| `js/ui/setup.js` | 360 | die eine Vorliebe (`prefs.anim`, `setAnim`); Aufbau: Spielart, Plätze (eine Zeile, Fähigkeitswahl mit Wirkung), Karte, Startspieler, Rezept, Doppelte |
 | `js/ui/place.js` | 241 | Legephase der Plättchenkarte: würfeln, wählen lassen (`startPick`) oder legen (`placeBegin`), Forschung mit allen Reichen, Welt |
 | `js/ui/draft.js` | 154 | Fähigkeiten wählen: Draft des Marathons, seit v107 die Fähigkeitswahl der Plättchenkarte (`startPick`, `pickAdvance`, `drawPick`) auf demselben Bildschirm |
 | `js/ui/editor.js` | 34 | Karteneditor |
 | `js/ui/boot.js` | 363 | Sprache, `boot`, Menü (`menuButtons`), Verdrahtung, Spielmenü ☰, Regeln (`rulesModal`, `spielartenHtml`), Laden/Speichern |
-| `js/firstgame.js` | 1465 | **Erstes Spiel** (v92, v93): Seite vor der Partie mit der Wahl des Wegs (`fgSeite`), Karte, Verfügbarkeit und Würfel (`FG_SPAETER`, `fgVerfuegbar`, `fgWurf`, `fgNextDie`), Englands Drehbuch (`fgGegnerZug`), Schritte `FG_STEPS` (Ziel, Stand, Tipp, Rückmeldung, Schienen, Musterlösung; vom Weg geführt über `fgJe`, `fgRestSchritt`), blasse Kacheln (`fgBlass`), Schienen (`fgVeto`), Panel (`fgRenderPanel`), Spielende |
-| `test.js` | 8619 | **2154 Assertions**, `node test.js` |
-| `smoke.js` | 5081 | **184 Schritte** durch die echte UI via jsdom, `node smoke.js` |
+| `js/firstgame.js` | 1478 | **Erstes Spiel** (v92, v93): Seite vor der Partie mit der Wahl des Wegs (`fgSeite`), Karte, Verfügbarkeit und Würfel (`FG_SPAETER`, `fgVerfuegbar`, `fgWurf`, `fgNextDie`), Englands Drehbuch (`fgGegnerZug`), Schritte `FG_STEPS` (Ziel, Stand, Tipp, Rückmeldung, Schienen, Musterlösung; vom Weg geführt über `fgJe`, `fgRestSchritt`), blasse Kacheln (`fgBlass`), Schienen (`fgVeto`), Panel (`fgRenderPanel`), Spielende |
+| `test.js` | 8897 | **2203 Assertions**, `node test.js` |
+| `smoke.js` | 5141 | **186 Schritte** durch die echte UI via jsdom, `node smoke.js` |
 | `build_single.py` / `check_single.js` | 26 / 85 | Einzeldatei bauen und in jsdom prüfen (inkl. Plättchenkarte) |
 | `tools_version.js` | 72 | Version erhöhen + `BUILD_HASH` schreiben – **vor jedem Ausrollen** |
 | `tools_docs.js` | 75 | Zahlen in dieser Übergabe nachziehen (Zeilen, Assertions, Schritte) |
@@ -317,6 +323,39 @@ Gedächtnis rekonstruieren.
 
 ## Was das Spiel heute kann
 
+- **v114 auf einen Blick.** Sechs Anweisungen des Autors (1.12.), vier Rückfragen vorab (Treffer je
+  Angreifer oder zusammen, verfallen sie, Venedig mit Verbundwerkstoffen, Bibliothek wie Kopieren) – alle
+  wie vorgeschlagen entschieden. Dazu der Wunsch: keine Hilfstexte.
+  · **Hauptstadt:** verteidigt wie jede Stadt (`CAPITAL_DEFENSE` entfällt, `defensePerPop`), fällt aber
+    erst nach **drei gewonnenen Belagerungen desselben Angreifers, auch mit Pausen** – ein gescheiterter
+    Angriff oder ein Abzug setzt an ihr nichts zurück (`siegeHitsNeeded`, `siegeHitsLeft`,
+    `CAPITAL_SIEGE_HITS`; andere Städte `SIEGE_HITS` 2 in Folge wie bisher). Fällt eine Hauptstadt im
+    Marathon, verfallen die Treffer der anderen an ihr (`captureCity`). Treffer anderer an einer eigenen
+    Stadt stehen in deren Blatt (`belagertVon`, js/ui/game.js) – die einzige neue Angabe der Fassung.
+    Protokoll und Nachspiel „Belagerung x/3"; Regelbogen deutsch und englisch.
+  · **KI:** liest statt „Zähler ≥ 1" jetzt „ein Treffer fehlt" (`kiSiegeOneLeft`); Ernstfall an der
+    Hauptstadt bei 2 von 3 und nur mit Angreifer in Reichweite; `kiRisk` und `kiOffense` rechnen eine
+    Welle bzw. eine Chance mehr, wenn mehr Treffer fehlen. Bots unverändert („begonnene Belagerung" =
+    Zähler ≥ 1). **Erstes Spiel:** Militärweg mit drei Treffern, Sieg in Runde 7 statt 6.
+  · **Eisenbahn:** 1/10 je Schritt (`RAIL_STEP`), Summen auf Millionstel gerundet (`reachable`,
+    `arriveAt`/`mpRound`). Knopf „Bewegung 1/10 Punkt".
+  · **Übersprungene Zeitalter:** jede neue Technologie würfelt alle noch ungewürfelten Zeitalter ihres
+    Feldes bis zum nächsten aus (`rollAgesUpTo`); gewürfelt steht jetzt in `p.rolled` (`ageRolled`,
+    `migrateState` trägt es für alte Stände nach der alten Regel nach; `fgOffen` liest es).
+  · **Venedig:** doppelt so viele Wachstumsschritte, auch die kostenlosen (`VENICE_GROWTH`, `growLimits`).
+  · **Deutschland:** gleichartige Militär- und Spezialtechnologien addieren sich (`techZahl` mit den
+    Zahlen in `TECHS`: `machtPreis`, `machtVerlust`, neu `bewegung`, `armeeKosten`, `eroberungsVerlust`;
+    `techsAddUp`, bis v113 `yieldsAddUp`); Wirtschaftssieg mit Theologie und Vereinten Nationen über
+    `VICTORY_THRESHOLDS[…].beide`. Die Fähigkeit nennt alle Zahlen, die Schwelle die der Spielart
+    (`abilEffect`, auch im Aufbau).
+  · **Behoben:** `doResearch` nahm eine schon erforschte Technologie noch einmal an – die KI bündelte
+    „Freie Forschung: X" mit „forscht X", zahlte doppelt und würfelte das nächste Zeitalter zweimal.
+    Gefunden über die Gegenprobe des Umbaus auf `p.rolled`.
+  · **Gemessen:** siehe Punkt 79 – vor allem die Militärsiege der KI.
+  · **Tests:** `test.js` (Hauptstadt mit Pausen, je Angreifer, Marathon; Eisenbahn auf Millionstel; jedes
+    Zeitalter einmal, Kopie, Bibliothek, alter Spielstand; Venedig 2/4/6/8; Deutschland je Paar und je
+    Spielart; KI-Ernstfall; die Texte), `smoke.js` (Stadtblatt beider Seiten, Nachspiel, Regeln englisch,
+    Deutschland im Aufbau).
 - **v113 auf einen Blick.** Anweisung des Autors (26.11.), zwei Runden Rückfragen vorab (welche
   Technologien gehen, Karte, Namen der Bäume, Stufe der KI, Singularität, der Knopf „Fähigkeiten",
   Lage des neuen Knopfs): ein **vereinfachtes Spiel** auf der Seite „Erstes Spiel".
@@ -1428,10 +1467,10 @@ Grundermittlung für die Meldung läuft nur, wenn schon feststeht, dass es keine
 
 ## Verifikationsmethoden (etabliert, unbedingt beibehalten)
 
-1. **`node test.js`** muss grün sein — 2154 Assertions, darunter die Rechnungen aus dem
+1. **`node test.js`** muss grün sein — 2203 Assertions, darunter die Rechnungen aus dem
    Regelheft-Beispiel, ein Test je geänderter Regel, 40 Bot-Partien, 40 mit Erweiterungen,
    20 Mensch-Partien, 20 Duelle, der komplette Tutorial-Durchlauf (zweimal, auf Gleichheit).
-2. **`node smoke.js`** fährt die echte UI durch jsdom (184 Schritte), inklusive
+2. **`node smoke.js`** fährt die echte UI durch jsdom (186 Schritte), inklusive
    Tutorial-Audit: in jedem der 29 Schritte wird geprüft, dass **nur** das Vorgesehene
    anklickbar ist — und dass überhaupt etwas anklickbar ist (beide Richtungen!).
 3. **`python3 build_single.py && node check_single.js`** — Einzeldatei bauen und prüfen.
@@ -1459,7 +1498,9 @@ Grundermittlung für die Meldung läuft nur, wenn schon feststeht, dass es keine
    „offline" heißt Server aus. So in v108: frischer Einbau, gescheiterter erster Einbau mit Rückkehr in
    die App, Update über einen halben Upload. iOS selbst (Home-Bildschirm, eigener Speicher je App)
    bleibt ungeprüft.
-9. **Gegenprobe** (seit v113): Soll eine Änderung nur einen Teil betreffen, `node tools_gegenprobe.js
+9. **Gegenprobe** (seit v113; seit v114 auch für Umbauten, die nichts ändern sollen – erst den Umbau
+   allein gegen die vorige Fassung, dann die Regel; so fand sich in v114 der Fehler in `doResearch`):
+   Soll eine Änderung nur einen Teil betreffen, `node tools_gegenprobe.js
    <Ordner der vorigen Fassung>` – 39 Partien aller Spielarten und 128 Bildschirme mit beiden
    Fassungen, verglichen bis auf jede Protokollzeile der KI-Planung und das HTML. Erwartete
    Unterschiede nennt das Werkzeug mit Stelle; alles andere muss gleich sein. Die vorige Fassung
@@ -1504,6 +1545,29 @@ Begründung und Messung festgehalten, chronologisch nach Versionen.
 
 ## Bekannte Fragilitäten
 
+- **Treffer an der Hauptstadt bleiben stehen** (v114). Bis v113 hieß ein Eintrag in `S.sieges` ≥ 1
+  überall: Der letzte Kampf ging an den Angreifer, seine Armeen stehen noch da, der nächste Treffer
+  nimmt die Stadt. An einer Hauptstadt stimmt davon nichts mehr – der Zähler bleibt ohne Angreifer
+  stehen und braucht drei. Wer den Zähler liest, fragt `siegeHitsLeft`/`siegeHitsNeeded` und, wo es um
+  eine laufende Bedrohung geht, `attackersOn` (so `kiContext`). Die Bots lesen bewusst weiter ≥ 1
+  („begonnene Belagerung"). Verfallen lässt die Treffer anderer nur `captureCity` (Hauptstadt erobert
+  oder Stadt zerstört).
+- **`p.rolled` ist die einzige Stelle, die weiß, was gewürfelt ist** (v114). Bis v113 ließ es sich an
+  den Technologien ablesen (Zeitalter davor besetzt); seit Kopien Zeitalter überspringen und alles bis
+  zum nächsten mitwürfeln, nicht mehr. Gewürfelt wird nur über `rollAvailability` (vermerkt) und
+  `rollAgesUpTo`; wer selbst ableitet, würfelt doppelt oder nie. `migrateState` trägt `p.rolled` für
+  alte Stände nach der alten Regel nach; `fgOffen` liest `ageRolled`.
+- **Bewegung in Zehnteln** (v114). Seit die Eisenbahn 1/10 kostet, ist `army.mp` eine Gleitkommazahl
+  mit einer Stelle. `reachable` rundet jede Summe auf Millionstel, `arriveAt` jeden Abzug (`mpRound`);
+  wer Bewegung anders abzieht oder vergleicht, rundet ebenso – sonst bleiben 4·10⁻¹⁶ Bewegung übrig, der
+  Knopf „Armee bewegen" ist nicht gesperrt und das Blatt zeigt 2,2999999.
+- **Deutschland über `techZahl` und `beide`** (v114). Wer eine Technologie mit `machtPreis`,
+  `machtVerlust`, `bewegung`, `armeeKosten` oder `eroberungsVerlust` dazunimmt, ändert auch, was
+  Deutschland addiert (`ZAHL_TECHS` liest die Felder); der Machtverlust multipliziert, alles andere
+  addiert die Verbesserung gegenüber dem Grundwert. Die Siegschwelle mit beiden ist nicht gerechnet,
+  sondern steht als `beide` in `VICTORY_THRESHOLDS`. Der Text der Fähigkeit (`data/civs.json`,
+  `DATA_EN.abil`) braucht genau ein `%s` – `abilEffect` setzt dort die Schwelle der Spielart ein; wer ihn
+  ohne `abilEffect` zeigt, zeigt `%s`.
 - **Das vereinfachte Spiel hängt an `S.einfach`** (v113). Nur `einfachCfg` setzt es; was ohne es
   gerechnet wird, muss genau das Bisherige liefern (`techFeld`, `felderVon`, `techActive`, `techBase`,
   `singularityReady` ohne `S`, `civTechAfterRoll` ohne `S`). Wer dort etwas ändert, prüft beide Wege –
@@ -2001,6 +2065,18 @@ gegen die Fassung davor — identisch).
   Fehlerbehebung, nicht Aufräumen. Ebenso schreibt `mp()` das Dezimalkomma fest.
 
 ## Vollständige Bug-Historie (alle behoben — nicht versehentlich rückgängig machen)
+
+Aus der Sitzung v114:
+- **Eine schon erforschte Technologie ließ sich noch einmal bezahlen.** `doResearch` prüfte es nicht;
+  die Oberfläche bietet nur Erforschbares an, aber die KI bündelt die Aktionen eines Planungsschritts
+  (`KI_BATCH`): nach „Freie Forschung: Bewässerung" lief „forscht Bewässerung" hinterher – Wissenschaft
+  doppelt bezahlt, das nächste Zeitalter ein zweites Mal ausgewürfelt (zweite Chance für Durchgefallenes).
+  Gefunden, weil die Gegenprobe des Umbaus auf `p.rolled` genau eine Partie anders spielte. Jetzt
+  „Schon erforscht.".
+- **Erstes Spiel, Militärweg: „Im letzten Zug reichte es nicht: Angriff 0 …" ohne Angriff.**
+  `fgZugendeMerken` merkt sich jedes Zugende auf dem Weg, auch ohne Armee an der Hauptstadt; beim ersten
+  Betreten von „Belagern" (Runde 5) stand der Satz deshalb immer. Jetzt nur nach einem echten Versuch
+  (`S.fg.letzter.n`).
 
 Aus der Sitzung v108:
 - **Die App vom Home-Bildschirm ging offline nicht** (gemeldet vom Autor). In WebKit nachgestellt:
@@ -2860,6 +2936,32 @@ Aus der Sitzung vom 21.–22.8. (Versionen v30–v49), grob nach Themen:
    gut eine Runde kürzer. Der Autor wollte 120 vorerst behalten; die Zahlen sind die Grundlage, falls
    er nachstellt (eine Zeile: `SINGULARITY_BASE` gilt überall – für den Modus allein bräuchte es einen
    eigenen Wert in `techBase`). Gegen Menschen nicht gemessen.
+
+78. **Getroffene Auslegungen (v114)** – zum Ändern angeboten. Vorab gefragt und vom Autor entschieden:
+   Treffer an der Hauptstadt je Angreifer, sie verfallen nie, Venedig verdoppelt auch die kostenlosen
+   Schritte, die übersprungenen Zeitalter gelten für jeden Weg (auch die Bibliothek). Ohne Rückfrage
+   ausgelegt: (a) „field" in der Anweisung zum Kopieren ist ein Zeitalter eines Feldes; (b) „3
+   non-consecutive turns" heißt drei Treffer, nicht unbedingt in Folge – nicht „nie zwei in Folge";
+   (c) wird eine Hauptstadt erobert (Marathon) oder eine Stadt zerstört, verfallen die Treffer der anderen
+   an ihr; (d) Deutschlands Machtverlust multipliziert (2 · 3/2 · 4/2 = 6), alles andere addiert die
+   Verbesserung – so ergeben sich genau die Zahlen des Autors; die Siegschwellen stehen fest in der
+   Tabelle; (e) Deutschland: die Kacheln bleiben, wie sie sind, die Fähigkeit nennt alle Zahlen (Schwelle
+   der Spielart); (f) eine neue Angabe im Stadtblatt der eigenen Stadt („Belagerung 2/3", mit mehreren
+   Gegnern mit Namen), sonst kein neuer Text; (g) Bots: „begonnene Belagerung" bleibt „Zähler ≥ 1" – an
+   der Hauptstadt greifen sie damit nach dem ersten Treffer weiter mit allem an; (h) die KI-Schätzungen
+   zur Belagerung sind abgeleitet, nicht abgestimmt (Punkt 79); (i) Erstes Spiel: der Militärweg siegt
+   in Runde 7, die Texte sagen „drei deiner Züge … auch mit Pausen".
+
+79. **Militärsiege der KI fast verschwunden (v114, gemessen).** KI gegen KI (Schwer), gleiche Startwerte
+   v113 → v114: im Duell (400 Partien) Militärsiege **63 → 6**, Forschungssiege 228 → 295; zu viert (200)
+   **84 → 20**, Forschung 98 → 152. Die KI trifft Hauptstädte so oft wie vorher (erster Treffer in 116 bzw.
+   120 von 200 Duellen), aber nach dem zweiten Treffer (Runde im Median 7) endet die Partie meist noch in
+   derselben Runde mit Forschungs- oder Wirtschaftssieg (30 von 36). Zwei andere Bewertungen der Treffer
+   gewannen gepaart 99 und 100 von 200 – kein Fehler der KI-Schätzung, sondern die Länge des Wegs.
+   Venedig gewinnt jetzt 34 % seiner Duelle gegen die Grundreiche (vorher 7,5 %), Deutschland
+   unverändert ~33 %. Gegen Menschen nicht gemessen. Ob der Militärsieg so selten sein soll, ist eine
+   Frage an den Autor; Stellschrauben wären `CAPITAL_SIEGE_HITS` (2 mit Pausen) oder die Verteidigung.
+   Zahlen und Herleitung: ANNAHMEN.md, Abschnitt v114.
 
 ## Arbeitsweise, die der Autor schätzt
 

@@ -119,6 +119,7 @@ services:
       - ./maps:/app/maps
       # the game itself (served straight from these folders, utils/game-page.js)
       - ./HochCiv:/app/HochCiv
+      - ./HochCiv-v113:/app/HochCiv-v113
       - ./HochCiv-v112:/app/HochCiv-v112
       - ./HochCiv-v108:/app/HochCiv-v108
       - ./HochCiv-v107:/app/HochCiv-v107

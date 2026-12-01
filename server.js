@@ -169,7 +169,7 @@ for (const [route, file] of Object.entries(LEGAL_PAGES)) {
     app.get(route, (req, res) => res.sendFile(path.join(__dirname, 'client', file)));
 }
 
-// The older versions (/v112/, /v108/, /v107/ – Rundenspiele started on them) get the same no-op service
+// The older versions (/v113/, /v112/, /v108/, /v107/ – Rundenspiele started on them) get the same no-op service
 // worker and Activity bridge
 const OLD_GAME_PATHS = ['', ...require('./engine-adapter').OLD_VERSIONS.map(v => '/' + v)];
 app.get(OLD_GAME_PATHS.map(p => p + '/sw.js'), (req, res) => {

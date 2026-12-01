@@ -70,7 +70,9 @@ function hexPoints(size) {
 }
 
 /* Dijkstra über Bewegungskosten. passable(r,c) -> bool | 'stop' (betretbar, endet Bewegung)
-   edgeCost(from,to) -> Kosten (1, 0.5 mit Straße, 0 mit Eisenbahn)
+   edgeCost(from,to) -> Kosten (1, 0.5 mit Straße, seit v114 0.1 mit Eisenbahn – bis v113 0). Die
+   Summen werden auf Millionstel gerundet: zehnmal 0.1 ist in Gleitkomma nicht genau 1, und eine
+   Armee hätte danach 1,9999999… Bewegung übrig oder käme ein Feld zu kurz.
    Die Warteschlange ist ein binärer Heap (v77). Vorher wurde sie vor jedem Schritt ganz
    sortiert – bei Luftwaffe (Bewegung 9) über die halbe Karte gut 1 ms je Aufruf, und die
    KI fragt Reichweiten tausendfach ab. Das Ergebnis ist dasselbe: Dijkstra liefert die
@@ -125,7 +127,7 @@ function reachable(startR, startC, budget, passable0, edgeCost) {
     for (const [nr, nc] of neighbors(r, c)) {
       const p = passable(nr, nc);
       if (!p) continue;
-      const nd = d + edgeCost(r, c, nr, nc);
+      const nd = Math.round((d + edgeCost(r, c, nr, nc)) * 1e6) / 1e6;
       if (nd > budget + 1e-9) continue;
       const k = key(nr, nc);
       if (!dist.has(k) || nd < dist.get(k) - 1e-9) {

@@ -92,7 +92,7 @@ function combatCaption(f, i, n) {
   const was = f.art === 'flanke' ? T('Flanke') : T('Stadt');
   const aus = f.art === 'flanke' ? (f.sieg ? T('Armee zerstört') : T('hält'))
     : f.genommen ? (f.zerstoert ? T('Stadt zerstört') : T('erobert'))
-      : f.sieg ? T('Belagerung %s/2', f.zug)
+      : f.sieg ? T('Belagerung %s/%s', f.zug, f.noetig || SIEGE_HITS)      // Hauptstadt seit v114: 3
         : f.gebrochen ? T('Belagerung gebrochen') : T('hält');
   return `${was} ${i + 1}/${n} · ${aus}`;
 }
