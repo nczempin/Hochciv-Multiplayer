@@ -128,18 +128,31 @@ router.post('/settings', async (req, res) => {
 });
 
 // --- User Management ---
+// The user list in pages, newest first (CQ-31). q searches the name – and the e-mail address, but
+// only for admins who see addresses: a masked admin could otherwise probe them letter by letter.
+const USERS_PAGE = 50;
+const USER_FIELDS = ['id', 'username', 'email', 'mmr', 'gamesPlayed', 'isActive', 'isBanned', 'role', 'createdAt',
+    'accountType', 'ownerId', 'botLimit', 'suspendedUntil'];
 router.get('/users', async (req, res) => {
-    const users = await User.findAll({
-        attributes: ['id', 'username', 'email', 'mmr', 'gamesPlayed', 'isActive', 'isBanned', 'role', 'createdAt',
-            'accountType', 'ownerId', 'botLimit'],
-        order: [['createdAt', 'DESC']]
-    });
-    // bot accounts: their owner's name; bot creators: how many bots they have and may have
-    const byId = new Map(users.map(u => [u.id, u]));
-    const owned = {};
-    users.forEach(u => { if (u.accountType === 'bot' && u.ownerId) owned[u.ownerId] = (owned[u.ownerId] || 0) + 1; });
+    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+    const q = String(req.query.q || '').trim().slice(0, 60);
     const masked = !can(req.user, 'admin.personalData');
-    res.json(users.map(u => {
+    const like = { [Op.iLike]: `%${q.replace(/[\\%_]/g, c => '\\' + c)}%` };
+    const where = !q ? undefined : masked ? { username: like } : { [Op.or]: [{ username: like }, { email: like }] };
+    const { count, rows: users } = await User.findAndCountAll({
+        where, attributes: USER_FIELDS, order: [['createdAt', 'DESC'], ['id', 'ASC']], offset, limit: USERS_PAGE,
+    });
+    // bot accounts: their owner; bot creators: how many bots they have and may have
+    const ownerIds = [...new Set(users.filter(u => u.accountType === 'bot' && u.ownerId).map(u => u.ownerId))];
+    const owners = ownerIds.length ? await User.findAll({ where: { id: ownerIds }, attributes: USER_FIELDS }) : [];
+    const byId = new Map(owners.map(u => [u.id, u]));
+    const creators = users.filter(u => Bots.canCreateBots(u)).map(u => u.id);
+    const owned = {};
+    if (creators.length) {
+        const counts = await User.count({ where: { accountType: 'bot', ownerId: creators }, group: ['ownerId'] });
+        counts.forEach(c => { owned[c.ownerId] = Number(c.count); });
+    }
+    res.json({ total: count, offset, pageSize: USERS_PAGE, users: users.map(u => {
         const j = u.toJSON();
         if (masked) j.email = maskEmail(j.email);
         if (u.accountType === 'bot') {
@@ -150,8 +163,9 @@ router.get('/users', async (req, res) => {
             const limit = Bots.botLimitOf(u);
             j.bots = { count: owned[u.id] || 0, limit: limit === Infinity ? null : limit };
         }
+        delete j.suspendedUntil;
         return j;
-    }));
+    }) });
 });
 
 router.get('/users/:id/mfa', async (req, res) => {
