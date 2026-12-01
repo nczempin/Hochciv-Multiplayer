@@ -17,7 +17,7 @@ const router = express.Router();
 // per account (players behind one router share an IP), guests by IP
 const limit = rateLimitLib.perMinute(60, { keyGenerator: (req, res) => (req.user ? 'u:' + req.user.id : rateLimitLib.ipKeyGenerator(req.ip)) });
 router.use(limit);
-router.use(require('../utils/auth').requireLogin('Freunde gibt es nur mit Anmeldung.'));
+router.use(require('../utils/auth').requireLogin('friends_login_needed'));
 
 const send = require('../utils/http').sendResult('[Friends API]');
 

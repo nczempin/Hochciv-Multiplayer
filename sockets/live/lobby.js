@@ -4,6 +4,7 @@ const engine = require('../../engine-adapter');
 const BotFilter = require('../../utils/botfilter');
 const { publicPlayers, sendIndices, emitRematch, emitPlayerLeft, fixHostAfterRemoval } = require('./players');
 const { startGame } = require('./start');
+const { fail } = require('../../utils/errors');
 
 /** @param c the connection (sockets/game.js registerHandlers) */
 module.exports = function lobbyHandlers(c) {
@@ -11,11 +12,11 @@ module.exports = function lobbyHandlers(c) {
 
     // ── Kick Player (Host only) ──────────────────────────────────────────
     onPlayer('session:kick', (data, ack) => {
-        if (!isHost()) return ack({ error: 'Nur der Host kann kicken.' });
+        if (!isHost()) return ack(fail('host_only_kick'));
         sessions.recordActivity(c.sessionId);
 
         const targetIndex = data.playerIndex;
-        if (!Number.isInteger(targetIndex) || targetIndex === myIndex()) return ack({ error: 'Ungültiger Spieler.' });
+        if (!Number.isInteger(targetIndex) || targetIndex === myIndex()) return ack(fail('invalid_player'));
         const kickedPlayer = c.session.players[targetIndex];
 
         if (sessions.kickPlayer(c.sessionId, targetIndex)) {
@@ -34,20 +35,20 @@ module.exports = function lobbyHandlers(c) {
             emitPlayerLeft(io, c.session, targetIndex, kickedPlayer ? kickedPlayer.name : 'Spieler');
             sendIndices(io, c.session);
         } else {
-            ack({ error: 'Konnte Spieler nicht kicken.' });
+            ack(fail('kick_failed'));
         }
     });
 
     // ── Update Lobby Config (Host only) ──────────────────────────────────
     onPlayer('lobby:config', (newConfig, ack) => {
-        if (!isHost()) return ack({ error: 'Nur der Host kann Einstellungen ändern.' });
+        if (!isHost()) return ack(fail('host_only_settings'));
         sessions.recordActivity(c.sessionId);
 
         // the values are checked in sessions.cleanHostConfig (via updateConfig).
         // A custom map comes from the host's browser: only a checked, clean copy is kept
         if (newConfig && newConfig.customMap !== undefined) {
             const r = engine.checkCustomMap(newConfig.customMap);
-            if (r.error) return ack({ error: r.error });
+            if (r.error) return ack(r);
             newConfig = { ...newConfig, customMap: r.map };
         }
         const updated = sessions.updateConfig(c.sessionId, newConfig);
@@ -65,17 +66,17 @@ module.exports = function lobbyHandlers(c) {
             // one update for both
             if (out.length || wasReady) io.to(c.sessionId).emit('lobby:player:updated', publicPlayers(c.session));
         } else {
-            ack({ error: 'Konnte Einstellungen nicht aktualisieren.' });
+            ack(fail('settings_failed'));
         }
     });
 
     // ── Update Player Config (Lobby) ─────────────────────────────────────
     onPlayer('lobby:player:update', (updates, ack) => {
-        if (c.session.status !== 'lobby') return ack({ error: 'Spiel läuft bereits.' });
+        if (c.session.status !== 'lobby') return ack(fail('game_already_running'));
         sessions.recordActivity(c.sessionId);
         // Turn position (F34): one player per position
         if (updates && Number.isInteger(updates.pos) && c.session.players.some(p => p !== c.me && p.pos === updates.pos))
-            return ack({ error: 'Diese Position ist schon vergeben.' });
+            return ack(fail('position_taken'));
         // Nation and ability must exist in the engine and belong together (a new nation resets
         // the ability, so only the nation counts then)
         if (updates && (updates.civ !== undefined || updates.ability !== undefined)) {
@@ -83,7 +84,7 @@ module.exports = function lobbyHandlers(c) {
             const ability = updates.civ !== undefined && updates.civ !== c.me.civ ? 'basis'
                 : (updates.ability !== undefined ? updates.ability : c.me.ability);
             const bad = engine.checkCivChoice(civ, ability, c.session.gameConfig);
-            if (bad) return ack({ error: bad });
+            if (bad) return ack(bad);
         }
 
         const updated = sessions.updatePlayer(c.sessionId, myIndex(), updates);
@@ -91,13 +92,13 @@ module.exports = function lobbyHandlers(c) {
             ack({ ok: true });
             io.to(c.sessionId).emit('lobby:player:updated', publicPlayers(c.session));
         } else {
-            ack({ error: 'Konnte Einstellungen nicht aktualisieren.' });
+            ack(fail('settings_failed'));
         }
     });
 
     // ── Ready check (F17): a player confirms the lobby; the host may start anyway ──
     onPlayer('lobby:ready', (data, ack) => {
-        if (c.session.status !== 'lobby') return ack({ error: 'Spiel läuft bereits.' });
+        if (c.session.status !== 'lobby') return ack(fail('game_already_running'));
         sessions.recordActivity(c.sessionId);
         c.me.ready = data.ready !== false;
         ack({ ok: true, ready: c.me.ready });
@@ -107,21 +108,21 @@ module.exports = function lobbyHandlers(c) {
     // ── Start the game (host only) ───────────────────────────────────────
     onPlayer('game:start', async (_data, ack) => {
         if (!isHost())
-            return ack({ error: 'Nur der Host kann das Spiel starten.' });
+            return ack(fail('host_only_start'));
         if (c.session.status !== 'lobby')
-            return ack({ error: 'Spiel läuft bereits.' });
+            return ack(fail('game_already_running'));
         // the bot filter's "friends of the host" for the host now (utils/botfilter.js)
         try { await BotFilter.refreshSeats(c.session); } catch (e) { console.error('[Start] bot friends', e); }
-        if (c.session.status !== 'lobby') return ack({ error: 'Spiel läuft bereits.' });
+        if (c.session.status !== 'lobby') return ack(fail('game_already_running'));
         const err = startGame(io, c.session);
-        ack(err ? { error: err } : { ok: true });
+        ack(err || { ok: true });
     });
 
     // ── Rematch (host only): the finished game goes back to its lobby ─────
     onPlayer('session:rematch', (_data, ack) => {
-        if (!isHost()) return ack({ error: 'Nur der Host kann eine Revanche starten.' });
+        if (!isHost()) return ack(fail('host_only_rematch'));
         const r = sessions.resetForRematch(c.sessionId);
-        if (typeof r === 'string') return ack({ error: r });
+        if (r && r.error) return ack(r);
         ack({ ok: true });
         emitRematch(io, c.session);
     });

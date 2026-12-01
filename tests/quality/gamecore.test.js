@@ -35,9 +35,9 @@ const ok = (cond, name, info) => {
 function cq01() {
     const MAX = config.MAX_RANKED_EMPIRES;
     ok(rankedError('plaettchen', MAX) === null && rankedError('random', MAX) === null, 'CQ-01 the tile map may be ranked');
-    ok(rankedError('0', 2) === 'Gewertete Spiele werden auf der Plättchenkarte gespielt.'
-        && rankedError('marathon', 2) === rankedError('eigene', 2), 'CQ-01 other maps may not');
-    ok(rankedError('plaettchen', MAX + 1) === `Gewertete Spiele haben höchstens ${MAX} Reiche.`, 'CQ-01 at most MAX_RANKED_EMPIRES');
+    ok(rankedError('0', 2).error === 'Gewertete Spiele werden auf der Plättchenkarte gespielt.'
+        && rankedError('marathon', 2).code === rankedError('eigene', 2).code, 'CQ-01 other maps may not');
+    ok(rankedError('plaettchen', MAX + 1).error === `Gewertete Spiele haben höchstens ${MAX} Reiche.`, 'CQ-01 at most MAX_RANKED_EMPIRES');
     ok(isTileMap('random') && isTileMap('plaettchen') && !isTileMap('0'), 'CQ-01 isTileMap');
     // both paths use it, neither keeps its own copy
     const copies = ['sockets/game.js', 'sockets/live', 'async/logic.js'].filter(f => /werden auf der Plättchenkarte gespielt|haben höchstens/.test(src(f)));

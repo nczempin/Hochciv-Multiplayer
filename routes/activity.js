@@ -28,6 +28,7 @@ const serverState = require('../utils/serverState');
 const { OAuthProvider, User } = require('../models');
 const config = require('../config');
 const terms = require('../utils/terms');
+const { fail } = require('../utils/errors');
 
 const router = express.Router();
 const DISCORD_API = 'https://discord.com/api/v10';
@@ -118,11 +119,11 @@ function seat(instanceId, user) {
 
         if (!rec) {
             if (serverState.state.maintenanceMode) {
-                return 'Der Server befindet sich im Wartungsmodus. Es können keine neuen Lobbys erstellt werden.';
+                return fail('maintenance_no_lobbies');
             }
             const clientId = crypto.randomUUID();
             const r = sessions.createSession(defaultGameConfig(), { name, clientId });
-            if (typeof r === 'string') return r;
+            if (r.error) return r;
             instances.set(instanceId, { sessionId: r.sessionId, clients: new Map([[user.id, clientId]]), touched: Date.now() });
             return { ...r, clientId, playerIndex: 0, created: true };
         }
@@ -208,16 +209,16 @@ cleanupTimer.unref();
 router.get('/config', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     const app = await discordApp();
-    if (!app) return res.status(503).json({ error: 'Discord-Activity ist auf diesem Server nicht eingerichtet.' });
+    if (!app) return res.status(503).json(fail('activity_off'));
     // Same-origin links (Impressum …) open on the public website through Discord
     res.json({ clientId: app.clientId, publicSiteUrl: config.BASE_URL });
 });
 
 router.post('/token', limit, async (req, res) => {
     const code = req.body && req.body.code;
-    if (typeof code !== 'string' || !code || code.length > 200) return res.status(400).json({ error: 'Ungültiger Code.' });
+    if (typeof code !== 'string' || !code || code.length > 200) return res.status(400).json(fail('invalid_code'));
     const app = await discordApp();
-    if (!app) return res.status(503).json({ error: 'Discord-Activity ist auf diesem Server nicht eingerichtet.' });
+    if (!app) return res.status(503).json(fail('activity_off'));
 
     const r = await discordFetch(`${DISCORD_API}/oauth2/token`, {
         method: 'POST',
@@ -231,7 +232,7 @@ router.post('/token', limit, async (req, res) => {
     });
     if (!r.ok || !r.data.access_token) {
         console.warn(`[Activity] Token exchange failed (${r.status}): ${r.data.error || 'unknown'}`);
-        return res.status(401).json({ error: 'Discord-Anmeldung fehlgeschlagen.' });
+        return res.status(401).json(fail('discord_login_failed'));
     }
     res.json({ access_token: r.data.access_token });
 });
@@ -240,25 +241,25 @@ router.post('/lobby', limit, async (req, res) => {
     const auth = req.get('authorization') || '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
     const instanceId = req.body && req.body.instanceId;
-    if (!token) return res.status(401).json({ error: 'Nicht angemeldet.' });
+    if (!token) return res.status(401).json(fail('not_logged_in'));
     if (typeof instanceId !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(instanceId)) {
-        return res.status(400).json({ error: 'Ungültige Activity-Instanz.' });
+        return res.status(400).json(fail('invalid_activity_instance'));
     }
     const app = await discordApp();
-    if (!app) return res.status(503).json({ error: 'Discord-Activity ist auf diesem Server nicht eingerichtet.' });
+    if (!app) return res.status(503).json(fail('activity_off'));
 
     const me = { data: await discordUser(app, token) };
-    if (!me.data) return res.status(401).json({ error: 'Discord-Anmeldung abgelaufen. Bitte die Activity neu starten.' });
+    if (!me.data) return res.status(401).json(fail('activity_login_expired'));
     if (!(await inInstance(app, instanceId, me.data.id))) {
-        return res.status(403).json({ error: 'Du bist nicht Teil dieser Activity.' });
+        return res.status(403).json(fail('not_in_activity'));
     }
 
     const account = await activityAccount(me.data);
-    if (account.isBanned) return res.status(403).json({ error: 'Dein Hochciv-Konto ist gesperrt.' });
-    if (!terms.accepted(account)) return res.status(428).json({ error: terms.NEEDED });
+    if (account.isBanned) return res.status(403).json(fail('activity_account_banned'));
+    if (!terms.accepted(account)) return res.status(428).json(terms.NEEDED);
 
     const result = await seat(instanceId, me.data);
-    if (typeof result === 'string') return res.status(409).json({ error: result });
+    if (result.error) return res.status(409).json(result);
     linkAccount(result, account);
     res.json(result);
 });
@@ -266,11 +267,11 @@ router.post('/lobby', limit, async (req, res) => {
 router.post('/terms', limit, async (req, res) => {
     const auth = req.get('authorization') || '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (!token) return res.status(401).json({ error: 'Nicht angemeldet.' });
+    if (!token) return res.status(401).json(fail('not_logged_in'));
     const app = await discordApp();
-    if (!app) return res.status(503).json({ error: 'Discord-Activity ist auf diesem Server nicht eingerichtet.' });
+    if (!app) return res.status(503).json(fail('activity_off'));
     const user = await discordUser(app, token);
-    if (!user) return res.status(401).json({ error: 'Discord-Anmeldung abgelaufen. Bitte die Activity neu starten.' });
+    if (!user) return res.status(401).json(fail('activity_login_expired'));
     await terms.accept(await activityAccount(user));
     res.json({ ok: true });
 });

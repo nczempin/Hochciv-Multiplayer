@@ -59,6 +59,7 @@ const MAX_PENDING_INVITES = 6;
 const INVITE_AGAIN_MS = 24 * 60 * 60 * 1000;     // a declined invitation is sent again at most daily
 
 const metrics = require('../utils/metrics').async;
+const { fail } = require('../utils/errors');
 /* Saving (P1.3): a move marks the game dirty; the row is written FLUSH_MS later, so a burst of
    moves costs one write. The end of a game and whatever the game list selects by (listKey) are
    written at once. 0 = write every save at once (the old behaviour). */
@@ -424,7 +425,7 @@ async function syncChat(g) {
  */
 async function withGame(id, fn, label = 'other', by = null) {
     const e = await getEntry(id);
-    if (!e.g) return { error: 'Spiel nicht gefunden.' };
+    if (!e.g) return fail('game_not_found');
     e.busy++;
     const run = e.queue.then(async () => {
         const end = metrics.action.startTimer({ action: label });
@@ -679,14 +680,15 @@ const generateJoinCode = () => joinCodeAsync(8, async code => (await AsyncGame.c
 /** `internal`: set by the server only (the weekly challenge, utils/challenge.js), never by a request. */
 async function create(user, body, internal) {
     const active = await AsyncGame.count({ where: { status: ACTIVE, participantIds: { [Op.contains]: [user.id] } } });
-    if (active >= MAX_ACTIVE_PER_USER) return { error: `Höchstens ${MAX_ACTIVE_PER_USER} laufende Rundenspiele.` };
+    if (active >= MAX_ACTIVE_PER_USER) return fail('too_many_async_games', MAX_ACTIVE_PER_USER);
     // the bots of one owner together (utils/account-limits.js)
     const tooMany = await Limits.gamesAllowed(user, { create: true });
     if (tooMany) return tooMany;
     // arena: only createLadderGame (the bot ladder) sets it, never a request
     const opts = Object.assign({}, body || {}, { challenge: internal && internal.challenge || undefined, seed: internal && internal.seed || undefined, arena: undefined });
-    const { g, error } = L.create(userOf(user), opts);
-    if (error) return { error };
+    const made = L.create(userOf(user), opts);
+    if (made.error) return made;
+    const { g } = made;
     g.joinCode = await generateJoinCode();
     g.waitSince = Date.now();
     g.reminded = false;
@@ -703,8 +705,9 @@ async function create(user, body, internal) {
 
 /** The bot ladder (async/ladder.js): a game between two bot accounts, both seated from the start. */
 async function createLadderGame(a, b, options) {
-    const { g, error } = L.createLadderGame(userOf(a), userOf(b), options);
-    if (error) return { error };
+    const made = L.createLadderGame(userOf(a), userOf(b), options);
+    if (made.error) return made;
+    const { g } = made;
     g.joinCode = await generateJoinCode();
     g.waitSince = Date.now();
     g.reminded = false;
@@ -734,7 +737,7 @@ async function fromLive(hostUser, session, opts) {
     const S = JSON.parse(JSON.stringify(session.state));
     if (!restart) {
         const active = await AsyncGame.count({ where: { status: ACTIVE, participantIds: { [Op.contains]: [hostUser.id] } } });
-        if (active >= MAX_ACTIVE_PER_USER) return { error: `Höchstens ${MAX_ACTIVE_PER_USER} laufende Rundenspiele.` };
+        if (active >= MAX_ACTIVE_PER_USER) return fail('too_many_async_games', MAX_ACTIVE_PER_USER);
     }
     const gc = session.gameConfig || {};
     const ranked = gc.ranked === true;
@@ -765,7 +768,7 @@ async function fromLive(hostUser, session, opts) {
         }
         return seat;
     });
-    if (!seats.some(s => s.kind === 'human' && s.userId === hostUser.id)) return { error: 'Du spielst in diesem Spiel nicht mit.' };
+    if (!seats.some(s => s.kind === 'human' && s.userId === hostUser.id)) return fail('not_a_player');
     const humans = seats.filter(s => s.kind === 'human').length;
     const mapKey = L.mapKeyOf(gc.mapKey);
     const config = {
@@ -822,12 +825,12 @@ const canSee = (g, uid, code) => g.seats.some(s => s.userId === uid) ||
 async function info(user, id, code) {
     if (!id && code) {
         const row = await AsyncGame.findOne({ where: { joinCode: String(code).toUpperCase() }, attributes: ['id'] });
-        if (!row) return { error: 'Kein Rundenspiel mit diesem Code.' };
+        if (!row) return fail('no_async_game_code');
         id = row.id;
     }
     const e = await getEntry(id);
-    if (!e.g) return { error: 'Spiel nicht gefunden.' };
-    if (!canSee(e.g, user.id, code)) return { error: 'Kein Zugriff auf dieses Spiel.' };
+    if (!e.g) return fail('game_not_found');
+    if (!canSee(e.g, user.id, code)) return fail('no_game_access');
     return L.summary(e.g, user.id);
 }
 
@@ -836,48 +839,48 @@ async function join(user, id, body) {
     if (tooMany) return tooMany;
     const u = Object.assign(userOf(user), await botOf(user));
     return withGame(id, async g => {
-        if (!canSee(g, user.id, body && body.code)) return { error: 'Kein Zugriff auf dieses Spiel.' };
+        if (!canSee(g, user.id, body && body.code)) return fail('no_game_access');
         const err = L.join(g, u, body || {});
-        return err ? { error: err } : { ok: true };
+        return err || { ok: true };
     });
 }
 
 function leave(user, id) {
     return withGame(id, g => {
         const err = L.leave(g, user.id);
-        return err ? { error: err } : { ok: true };
+        return err || { ok: true };
     });
 }
 
 function cancel(user, id) {
     return withGame(id, g => {
         const err = L.cancel(g, user.id);
-        return err ? { error: err } : { ok: true };
+        return err || { ok: true };
     });
 }
 
 async function invite(user, id, username) {
     const target = await User.findOne({ where: sequelize.where(sequelize.fn('lower', sequelize.col('username')), String(username || '').toLowerCase()) });
-    if (!target) return { error: `Spieler „${username}" nicht gefunden.` };
+    if (!target) return fail('player_name_not_found', username);
     const bot = await botOf(target);
     const res = await withGame(id, g => {
-        if (!g.seats.some(s => s.userId === user.id)) return { error: 'Nur Mitspieler können einladen.' };
-        if (!L.freeSeats(g).length) return { error: 'Es ist kein Platz mehr frei.' };
-        if (g.seats.some(s => s.userId === target.id)) return { error: `${target.username} spielt schon mit.` };
+        if (!g.seats.some(s => s.userId === user.id)) return fail('players_only_invite');
+        if (!L.freeSeats(g).length) return fail('no_free_seat');
+        if (g.seats.some(s => s.userId === target.id)) return fail('already_playing', target.username);
         if (target.accountType === 'bot') {
             const why = L.playerBotRoom(g, bot);
-            if (why) return { error: why };
+            if (why) return why;
         }
         // Every invitation sends an e-mail – keep the number per game small
         if (g.invites.filter(i => i.status === 'pending').length >= MAX_PENDING_INVITES) {
-            return { error: 'Zu viele offene Einladungen für dieses Spiel.' };
+            return fail('too_many_open_invitations');
         }
         // one e-mail / push per invitation: inviting again while it is open sends nothing, and a
         // declined one can be renewed once a day (else anybody could flood anybody's inbox)
         const inv = g.invites.find(i => i.userId === target.id);
         if (inv && inv.status === 'pending') return { ok: true, already: true };
         if (inv && inv.notifiedAt && Date.now() - inv.notifiedAt < INVITE_AGAIN_MS) {
-            return { error: `${target.username} wurde gerade erst eingeladen.` };
+            return fail('invited_recently', target.username);
         }
         if (inv) Object.assign(inv, { status: 'pending', notifiedAt: Date.now() });
         else g.invites.push({ userId: target.id, username: target.username, status: 'pending', by: user.username, notifiedAt: Date.now() });
@@ -896,7 +899,7 @@ async function invite(user, id, username) {
 function decline(user, id) {
     return withGame(id, g => {
         const inv = g.invites.find(i => i.userId === user.id && i.status === 'pending');
-        if (!inv) return { error: 'Keine offene Einladung.' };
+        if (!inv) return fail('no_open_invitation');
         inv.status = 'declined';
         return { ok: true };
     });
@@ -1034,9 +1037,9 @@ async function listOf(user) {
  */
 async function open(user, id) {
     const e = await getEntry(id);
-    if (!e.g) return { error: 'Spiel nicht gefunden.' };
+    if (!e.g) return fail('game_not_found');
     const watchable = e.g.config.isPublic && ['playing', 'finished'].includes(e.g.status);
-    if (!e.g.seats.some(s => s.userId === user.id) && !watchable) return { error: 'Du spielst in diesem Spiel nicht mit.' };
+    if (!e.g.seats.some(s => s.userId === user.id) && !watchable) return fail('not_a_player');
     // the last click on an ended game: from now on it is only in the game history
     e.g.endSeen = e.g.endSeen || [];
     if (e.g.status === 'finished' && e.g.seats.some(s => s.userId === user.id) && !e.g.endSeen.includes(user.id)) {
@@ -1052,16 +1055,16 @@ async function open(user, id) {
  */
 async function chat(user, id, payload) {
     const e = await getEntry(id);
-    if (!e.g) return { error: 'Spiel nicht gefunden.' };
-    if (ENDED.includes(e.g.status)) return { error: 'Das Spiel ist beendet, der Chat ist geschlossen.' };
+    if (!e.g) return fail('game_not_found');
+    if (ENDED.includes(e.g.status)) return fail('chat_closed');
     const seat = e.g.seats.find(s => s.userId === user.id);
-    if (!seat) return { error: 'Nur Mitspieler können schreiben.' };
+    if (!seat) return fail('players_only_write');
     const mute = (e.g.chatMutes || {})[user.id] || null;
     const isText = payload.kind !== 'emote' && payload.kind !== 'ping';
-    if (isText && !terms.accepted(user)) return { error: terms.NEEDED };
-    if (isText && reports.muteActive(mute)) return { error: 'Du kannst gerade keine Texte schreiben.', mute };
+    if (isText && !terms.accepted(user)) return terms.NEEDED;
+    if (isText && reports.muteActive(mute)) return { ...fail('muted'), mute };
     const r = chatLib.build({ slot: seat.slot, name: user.username, uid: user.id }, payload, `async:${id}:${user.id}`);
-    if (r.error) return { error: r.error };
+    if (r.error) return r;
     if (r.msg.kind === 'text') {
         const v = await reports.moderate({ source: 'async', sourceId: id, history: e.g.chat, msg: r.msg, sender: { id: user.id, name: user.username }, mute });
         if (v) {
@@ -1081,7 +1084,7 @@ async function chat(user, id, payload) {
     if (r.msg.kind !== 'ping') {
         // in the game's queue, so it can't overwrite a move saved at the same time
         const cur = await getEntry(id);
-        if (!cur.g) return { error: 'Spiel nicht gefunden.' };
+        if (!cur.g) return fail('game_not_found');
         cur.busy++;
         const run = cur.queue.then(async () => {
             // one row per message – the game's row is not written (scalability P1.4)
@@ -1098,10 +1101,10 @@ async function chat(user, id, payload) {
 /** Report a chat message (utils/reports.js) – whoever may open the game: players and spectators. */
 async function report(user, id, msgId, reason) {
     const e = await getEntry(id);
-    if (!e.g) return { error: 'Spiel nicht gefunden.' };
+    if (!e.g) return fail('game_not_found');
     const seat = e.g.seats.find(s => s.userId === user.id);
     const watchable = e.g.config.isPublic && ['playing', 'finished'].includes(e.g.status);     // as open()
-    if (!seat && !watchable) return { error: 'Du spielst in diesem Spiel nicht mit.' };
+    if (!seat && !watchable) return fail('not_a_player');
     return reports.report({
         source: 'async', sourceId: id, history: e.g.chat || [], msgId, reason,
         reporter: { id: user.id, name: user.username, slot: seat ? seat.slot : -1 },
@@ -1111,21 +1114,21 @@ async function report(user, id, msgId, reason) {
 function action(user, id, type, params) {
     return withGame(id, g => {
         const err = L.action(g, user.id, type, params);
-        return err ? { error: err } : { ok: true };
+        return err || { ok: true };
     }, type === 'endTurn' ? 'end_turn' : 'move', user);
 }
 
 function place(user, id, o, cell) {
     return withGame(id, g => {
         const err = L.place(g, user.id, o, cell);
-        return err ? { error: err } : { ok: true };
+        return err || { ok: true };
     }, 'place', user);
 }
 
 function draftPick(user, id, abilityId) {
     return withGame(id, g => {
         const err = L.draftPick(g, user.id, abilityId);
-        return err ? { error: err } : { ok: true };
+        return err || { ok: true };
     }, 'draft', user);
 }
 
@@ -1133,7 +1136,7 @@ function draftPick(user, id, abilityId) {
 function civDraftPick(user, id, pickId, ability) {
     return withGame(id, g => {
         const err = L.civDraftPick(g, user.id, pickId, ability);
-        return err ? { error: err } : { ok: true };
+        return err || { ok: true };
     }, 'civdraft', user);
 }
 
@@ -1241,21 +1244,16 @@ async function setNotifyEmail(user, on) {
  */
 async function setNotifyDiscord(user, on) {
     const u = await User.findByPk(user.id);
-    if (!u) return { error: 'Konto nicht gefunden.' };
+    if (!u) return fail('account_not_found');
     if (on) {
-        if (!u.discordId) return { error: 'Verknüpfe zuerst dein Discord-Konto (Mein Konto).' };
-        if (!(await Discord.enabled())) return { error: 'Discord-Nachrichten sind auf diesem Server nicht eingerichtet.' };
+        if (!u.discordId) return fail('link_discord_first');
+        if (!(await Discord.enabled())) return fail('discord_dm_off');
         const result = await Discord.sendDm(u.discordId, Discord.messageFor({
             subject: 'Discord-Nachrichten an',
             text: 'Ab jetzt bekommst du hier eine Nachricht, wenn du in einem Rundenspiel am Zug bist, eingeladen wirst oder ein Spiel endet.',
         }));
         if (result !== 'sent') {
-            return {
-                error: result === 'closed'
-                    ? 'Der Hochciv-Bot kann dir keine Direktnachricht schicken. Tritt dem Hochciv-Discord bei und erlaube dort Direktnachrichten von Servermitgliedern.'
-                    : 'Discord ist gerade nicht erreichbar. Bitte versuche es später erneut.',
-                invite: Discord.INVITE_URL || undefined,
-            };
+            return { ...fail(result === 'closed' ? 'discord_no_dm' : 'discord_unreachable'), invite: Discord.INVITE_URL || undefined };
         }
     }
     await User.update({ notifyDiscord: !!on }, { where: { id: u.id } });
@@ -1273,14 +1271,14 @@ async function removeUser(userId) {
         attributes: ['id', 'status', 'participantIds'],
     });
     if (rows.some(r => ['civdraft', 'placement', 'draft'].includes(r.status) && r.participantIds.includes(userId))) {
-        return { error: L.IN_PREPHASE };
+        return L.IN_PREPHASE;
     }
     for (const row of rows) {
         let names = [];
         const res = await withGame(row.id, g => {
             names = g.seats.filter(s => s.userId === userId && s.name).map(s => s.name);
             const err = L.removeUser(g, userId);
-            if (err) return { error: err };
+            if (err) return err;
             return syncChat(g).then(() => ({ ok: true }));       // their messages left the chat
         });
         if (res && res.error) return res;

@@ -30,6 +30,7 @@ async function detachBotsOf(io, ownerId) {
 }
 
 const { ROLES, roleCan, can, readOnlyAdmin, requireCapability } = require('../utils/roles');
+const { fail } = require('../utils/errors');
 // a privileged account (admin area) – only a superadmin manages it or hands its role out
 const isPrivileged = role => roleCan(role, 'admin.view');
 
@@ -57,20 +58,20 @@ function mayManage(actor, target) {
 }
 
 // Admin Middleware (allows admin, superadmin and – read only – review admin)
-const isAdmin = requireCapability('admin.view', 'Nur für Administratoren');
+const isAdmin = requireCapability('admin.view', 'admin_only');
 
 // The review admin only reads: every request that could change something is refused
 function readOnly(req, res, next) {
     if (!isReviewAdmin(req.user) || req.method === 'GET' || req.method === 'HEAD'
         || (req.method === 'POST' && READ_ONLY_POSTS.has(req.path))) return next();
-    res.status(403).json({ error: 'Nur Lesezugriff: Als Review-Admin kannst du nichts ändern.' });
+    res.status(403).json(fail('review_admin_read_only'));
 }
 
 // Super Admin Middleware (superadmin only; the review admin may look)
 function isSuperAdmin(req, res, next) {
     if (req.isAuthenticated() && (can(req.user, 'admin.super')
         || (isReviewAdmin(req.user) && req.method === 'GET'))) return next();
-    res.status(403).json({ error: 'Nur für Super-Administratoren' });
+    res.status(403).json(fail('superadmin_only'));
 }
 
 router.use('/ladder', require('./ladder-admin'));
@@ -119,10 +120,10 @@ router.get('/settings', async (req, res) => {
 router.post('/settings', async (req, res) => {
     const b = req.body || {};
     const key = Settings.KEYS.find(k => k in b);
-    if (!key) return res.status(400).json({ error: 'Unbekannte Einstellung.' });
-    if (b[key] != null && typeof b[key] !== 'string') return res.status(400).json({ error: 'Ungültiger Wert.' });
+    if (!key) return res.status(400).json(fail('unknown_setting'));
+    if (b[key] != null && typeof b[key] !== 'string') return res.status(400).json(fail('invalid_value'));
     const r = await Settings.set(key, b[key], req.user.username);
-    if (r.error) return res.status(400).json({ error: r.error });
+    if (r.error) return res.status(400).json(r);
     console.log(`[Settings] ${req.user.username}: ${key} = ${r.value || '(leer)'}`);
     res.json({ ok: true, [key]: r.value });
 });
@@ -169,9 +170,9 @@ router.get('/users', async (req, res) => {
 });
 
 router.get('/users/:id/mfa', async (req, res) => {
-    if (isReviewAdmin(req.user)) return res.status(403).json({ error: 'Nur Lesezugriff: Als Review-Admin siehst du keine zweiten Faktoren anderer Nutzer.' });
+    if (isReviewAdmin(req.user)) return res.status(403).json(fail('review_admin_no_factors'));
     const targetUser = await User.findByPk(req.params.id);
-    if (!targetUser) return res.status(404).json({ error: 'Benutzer nicht gefunden' });
+    if (!targetUser) return res.status(404).json(fail('user_not_found'));
 
     const tokens = [];
     if (targetUser.totpSecret) tokens.push({ type: 'totp', id: null, name: 'Authenticator App (Legacy)' });
@@ -191,8 +192,8 @@ router.get('/users/:id/mfa', async (req, res) => {
 // must not be enough to take over accounts
 router.delete('/users/:id/mfa/:type{/:tokenId}', requireRecentAuth, async (req, res) => {
     const targetUser = await User.findByPk(req.params.id);
-    if (!targetUser) return res.status(404).json({ error: 'Benutzer nicht gefunden' });
-    if (!mayManage(req.user, targetUser)) return res.status(403).json({ error: 'Nur für Super-Administratoren' });
+    if (!targetUser) return res.status(404).json(fail('user_not_found'));
+    if (!mayManage(req.user, targetUser)) return res.status(403).json(fail('superadmin_only'));
 
     const { type, tokenId } = req.params;
     if (type === 'totp') {
@@ -221,18 +222,18 @@ router.post('/users/:id/action', (req, res, next) => (['ban', 'unban', 'set_mmr'
     const { action, mmr, newPassword } = req.body;
 
     const targetUser = await User.findByPk(id);
-    if (!targetUser) return res.status(404).json({ error: 'Benutzer nicht gefunden' });
-    if (!mayManage(req.user, targetUser)) return res.status(403).json({ error: 'Nur für Super-Administratoren' });
+    if (!targetUser) return res.status(404).json(fail('user_not_found'));
+    if (!mayManage(req.user, targetUser)) return res.status(403).json(fail('superadmin_only'));
 
     let logoutEverywhere = false;
     let detach = false;
     let detachBots = false;
     const bot = Bots.isBot(targetUser);
     if (bot && ['force_password', 'make_admin', 'set_role', 'reset_mfa', 'set_bot_limit'].includes(action)) {
-        return res.status(400).json({ error: 'Das geht bei Bot-Konten nicht.' });
+        return res.status(400).json(fail('not_for_bot_accounts'));
     }
     if (action === 'ban') {
-        if (targetUser.id === req.user.id) return res.status(400).json({ error: 'Du kannst dich nicht selbst bannen.' });
+        if (targetUser.id === req.user.id) return res.status(400).json(fail('cannot_ban_self'));
         targetUser.isBanned = true;
         logoutEverywhere = true;
         detach = true;              // also out of running games and open connections
@@ -244,17 +245,17 @@ router.post('/users/:id/action', (req, res, next) => (['ban', 'unban', 'set_mmr'
         targetUser.mmr = Number.isInteger(value) && value >= 0 && value <= 10000 ? value : 1000;
     } else if (action === 'force_password') {
         if (!validPassword(newPassword)) {
-            return res.status(400).json({ error: `Das Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen lang sein.` });
+            return res.status(400).json(fail('password_too_short', MIN_PASSWORD_LENGTH));
         }
         targetUser.password_hash = await bcrypt.hash(newPassword, 10);
         logoutEverywhere = true;
     } else if (action === 'make_admin' || action === 'set_role') {
         const role = action === 'make_admin' ? 'admin' : req.body.role;
-        if (!ROLES.includes(role)) return res.status(400).json({ error: 'Ungültige Rolle' });
+        if (!ROLES.includes(role)) return res.status(400).json(fail('invalid_role'));
         if (isPrivileged(role) && !can(req.user, 'admin.super')) {
-            return res.status(403).json({ error: 'Nur Super-Administratoren vergeben Admin-Rechte.' });
+            return res.status(403).json(fail('superadmin_grants_admin'));
         }
-        if (targetUser.id === req.user.id) return res.status(400).json({ error: 'Du kannst deine eigene Rolle nicht ändern.' });
+        if (targetUser.id === req.user.id) return res.status(400).json(fail('cannot_change_own_role'));
         // without bot rights the bots stop; they work again when the rights come back
         detachBots = Bots.canCreateBots(targetUser) && !roleCan(role, 'bots.create');
         targetUser.role = role;
@@ -263,7 +264,7 @@ router.post('/users/:id/action', (req, res, next) => (['ban', 'unban', 'set_mmr'
         const value = req.body.botLimit;
         if (value === null || value === '') targetUser.botLimit = null;
         else if (Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 1000) targetUser.botLimit = Number(value);
-        else return res.status(400).json({ error: 'Ungültige Anzahl.' });
+        else return res.status(400).json(fail('invalid_number'));
     } else if (action === 'reset_mfa') {
         targetUser.totpEnabled = false;
         targetUser.totpSecret = null;
@@ -271,7 +272,7 @@ router.post('/users/:id/action', (req, res, next) => (['ban', 'unban', 'set_mmr'
         await Passkey.destroy({ where: { UserId: targetUser.id } });
         targetUser.emailOtpEnabled = true;
     } else {
-        return res.status(400).json({ error: 'Unbekannte Aktion' });
+        return res.status(400).json(fail('unknown_action'));
     }
 
     await targetUser.save();
@@ -286,13 +287,13 @@ router.post('/users/:id/action', (req, res, next) => (['ban', 'unban', 'set_mmr'
 
 router.delete('/users/:id', requireRecentAuth, async (req, res) => {
     const targetUser = await User.findByPk(req.params.id);
-    if (!targetUser) return res.status(404).json({ error: 'Benutzer nicht gefunden' });
-    if (!mayManage(req.user, targetUser)) return res.status(403).json({ error: 'Nur für Super-Administratoren' });
+    if (!targetUser) return res.status(404).json(fail('user_not_found'));
+    if (!mayManage(req.user, targetUser)) return res.status(403).json(fail('superadmin_only'));
     if (targetUser.id === req.user.id) {
-        return res.status(400).json({ error: 'Dein eigenes Konto löschst du auf der Profil-Seite.' });
+        return res.status(400).json(fail('delete_own_on_profile'));
     }
     const error = await deleteAccount(targetUser, { io: req.app.locals.io, byAdmin: req.user.username });
-    if (error) return res.status(400).json({ error });
+    if (error) return res.status(400).json(error);
     res.json({ ok: true });
 });
 
@@ -303,7 +304,7 @@ router.get('/reports', async (req, res) => {
 
 router.post('/reports/:id', async (req, res) => {
     const error = await reports.update(req.params.id, { status: req.body.status, note: req.body.note }, req.user);
-    if (error) return res.status(400).json({ error });
+    if (error) return res.status(400).json(error);
     res.json({ ok: true });
 });
 
@@ -321,13 +322,13 @@ router.get('/words', async (req, res) => {
 
 router.post('/words', async (req, res) => {
     const error = await profanity.add({ word: req.body.word, kind: req.body.kind, match: req.body.match }, req.user);
-    if (error) return res.status(400).json({ error });
+    if (error) return res.status(400).json(error);
     res.json({ list: await profanity.list() });
 });
 
 router.delete('/words/:id', async (req, res) => {
     const error = await profanity.remove(req.params.id);
-    if (error) return res.status(404).json({ error });
+    if (error) return res.status(404).json(error);
     res.json({ list: await profanity.list() });
 });
 
@@ -453,10 +454,10 @@ router.post('/lobbies/:id/action', (req, res) => {
             req.app.locals.io.to(id).emit('sys:message', message.slice(0, 500));
             res.json({ ok: true });
         } else {
-            res.status(400).json({ error: 'Keine Nachricht oder io nicht bereit' });
+            res.status(400).json(fail('broadcast_failed'));
         }
     } else {
-        res.status(400).json({ error: 'Unbekannte Aktion' });
+        res.status(400).json(fail('unknown_action'));
     }
 });
 
@@ -485,7 +486,7 @@ router.get('/oauth', isSuperAdmin, async (req, res) => {
 router.post('/oauth/:provider', isSuperAdmin, requireRecentAuth, async (req, res) => {
     const { provider } = req.params;
     if (!['google', 'discord'].includes(provider)) {
-        return res.status(400).json({ error: 'Ungültiger Provider' });
+        return res.status(400).json(fail('invalid_provider'));
     }
     const { clientId, clientSecret, botToken, clearBotToken, enabled } = req.body;
 

@@ -83,7 +83,7 @@ const MP = {
         if (!confirm(msg)) return;
         if (typeof closeModal === 'function') closeModal();
         const done = res => {
-            if (res && res.error) return toast(TXS(res.error));
+            if (res && res.error) return toast(TXS(res));
             this._resignBannerClosed = false;
             toast(TX('Du hast aufgegeben.'));
             this.drawAfkBanner();
@@ -113,7 +113,7 @@ const MP = {
     sendAction: function (payload, cb) {
         if (this.asyncId) {
             this.socket.emit('async:action', { id: this.asyncId, type: payload.type, params: payload.params }, res => {
-                if (res && res.error) { toast(TXS(res.error)); ASYNC.reload(); }
+                if (res && res.error) { toast(TXS(res)); ASYNC.reload(); }
                 if (cb) cb(res);
             });
         } else {
@@ -121,7 +121,7 @@ const MP = {
             // refuses it, say why and put the board back to the server's state (F30).
             this.socket.emit('action', payload, res => {
                 if (res && res.error && payload.type !== 'endTurn') {
-                    toast(TXS(res.error));
+                    toast(TXS(res));
                     if (res.state) { MP.applyState(res.state); if (res.rev != null) MP.stateRev = res.rev; }
                 }
                 if (cb) cb(res);
@@ -385,7 +385,7 @@ const MP = {
             this.socket.on('game:startFailed', data => {
                 if (MP.asyncId) return;
                 MP.civDraft = null;
-                toast(TXS((data && data.error) || 'Fehler beim Spielstart.'));
+                toast(TXS(data && data.error ? data : 'Fehler beim Spielstart.'));
                 if (MP.renderLobby) MP.renderLobby();
             });
 
@@ -416,7 +416,7 @@ const MP = {
                     if (seat.idx === MP.lobbyIndex) {
                         MP.placementFinished = true;
                         MP.socket.emit('placement:action', { o, cell }, res => {
-                            if (res && res.error) window.toast(TXS(res.error));
+                            if (res && res.error) window.toast(TXS(res));
                         });
                         document.body.classList.add('mp-waiting');
                         window.toast(TX('Warten auf andere Spieler...'));
@@ -789,7 +789,7 @@ const MP = {
     },
     reclaimSeat: function () {
         this.socket.emit('turn:reclaim', {}, res => {
-            if (res && res.error) return toast(TXS(res.error));
+            if (res && res.error) return toast(TXS(res));
             MP.lastTurnKey = null;            // if it is our turn right now, it starts for us
             toast(TX('Willkommen zurück – du spielst wieder selbst.'));
         });

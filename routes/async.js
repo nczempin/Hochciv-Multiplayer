@@ -8,13 +8,14 @@ const service = require('../async/service');
 const serverState = require('../utils/serverState');
 const ladder = require('../async/ladder');
 
-router.use(require('../utils/auth').requireLogin('Rundenspiele gibt es nur mit Anmeldung.'));
+router.use(require('../utils/auth').requireLogin('async_login_needed'));
 // per account: creating games and inviting send e-mails and push messages
 router.use(require('../utils/rateLimit').perMinute(60, { keyGenerator: req => 'u:' + req.user.id }));
 // limits per account (utils/account-limits.js): the game list, a bot's other calls
 router.use(require('../utils/account-limits').asyncRoutes);
 
 const send = require('../utils/http').sendResult('[Async API]');
+const { fail } = require('../utils/errors');
 
 // List: own games, invitations, open public games
 router.get('/', (req, res) => send(res, service.list(req.user)));
@@ -22,7 +23,7 @@ router.get('/', (req, res) => send(res, service.list(req.user)));
 // Create { config: { mapKey, civMode, humanCount, events, eventMode, wonders, hexTiles, difficulty, ranked, isPublic }, civ, ability, invite: [usernames] }
 router.post('/', (req, res) => {
     if (serverState.state.maintenanceMode)
-        return res.status(503).json({ error: 'Der Server befindet sich im Wartungsmodus.' });
+        return res.status(503).json(fail('maintenance'));
     send(res, service.create(req.user, req.body || {}));
 });
 

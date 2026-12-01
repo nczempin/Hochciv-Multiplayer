@@ -17,6 +17,7 @@ const zlib = require('zlib');
 const rateLimitLib = require('../utils/rateLimit');
 const { Game, Replay } = require('../models');
 const GameStats = require('../utils/gamestats');
+const { fail } = require('../utils/errors');
 
 const router = express.Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -24,9 +25,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const limit = rateLimitLib.perMinute(60);
 
 router.get('/:id', limit, async (req, res) => {
-    if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
+    if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail('game_not_found'));
     const g = await Game.findByPk(req.params.id);
-    if (!g) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
+    if (!g) return res.status(404).json(fail('game_not_found'));
     res.json({
         id: g.id,
         matchDate: g.matchDate,
@@ -44,9 +45,9 @@ router.get('/:id', limit, async (req, res) => {
 });
 
 router.get('/:id/replay', limit, async (req, res) => {
-    if (!UUID_RE.test(req.params.id)) return res.status(404).json({ error: 'Spiel nicht gefunden.' });
+    if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail('game_not_found'));
     const r = await Replay.findByPk(req.params.id);
-    if (!r) return res.status(404).json({ error: 'Für dieses Spiel gibt es keine Wiederholung.' });
+    if (!r) return res.status(404).json(fail('no_replay'));
     res.set('Content-Type', 'application/json; charset=utf-8');
     res.set('Cache-Control', 'private, max-age=3600');
     res.set('Vary', 'Accept-Encoding');

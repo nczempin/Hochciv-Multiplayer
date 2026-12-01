@@ -66,7 +66,7 @@ function unit() {
     ok(g.config.arena === true && g.config.arenaLadder === true && g.config.mapKey === 'plaettchen' && g.config.isPublic
         && g.config.ranked === true && g.config.turnDays === 3 && g.config.noKi, 'public, on the tile map, without KI, rated as asked');
     ok(L.createLadderGame(bot(1), bot(2)).g.config.ranked === false, 'unrated unless asked');
-    ok(typeof L.leave(g, 'b2') === 'string' && typeof L.cancel(g, 'b1') === 'string' && g.status === 'placement',
+    ok(L.leave(g, 'b2').error && L.cancel(g, 'b1').error && g.status === 'placement',
         'a ladder game can be neither left nor cancelled');
     const own = L.create({ id: 'h1', username: 'Human' }, { arena: 'yes', config: { mapKey: 'plaettchen', playerCount: 2, arena: true, arenaLadder: true } }).g;
     ok(!own.config.arena && !own.config.arenaLadder, 'a game is a ladder game only through createLadderGame');

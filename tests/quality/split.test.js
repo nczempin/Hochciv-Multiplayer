@@ -38,7 +38,7 @@ function cq13() {
     ok(S.players[0].civ === 'rom' && S.players[1].civ === 'griechenland' && S.players.every(p => p.kind === 'human' && p.connected === false),
         'CQ-13 the seat keeps its values');
     ok(sessions.lobbyByCode(r.joinCode.toLowerCase()) === S && sessions.lobbyByCode(undefined) === null, 'CQ-13 lobbyByCode: any case, none for no code');
-    ok(sessions.previewSession(undefined, r.password) === 'Ungültiger Beitrittscode.', 'CQ-13 previewSession without a code');
+    ok(sessions.previewSession(undefined, r.password).code === 'invalid_join_code', 'CQ-13 previewSession without a code');
     sessions.removeSession(r.sessionId);
     ok((src('sessions.js').match(/toUpperCase\(\)/g) || []).length === 1 && (src('sessions.js').match(/kind: 'human'/g) || []).length === 1,
         'CQ-13 one code normalizer, one seat literal');
@@ -49,7 +49,7 @@ function cq09() {
     const g = live();
     const count = re => (g.match(re) || []).length;
     // chat:send answers spectators first, so it keeps its own check
-    ok(count(/if \(!bound\(\)\) return ack\(\{ error: 'Nicht verbunden\.' \}\)/g) === 1 && count(/onPlayer\('/g) === 13,
+    ok(count(/if \(!bound\(\)\) return ack\(fail\('not_connected'\)\)/g) === 1 && count(/onPlayer\('/g) === 13,
         'CQ-09 the bound guard lives in onPlayer');
     // (each count includes the function's own definition)
     ok(count(/checkGameOver\(io, session\)/g) === 2 && count(/afterStateChange\(io, (c\.)?session\)/g) === 7,
@@ -64,7 +64,7 @@ async function cq16() {
     const vm = require('vm');
     const os = require('os');
     const calls = [];
-    const ctx = { window: {}, HC_I18N: { tr: m => 'tr:' + m, t: m => 't:' + m } };
+    const ctx = { window: {}, HC_I18N: { tr: m => 'tr:' + (m && typeof m === 'object' ? m.code + '/' + m.error : m), t: m => 't:' + m } };
     ctx.fetch = async (url, opts) => { calls.push({ url, opts }); return ctx.reply; };
     vm.createContext(ctx);
     vm.runInContext(src('client/util.js'), ctx);
@@ -77,11 +77,11 @@ async function cq16() {
         && calls[0].opts.headers['Content-Type'] === 'application/json', 'CQ-16 MPUtil.api: JSON body, parsed answer');
     await U.api('/api/profile/u');
     ok(calls[1].opts.method === 'GET' && !('body' in calls[1].opts), 'CQ-16 MPUtil.api: GET without a body');
-    const err = async (reply, opts) => { ctx.reply = reply; try { await U.api('/x', opts); return null; } catch (e) { return e.message; } };
-    ok(await err({ ok: false, json: async () => ({ error: 'Spieler nicht gefunden.' }) }) === 'tr:Spieler nicht gefunden.'
-        && await err({ ok: true, json: async () => ({ error: 'Nein.' }) }) === 'tr:Nein.'
+    const err = async (reply, opts) => { ctx.reply = reply; try { await U.api('/x', opts); return null; } catch (e) { return e.message + (e.code ? '#' + e.code : ''); } };
+    ok(await err({ ok: false, json: async () => ({ code: 'player_not_found', error: 'Spieler nicht gefunden.' }) }) === 'tr:player_not_found/Spieler nicht gefunden.#player_not_found'
+        && await err({ ok: true, json: async () => ({ error: 'Nein.' }) }) === 'tr:undefined/Nein.'
         && await err({ ok: false, json: async () => { throw new Error('html'); } }, { error: 'Profil konnte nicht geladen werden.' }) === 't:Profil konnte nicht geladen werden.',
-        'CQ-16 MPUtil.api: the server message translated, else the fallback');
+        'CQ-16 MPUtil.api: the server error translated (by its code, CQ-32), the code on the Error, else the fallback');
 
     // no escape bodies and JSON wrappers of their own left
     const files = ['mp.js', 'client/account-common.js', 'client/account.html', 'client/admin.html', 'client/challenge.js', 'client/endscreen.js',

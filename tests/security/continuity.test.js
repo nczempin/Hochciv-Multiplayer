@@ -138,10 +138,10 @@ const bind = (sock, l, clientId) => call(sock, 'session:connect', { sessionId: l
         ok(sessions.joinSession(l.joinCode, l.password, { name: 'Troll', clientId: t.clientId }) === sessions.BANNED, 'R-23 the same tab can\'t rejoin');
         ok(join(l, 'Troll2', { userId: user.id }).r === sessions.BANNED, 'R-23 the same account can\'t rejoin from a new tab');
         const g = join(l, 'Guest');
-        ok(typeof g.r === 'object', 'R-23 other players still join');
+        ok(typeof g.r === 'object' && !g.r.error, 'R-23 other players still join');
         const gs = connect(user);
         const ack = await bind(gs, l, g.clientId);
-        ok(ack.error === sessions.BANNED && !l.s.players.some(p => p.clientId === g.clientId), 'R-23 a guest seat logging in with the kicked account is removed');
+        ok(ack.code === 'kicked_from_lobby' && !l.s.players.some(p => p.clientId === g.clientId), 'R-23 a guest seat logging in with the kicked account is removed');
         drop(hs);
         sessions.removeSession(l.sessionId);
     }
@@ -179,7 +179,7 @@ const bind = (sock, l, clientId) => call(sock, 'session:connect', { sessionId: l
         E.tilePlan = () => { throw new Error('test: engine fails'); };
         let err;
         try { err = startGame(io, l.s); } finally { E.tilePlan = tilePlan; }
-        ok(err === 'Fehler beim Spielstart.', 'R-09 the start fails with a message', err);
+        ok(err && err.code === 'start_failed', 'R-09 the start fails with a message', JSON.stringify(err));
         ok(l.s.status === 'lobby' && l.s.players.length === 2 && !l.s.players.some(p => p.kind === 'ki'), 'R-09 no KI seats are left behind');
         ok(l.s.players.every((p, i) => p.clientId === before[i].clientId && p.civ === before[i].civ && p.ability === before[i].ability && p.index === i),
             'R-09 seat order and the players\' nations are back');

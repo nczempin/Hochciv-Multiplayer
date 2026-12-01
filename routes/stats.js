@@ -15,6 +15,7 @@
 const express = require('express');
 const rateLimitLib = require('../utils/rateLimit');
 const GameStats = require('../utils/gamestats');
+const { fail } = require('../utils/errors');
 
 const router = express.Router();
 
@@ -40,7 +41,7 @@ router.get('/', limit, async (req, res) => {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 router.get('/player/:userId', limit, async (req, res) => {
     const userId = String(req.params.userId);
-    if (!UUID_RE.test(userId)) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
+    if (!UUID_RE.test(userId)) return res.status(404).json(fail('player_not_found'));
     res.set('Cache-Control', 'private, max-age=60');
     res.json(await GameStats.overall(Object.assign(query(req.query), { user: userId }), false));
 });

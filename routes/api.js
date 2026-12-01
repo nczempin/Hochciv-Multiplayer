@@ -8,6 +8,7 @@ const Ladder = require('../async/ladder');
 const rateLimitLib = require('../utils/rateLimit');
 const BotFilter = require('../utils/botfilter');
 const { User } = require('../models');
+const { fail } = require('../utils/errors');
 
 // Lobbies live in memory – limit how fast one client can create/join them
 const lobbyLimit = rateLimitLib.perMinute(20);
@@ -26,21 +27,21 @@ async function botInfo(req, session) {
 // ── POST /api/sessions — create a new session ───────────────────────────────
 router.post('/sessions', lobbyLimit, async (req, res) => {
     if (serverState.state.maintenanceMode) {
-        return res.status(503).json({ error: 'Der Server befindet sich im Wartungsmodus. Es können keine neuen Lobbys erstellt werden.' });
+        return res.status(503).json(fail('maintenance_no_lobbies'));
     }
 
     const { config, host } = req.body || {};
     if (!host || typeof host.name !== 'string' || typeof host.clientId !== 'string' || !host.name || !host.clientId) {
-        return res.status(400).json({ error: 'host.name und host.clientId sind erforderlich.' });
+        return res.status(400).json(fail('host_fields_required'));
     }
     if (config != null && (typeof config !== 'object' || Array.isArray(config))) {
-        return res.status(400).json({ error: 'Ungültige Konfiguration.' });
+        return res.status(400).json(fail('invalid_configuration'));
     }
     // Only the host's settings; the seed is the server's (a chosen seed means a known map and dice)
     const gameConfig = { ...sessions.cleanHostConfig(config), seed: crypto.randomInt(2 ** 31) };
     // a bot account plays its seat itself (sessions.js playerBotPolicy)
     const result = sessions.createSession(gameConfig, { ...host, ...(await botInfo(req, null)) });
-    if (typeof result === 'string') return res.status(503).json({ error: result });
+    if (result.error) return res.status(503).json(result);
     res.status(201).json(result);
 });
 
@@ -49,18 +50,16 @@ router.post('/sessions/join', lobbyLimit, async (req, res) => {
     const { joinCode, password, player } = req.body || {};
     if (typeof joinCode !== 'string' || typeof password !== 'string' || !joinCode || !password || !player
         || typeof player.name !== 'string' || typeof player.clientId !== 'string' || !player.name || !player.clientId) {
-        return res.status(400).json({ error: 'joinCode, password, player.name und player.clientId sind erforderlich.' });
+        return res.status(400).json(fail('join_fields_required'));
     }
     // the account, for the host's ban list (R-23)
     let bot;
     try { bot = await botInfo(req, sessions.lobbyByCode(joinCode)); } catch (err) {
         console.error('Bot join', err);
-        return res.status(500).json({ error: 'Internal Server Error' });
+        return res.status(500).json(fail('server_error'));
     }
     const result = sessions.joinSession(joinCode, password, { ...player, ...bot, userId: req.user ? req.user.id : undefined });
-    if (typeof result === 'string') {
-        return res.status(400).json({ error: result });
-    }
+    if (result.error) return res.status(400).json(result);
     res.json(result);
 });
 
@@ -69,10 +68,10 @@ router.post('/sessions/watch', lobbyLimit, (req, res) => {
     const { joinCode, password, viewer } = req.body || {};
     if (typeof joinCode !== 'string' || typeof password !== 'string' || !joinCode || !password || !viewer
         || typeof viewer.name !== 'string' || typeof viewer.clientId !== 'string' || !viewer.clientId) {
-        return res.status(400).json({ error: 'joinCode, password, viewer.name und viewer.clientId sind erforderlich.' });
+        return res.status(400).json(fail('watch_fields_required'));
     }
     const result = sessions.addSpectator(joinCode, password, viewer);
-    if (typeof result === 'string') return res.status(400).json({ error: result });
+    if (result.error) return res.status(400).json(result);
     res.json(result);
 });
 
@@ -80,10 +79,10 @@ router.post('/sessions/watch', lobbyLimit, (req, res) => {
 router.post('/sessions/preview', lobbyLimit, (req, res) => {
     const { joinCode, password } = req.body || {};
     if (typeof joinCode !== 'string' || typeof password !== 'string' || !joinCode || !password) {
-        return res.status(400).json({ error: 'joinCode und password sind erforderlich.' });
+        return res.status(400).json(fail('code_and_password_required'));
     }
     const result = sessions.previewSession(joinCode, password);
-    if (typeof result === 'string') return res.status(400).json({ error: result });
+    if (result.error) return res.status(400).json(result);
     res.json(result);
 });
 
@@ -136,7 +135,7 @@ router.get('/settings', async (req, res) => {
 // ── GET /api/sessions/:id — session info ────────────────────────────────────
 router.get('/sessions/:id', (req, res) => {
     const session = sessions.getSession(req.params.id);
-    if (!session) return res.status(404).json({ error: 'Sitzung nicht gefunden.' });
+    if (!session) return res.status(404).json(fail('session_not_found'));
     // Send public info (no password, no full state)
     res.json({
         id: session.id,
@@ -157,11 +156,11 @@ router.get('/sessions/:id', (req, res) => {
 // ── DELETE /api/sessions/:id — host cancels session (body: { clientId } of the host)
 router.delete('/sessions/:id', (req, res) => {
     const session = sessions.getSession(req.params.id);
-    if (!session) return res.status(404).json({ error: 'Sitzung nicht gefunden.' });
+    if (!session) return res.status(404).json(fail('session_not_found'));
     const host = session.players[session.hostIndex];
     const clientId = (req.body || {}).clientId;
     if (!host || typeof clientId !== 'string' || host.clientId !== clientId) {
-        return res.status(403).json({ error: 'Nur der Host kann die Sitzung beenden.' });
+        return res.status(403).json(fail('host_only_end'));
     }
     sessions.removeSession(req.params.id);
     res.json({ ok: true });

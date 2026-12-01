@@ -6,6 +6,7 @@ const Stats = require('../../utils/stats');
 const { publicPlayers, sendIndices, emitPlayerLeft, fixHostAfterRemoval, lobbyGraceOver } = require('./players');
 const { gameStartPayload } = require('./state');
 const { civDraftPayload } = require('./start');
+const { fail } = require('../../utils/errors');
 
 /** @param c the connection (sockets/game.js registerHandlers) */
 module.exports = function connectHandlers(c) {
@@ -16,21 +17,21 @@ module.exports = function connectHandlers(c) {
     // never by an index the client picks.
     on('session:connect', (data, ack) => {
         const s = sessions.getSession(data.sessionId);
-        if (!s) return ack({ error: 'Sitzung nicht gefunden.' });
+        if (!s) return ack(fail('session_not_found'));
         // the sessionId is only known to who joined; compared in constant time (R-16)
-        if (!sessions.passwordMatches(s, data.password)) return ack({ error: 'Falsches Passwort.' });
+        if (!sessions.passwordMatches(s, data.password)) return ack(fail('lobby_password_wrong'));
         const player = typeof data.clientId === 'string'
             ? s.players.find(p => p.kind === 'human' && p.clientId === data.clientId) : null;
         const spectator = !player && typeof data.clientId === 'string'
             ? (s.spectators || []).find(w => w.clientId === data.clientId) : null;
         if (spectator) return watch(s, spectator, ack);
-        if (!player) return ack({ error: 'Ungültiger Spieler. Bitte erneut beitreten.' });
+        if (!player) return ack(fail('invalid_player_rejoin'));
         // A bot account plays only the seat it joined as a bot, and that seat only it
         // (sessions.js playerBotPolicy) – a bot can't come in as a guest and log in afterwards
         const u = socket.request.user;
         const isBotUser = !!u && u.accountType === 'bot';
         if (isBotUser !== !!player.playerBot || (player.playerBot && player.botUserId !== u.id))
-            return ack({ error: isBotUser ? 'Bot-Konten treten nur als Spieler-Bot bei.' : 'Dieser Platz gehört einem Spieler-Bot.' });
+            return ack(fail(isBotUser ? 'bot_accounts_join_as_bot' : 'seat_player_bot'));
         // Once the game has started, a seat belongs to the account that held it at the start:
         // reconnecting with the same clientId from another account would book the result
         // (MMR) to that account (R-02 of the findings report).
@@ -43,10 +44,10 @@ module.exports = function connectHandlers(c) {
                 emitPlayerLeft(io, s, idx, player.name);
                 sendIndices(io, s);
             }
-            return ack({ error: sessions.BANNED });
+            return ack(sessions.BANNED);
         }
         if (started && u && player.dbUserId && u.id !== player.dbUserId)
-            return ack({ error: 'Dieser Platz gehört einem anderen Konto. Melde dich mit dem Konto an, mit dem du das Spiel begonnen hast.' });
+            return ack(fail('seat_other_account'));
 
         // Bound to another session (or another seat) before: give that one up first (R-08)
         if (c.session && (c.session !== s || (c.me && c.me !== player) || c.watcher)) release();

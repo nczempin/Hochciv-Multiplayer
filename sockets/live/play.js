@@ -9,6 +9,7 @@ const { publicPlayers } = require('./players');
 const { AFK_KI_LEVEL } = require('./clock');
 const { afterStateChange, broadcastState, statePayload } = require('./state');
 const { advanceCivDraft, finishDraft, finishPlacement } = require('./start');
+const { fail } = require('../../utils/errors');
 
 /** @param c the connection (sockets/game.js registerHandlers) */
 module.exports = function playHandlers(c) {
@@ -16,11 +17,11 @@ module.exports = function playHandlers(c) {
 
     // ── Marathon draft: a human picks an ability ─────────────────────────
     onPlayer('draft:pick', (data, ack) => {
-        if (c.session.status !== 'draft') return ack({ error: 'Kein Draft aktiv.' });
+        if (c.session.status !== 'draft') return ack(fail('no_draft'));
         sessions.recordActivity(c.sessionId);
 
         const err = engine.draftPick(c.session, myIndex(), data.id);
-        if (err) return ack({ error: err });
+        if (err) return ack(err);
         ack({ ok: true });
 
         if (engine.isDraftDone(c.session)) return finishDraft(io, c.session);
@@ -29,11 +30,11 @@ module.exports = function playHandlers(c) {
 
     // ── Nation draft (F34): a human picks a nation (and its ability) ────────
     onPlayer('civdraft:pick', (data, ack) => {
-        if (c.session.status !== 'civdraft' || !c.session.civDraft) return ack({ error: 'Kein Draft aktiv.' });
+        if (c.session.status !== 'civdraft' || !c.session.civDraft) return ack(fail('no_draft'));
         sessions.recordActivity(c.sessionId);
         const err = CivDraft.pick(c.session.civDraft.D, myIndex(), String(data.id),
             data.ability == null ? null : String(data.ability), engine.civsFor(c.session.gameConfig), Math.random);
-        if (err) return ack({ error: err });
+        if (err) return ack(err);
         ack({ ok: true });
         advanceCivDraft(io, c.session);
     });
@@ -41,19 +42,19 @@ module.exports = function playHandlers(c) {
     // ── Game action ──────────────────────────────────────────────────────
     onPlayer('action', (data, ack) => {
         if (c.session.status !== 'playing')
-            return ack({ error: 'Spiel läuft nicht.' });
+            return ack(fail('game_not_running'));
         if (!c.session.state)
-            return ack({ error: 'Spielstatus fehlt.' });
-        if (typeof data.type !== 'string') return ack({ error: 'Ungültige Aktion.' });
+            return ack(fail('game_state_missing'));
+        if (typeof data.type !== 'string') return ack(fail('invalid_action'));
         const params = data.params && typeof data.params === 'object' ? data.params : {};
 
         const finalIndex = engine.stateIndexOf(c.session.state, myIndex(), c.me);
 
-        if (c.me.resigned) return ack({ error: 'Du hast aufgegeben.' });
-        if (c.session.paused) return ack({ error: 'Das Spiel ist pausiert.' });
-        if (c.session.converting) return ack({ error: 'Das Spiel wird gerade als Rundenspiel fortgesetzt.' });
+        if (c.me.resigned) return ack(fail('resigned'));
+        if (c.session.paused) return ack(fail('game_paused'));
+        if (c.session.converting) return ack(fail('converting_to_async'));
         if (c.session.state.cur !== finalIndex)
-            return ack({ error: 'Du bist nicht am Zug.' });
+            return ack(fail('not_your_turn'));
 
         engine.attachScenes(c.session.state, c.session);      // what everybody sees played (utils/scenes.js)
         const err = engine.applyAction(c.session.state, finalIndex, data.type, params, () => {
@@ -61,7 +62,7 @@ module.exports = function playHandlers(c) {
         });
         // Refused (F30): the client already played the move on its own copy, so it gets the
         // authoritative state back with the reason and puts its board back.
-        if (err) return ack({ error: err, state: engine.stateForPlayer(c.session.state, finalIndex), rev: c.session.rev || 0 });
+        if (err) return ack({ ...err, state: engine.stateForPlayer(c.session.state, finalIndex), rev: c.session.rev || 0 });
 
         sessions.recordActivity(c.sessionId);
         c.me.missedTurns = 0;             // acting is being there (turn timer)
@@ -73,18 +74,18 @@ module.exports = function playHandlers(c) {
 
     // ── Placement actions (for simultaneous plaettchen map) ─────────────────────
     on('placement:action', (data, ack) => {
-        if (!bound() || c.session.status !== 'placement') return ack({ error: 'Falscher Status' });
+        if (!bound() || c.session.status !== 'placement') return ack(fail('wrong_status'));
 
         const st = c.session.placementState;
         const seat = st.humanSeats.find(s => s.idx === myIndex());
 
-        if (!seat) return ack({ error: 'Kein Startplatz für dich reserviert.' });
-        if (seat.cell != null) return ack({ error: 'Du hast dein Startplättchen bereits platziert.' });
+        if (!seat) return ack(fail('no_start_tile'));
+        if (seat.cell != null) return ack(fail('start_tile_placed'));
         // integers only (as the action parameters, engine-adapter.js checkParams)
-        if (!data || !Number.isInteger(data.o) || !Number.isInteger(data.cell)) return ack({ error: 'Ungültige Lage.' });
+        if (!data || !Number.isInteger(data.o) || !Number.isInteger(data.cell)) return ack(fail('invalid_position'));
 
         const err = engine.getEngine().placeSeat(st.plan, seat, data.o, data.cell);
-        if (err) return ack({ error: err });
+        if (err) return ack(fail('rule', err));
 
         sessions.recordActivity(c.sessionId);
         st.placedCount++;
@@ -95,11 +96,11 @@ module.exports = function playHandlers(c) {
 
     // ── Turn timer: an absent player takes their seat back from the KI ───
     onPlayer('turn:reclaim', (_data, ack) => {
-        if (c.session.status !== 'playing' || !c.session.state) return ack({ error: 'Spiel läuft nicht.' });
+        if (c.session.status !== 'playing' || !c.session.state) return ack(fail('game_not_running'));
         if (!c.me.afk || c.me.resigned) return ack({ ok: true });
         const S = c.session.state;
         const pi = engine.stateIndexOf(S, myIndex(), c.me);
-        if (pi === -1) return ack({ error: 'Ungültiger Spieler.' });
+        if (pi === -1) return ack(fail('invalid_player'));
         c.me.afk = false;
         c.me.missedTurns = 0;
         S.players[pi].kind = 'human';
@@ -115,9 +116,9 @@ module.exports = function playHandlers(c) {
     // state): the full state again, to this socket only – at most once in 2 s (scalability P1.8)
     let lastStateRequest = 0;
     on('state:request', (data, ack) => {
-        if (!c.session || (!c.me && !c.watcher)) return ack({ error: 'Nicht verbunden.' });
-        if (c.session.status !== 'playing' || !c.session.state) return ack({ error: 'Spiel läuft nicht.' });
-        if (Date.now() - lastStateRequest < 2000) return ack({ error: 'Zu viele Anfragen.' });
+        if (!c.session || (!c.me && !c.watcher)) return ack(fail('not_connected'));
+        if (c.session.status !== 'playing' || !c.session.state) return ack(fail('game_not_running'));
+        if (Date.now() - lastStateRequest < 2000) return ack(fail('too_many_requests'));
         lastStateRequest = Date.now();
         socket.emit('state:update', statePayload(c.session, { resync: true }));
         ack({ ok: true, rev: c.session.rev || 0 });
@@ -125,9 +126,9 @@ module.exports = function playHandlers(c) {
 
     // ── Pause (F27): the host stops the game – nobody can act, the turn timer stands still ──
     onPlayer('game:pause', (data, ack) => {
-        if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel anhalten.' });
+        if (!isHost()) return ack(fail('host_only_pause'));
         const S = c.session.state;
-        if (c.session.status !== 'playing' || !S || S.over) return ack({ error: 'Spiel läuft nicht.' });
+        if (c.session.status !== 'playing' || !S || S.over) return ack(fail('game_not_running'));
         const pause = data.pause !== false;
         if (!!c.session.paused === pause) return ack({ ok: true });
         const tc = c.session.turnClock;
@@ -148,19 +149,19 @@ module.exports = function playHandlers(c) {
 
     // ── Continue as a Rundenspiel (F27): the running game moves to async/service.js ──
     onPlayer('game:toAsync', async (data, ack) => {
-        if (!isHost()) return ack({ error: 'Nur der Host kann das Spiel als Rundenspiel fortsetzen.' });
+        if (!isHost()) return ack(fail('host_only_convert'));
         const S = c.session.state;
-        if (c.session.status !== 'playing' || !S || S.over || c.session.converting) return ack({ error: 'Spiel läuft nicht.' });
-        if (!c.me.dbUserId) return ack({ error: 'Rundenspiele gibt es nur mit Anmeldung.' });
+        if (c.session.status !== 'playing' || !S || S.over || c.session.converting) return ack(fail('game_not_running'));
+        if (!c.me.dbUserId) return ack(fail('async_login_needed'));
         // a KI turn being played right now would go on in the old game
-        if (engine.isAutoPlayer(S.players[S.cur])) return ack({ error: 'Die KI zieht gerade – versuche es gleich noch einmal.' });
+        if (engine.isAutoPlayer(S.players[S.cur])) return ack(fail('ai_moving'));
         c.session.converting = true;
         let r;
         try {
             r = await AsyncService.fromLive(socket.request.user, c.session, { turnDays: data.turnDays });
         } catch (err) {
             console.error(`[ToAsync] Session ${c.sessionId}:`, err);
-            r = { error: 'Das Spiel konnte nicht umgewandelt werden.' };
+            r = fail('convert_failed');
         }
         if (r.error) { c.session.converting = false; return ack(r); }
         c.session.converted = r.id;
@@ -174,7 +175,7 @@ module.exports = function playHandlers(c) {
     // The player report (client/report.js): points and counts over the rounds so far, for
     // players and spectators. Only the public part (Stats.trend); the end has 'game:stats'.
     on('game:trend', (_data, ack) => {
-        if (!c.session || (!bound() && !c.watcher)) return ack({ error: 'Nicht verbunden.' });
+        if (!c.session || (!bound() && !c.watcher)) return ack(fail('not_connected'));
         if (!c.session.stats) return ack({ trend: null });
         ack({ trend: c.session.status === 'finished' ? Stats.publicStats(c.session.stats) : Stats.trend(c.session.stats) });
     });
@@ -182,10 +183,10 @@ module.exports = function playHandlers(c) {
     // ── Resign (F16): the KI plays the seat to the end ───────────────────
     onPlayer('game:resign', (_data, ack) => {
         const S = c.session.state;
-        if (c.session.status !== 'playing' || !S || S.over) return ack({ error: 'Spiel läuft nicht.' });
+        if (c.session.status !== 'playing' || !S || S.over) return ack(fail('game_not_running'));
         if (c.me.resigned) return ack({ ok: true });
         const pi = engine.stateIndexOf(S, myIndex(), c.me);
-        if (pi === -1) return ack({ error: 'Ungültiger Spieler.' });
+        if (pi === -1) return ack(fail('invalid_player'));
         const level = c.session.gameConfig.ranked ? AFK_KI_LEVEL.ranked : AFK_KI_LEVEL.normal;
         c.me.resigned = true;
         c.me.afk = false;

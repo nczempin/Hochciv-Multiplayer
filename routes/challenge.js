@@ -18,12 +18,13 @@ const router = express.Router();
 router.use(rateLimitLib.perMinute(60));
 
 const send = require('../utils/http').sendResult('[Challenge API]');
+const { fail } = require('../utils/errors');
 
 router.get('/', (req, res) => send(res, challenge.info(req.user || null, typeof req.query.week === 'string' ? req.query.week : null)));
 router.get('/compare', (req, res) => send(res, challenge.compare(req.user || null,
     typeof req.query.week === 'string' ? req.query.week : null, typeof req.query.game === 'string' ? req.query.game : null)));
 router.post('/start', (req, res) => {
-    if (!(req.isAuthenticated && req.isAuthenticated())) return res.status(401).json({ error: 'Die Wochen-Challenge gibt es nur mit Anmeldung.' });
+    if (!(req.isAuthenticated && req.isAuthenticated())) return res.status(401).json(fail('challenge_login_needed'));
     const b = req.body || {};
     send(res, challenge.start(req.user, typeof b.week === 'string' ? b.week : null));
 });

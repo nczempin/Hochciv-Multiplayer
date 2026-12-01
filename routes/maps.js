@@ -17,6 +17,7 @@ const express = require('express');
 const rateLimitLib = require('../utils/rateLimit');
 const service = require('../maps/service');
 const reports = require('../utils/reports');
+const { fail } = require('../utils/errors');
 
 const router = express.Router();
 
@@ -24,7 +25,7 @@ const limit = rateLimitLib.perMinute(60);
 // the map browser: read-only, a search per typing pause – more than saving and favorites
 const browseLimit = rateLimitLib.perMinute(120);
 // guessing codes: far fewer tries than normal use needs
-const codeLimit = rateLimitLib.perMinute(20, { message: { error: 'Zu viele Code-Abfragen. Bitte warte eine Minute.' } });
+const codeLimit = rateLimitLib.perMinute(20, { message: fail('too_many_code_requests') });
 
 const send = require('../utils/http').sendResult('[Maps API]');
 
@@ -35,7 +36,7 @@ const viewer = req => (req.isAuthenticated && req.isAuthenticated() ? req.user :
 router.get('/browse', browseLimit, (req, res) => send(res, service.browse(viewer(req), req.query || {})));
 router.post('/browse/:id/pick', browseLimit, (req, res) => send(res, service.pick(viewer(req), req.params.id)));
 
-router.use(require('../utils/auth').requireLogin('Karten im Konto gibt es nur mit Anmeldung.'));
+router.use(require('../utils/auth').requireLogin('maps_login_needed'));
 router.use(limit);
 
 router.get('/', (req, res) => send(res, service.list(req.user)));

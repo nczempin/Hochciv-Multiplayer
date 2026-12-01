@@ -12,6 +12,7 @@ const BotFilter = require('../../utils/botfilter');
 const { publicPlayers, sendIndices, emitRematch } = require('./players');
 const { turnTimeMs } = require('./clock');
 const { emitGameStart } = require('./state');
+const { fail } = require('../../utils/errors');
 
 /* Nation draft (F34): a pick has the turn time – without a turn timer this much – and then
    a random nation is picked for the player. */
@@ -37,7 +38,7 @@ function startGame(io, session) {
         err = beginGame(io, session);
     } catch (e) {
         console.error(`[Start] Session ${session.id}:`, e);
-        err = 'Fehler beim Spielstart.';
+        err = fail('start_failed');
     }
     if (err) restoreLobby(io, session, snap);
     return err || null;
@@ -79,12 +80,12 @@ function restoreLobby(io, session, snap, error) {
         sendIndices(io, session);
         return;
     }
-    console.error(`[Start] Session ${session.id}: back to the lobby – ${error}`);
+    console.error(`[Start] Session ${session.id}: back to the lobby – ${error.error}`);
     if (!left) {
         // the nation draft is a dialog over the lobby
         io.to(session.id).emit('lobby:player:updated', publicPlayers(session));
         sendIndices(io, session);
-        io.to(session.id).emit('game:startFailed', { error });
+        io.to(session.id).emit('game:startFailed', error);
         return;
     }
     // placement and Marathon draft show the game: the way back is the rematch's
@@ -96,32 +97,32 @@ function startFailed(io, session, error) {
     if (session.startSnapshot) return restoreLobby(io, session, session.startSnapshot, error);
     // no snapshot (cannot happen – startGame keeps one until the game runs): at least out of the dead end
     session.status = 'lobby';
-    io.to(session.id).emit('game:startFailed', { error });
+    io.to(session.id).emit('game:startFailed', error);
 }
 
 /** startGame's checks and preparation (see there). */
 function beginGame(io, session) {
     if (session.players.filter(p => p.kind === 'human').length < 1)
-        return 'Mindestens ein Spieler nötig.';
+        return fail('no_players');
     // the host turned player-bots off or lowered the limit after they joined: kick them first
     const bots = sessions.playerBotPolicy(session);
-    if (bots.count > 0 && !bots.allowed) return 'In der Lobby sitzen Spieler-Bots, obwohl sie nicht erlaubt sind.';
-    if (bots.free < 0) return `In der Lobby sitzen ${bots.count} Spieler-Bots – erlaubt sind ${bots.limit}.`;
+    if (bots.count > 0 && !bots.allowed) return fail('lobby_bots_not_allowed');
+    if (bots.free < 0) return fail('lobby_too_many_bots', bots.count, bots.limit);
     const refused = BotFilter.refusedSeats(session);
-    if (refused.length) return `Nach deinem Bot-Filter dürfen nicht mitspielen: ${refused.map(p => p.name).join(', ')}. Entferne sie zuerst.`;
+    if (refused.length) return fail('bot_filter_excludes', refused.map(p => p.name).join(', '));
     sessions.recordActivity(session.id);
 
     const gc = session.gameConfig;
     const isPlaettchen = isTileMap(gc.mapKey);
     const isCustom = gc.mapKey === 'eigene';
-    if (isCustom && !gc.customMap) return 'Es ist noch keine eigene Karte gewählt.';
+    if (isCustom && !gc.customMap) return fail('no_custom_map');
     // Marathon (v83): the standard random map 24 × 36 (four realms) or a custom map set
     // to the marathon rules; abilities are drafted
     const isMarathon = gc.mapKey === 'marathon' || (isCustom && !!gc.customMap.marathon);
     // nations chosen freely, also twice: tile map and custom maps (start points, not stars)
     const freeCivs = isPlaettchen || isCustom;
     if (isMarathon && !engine.marathonAvailable())
-        return 'Diese Hochciv-Version kennt den Marathon noch nicht.';
+        return fail('no_marathon');
 
     /* Empires: playerCount in all, kiCount of them reserved for the KI; free human
        seats are filled with KI as well. Older lobbies: 4 (or, "Nur Menschen", exactly the
@@ -131,23 +132,23 @@ function beginGame(io, session) {
     const kiSeats = Number.isInteger(gc.kiCount) ? gc.kiCount : 0;
     const lim = engine.getEngine().mapLimits(isPlaettchen ? 'plaettchen' : gc.mapKey, gc.customMap);
     if (total < lim.min || total > lim.max)
-        return lim.min === lim.max ? `Auf dieser Karte spielen genau ${lim.min} Reiche.` : `Auf dieser Karte spielen ${lim.min} bis ${lim.max} Reiche.`;
+        return lim.min === lim.max ? fail('map_exact_empires', lim.min) : fail('map_empire_range', lim.min, lim.max);
     if (humans > total - kiSeats)
-        return `Es sind ${humans} Spieler in der Lobby – eingestellt sind ${total} Reiche, davon ${kiSeats} für die KI.`;
+        return fail('seat_count_mismatch', humans, total, kiSeats);
     const rErr = gc.ranked && rankedError(gc.mapKey, total);
     if (rErr) return rErr;
     // a KI seat counts as 1000 MMR: alone against the KI, MMR could be farmed (Rundenspiele check
     // the same in async/logic.js; matchmaking only starts with two)
     if (gc.ranked && session.players.filter(p => p.kind === 'human').length < 2)
-        return 'Gewertete Spiele brauchen mindestens 2 Spieler.';
+        return fail('ranked_two_players');
     // … and they are rated between different people: no guest seats (a second tab of the host
     // would just resign) and no account twice; a bot account is a player of its own, also against
     // its owner
     if (gc.ranked) {
         const seats = session.players.filter(p => p.kind === 'human');
-        if (seats.some(p => !p.dbUserId)) return 'Gewertete Spiele gibt es nur mit angemeldeten Spielern.';
+        if (seats.some(p => !p.dbUserId)) return fail('ranked_all_logged_in');
         const accounts = seats.map(p => p.dbUserId);
-        if (new Set(accounts).size !== accounts.length) return 'In gewerteten Spielen spielt niemand gegen sich selbst.';
+        if (new Set(accounts).size !== accounts.length) return fail('ranked_no_self_play');
     }
     gc.playerCount = total;
     gc.duel = total === 2;
@@ -167,7 +168,7 @@ function beginGame(io, session) {
     // seat also gets them when it is created or joins (REST), and the engine only compares keys
     for (const p of session.players) {
         const bad = engine.checkCivChoice(p.civ, p.ability, gc);
-        if (bad) return `${p.name || 'Spieler'}: ${bad}`;
+        if (bad) return fail('seat_choice', p.name || 'Spieler', bad.error);
     }
 
     // Check for duplicate civilizations (fixed maps: every nation once; "random" is
@@ -176,7 +177,7 @@ function beginGame(io, session) {
         const usedCivs = new Set();
         for (const p of session.players) {
             if (p.civ === 'random' || p.civ === 'zufall') continue;
-            if (usedCivs.has(p.civ)) return `Die Nation '${p.civ}' wurde mehrfach gewählt! Auf dieser Karte sitzt jede Nation genau einmal.`;
+            if (usedCivs.has(p.civ)) return fail('nation_twice', p.civ);
             usedCivs.add(p.civ);
         }
     }
@@ -241,7 +242,7 @@ function launch(io, session, { freeCivs, isPlaettchen, isMarathon }) {
             const plan = engineApi.tilePlan(session.players.map(p => p.civ), seed,
                 // experimental tile mode: v107 reads `shape` (14 triangles, four empires), older engines `hex`
                 session.gameConfig.hexTiles ? { hex: true, shape: 'tri14' } : {});
-            if (!plan) return 'Für diese Spielerzahl gibt es keine Plättchenkarte.';
+            if (!plan) return fail('no_tile_map');
 
             // v66+: starting techs and wonder pools are rolled before placement
             // (the clients roll the same thing locally from the same seed).
@@ -301,7 +302,7 @@ function launch(io, session, { freeCivs, isPlaettchen, isMarathon }) {
         session.status = 'playing';
     } catch (err) {
         console.error('Error creating game:', err);
-        return 'Fehler beim Spielstart.';
+        return fail('start_failed');
     }
 
     emitGameStart(io, session);
@@ -371,7 +372,7 @@ function finishCivDraft(io, session) {
     io.to(session.id).emit('civdraft:update', civDraftPayload(session));
     session.civDraft = null;
     let err;
-    try { err = launch(io, session, opts); } catch (e) { console.error(`[Draft] Session ${session.id}:`, e); err = 'Fehler beim Spielstart.'; }
+    try { err = launch(io, session, opts); } catch (e) { console.error(`[Draft] Session ${session.id}:`, e); err = fail('start_failed'); }
     if (err) startFailed(io, session, err);
 }
 
@@ -395,7 +396,7 @@ function finishDraft(io, session) {
         emitGameStart(io, session);
     } catch (e) {
         console.error('Error starting game after draft', e);
-        startFailed(io, session, 'Fehler beim Spielstart.');
+        startFailed(io, session, fail('start_failed'));
     }
 }
 
@@ -411,7 +412,7 @@ function finishPlacement(io, session) {
         emitGameStart(io, session);
     } catch (e) {
         console.error('Error starting game after placement', e);
-        startFailed(io, session, 'Fehler beim Spielstart.');
+        startFailed(io, session, fail('start_failed'));
     }
 }
 

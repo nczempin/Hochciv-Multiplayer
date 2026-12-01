@@ -12,6 +12,7 @@
  * The client gets the list in /api/auth/me (utils/auth.js userJson) to hide buttons only – the
  * server checks every request itself.
  */
+const { fail } = require('./errors');
 
 const ROLES = ['user', 'botcreator', 'reviewadmin', 'admin', 'superadmin'];
 
@@ -35,11 +36,11 @@ const readOnlyAdmin = user => can(user, 'admin.view') && !can(user, 'admin.manag
 /** All capabilities of `user`, for the client. */
 const capabilitiesOf = user => Object.keys(CAPABILITIES).filter(cap => can(user, cap));
 
-/** Middleware: only logged-in users with `cap` pass, everyone else gets 403 with `error`. */
-function requireCapability(cap, error) {
+/** Middleware: only logged-in users with `cap` pass, everyone else gets 403 with the error of `code`. */
+function requireCapability(cap, code) {
     return (req, res, next) => {
         if (req.isAuthenticated && req.isAuthenticated() && can(req.user, cap)) return next();
-        res.status(403).json({ error });
+        res.status(403).json(fail(code));
     };
 }
 

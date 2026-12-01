@@ -58,7 +58,7 @@
         },
 
         toggle: function (pause) {
-            MP.socket.emit('game:pause', { pause }, res => { if (res && res.error) toast(TXS(res.error)); });
+            MP.socket.emit('game:pause', { pause }, res => { if (res && res.error) toast(TXS(res)); });
         },
 
         /** The host's buttons in the game menu (☰), before `before`. */
@@ -89,7 +89,7 @@
                 const btn = $('mp-to-async-go');
                 btn.disabled = true;
                 MP.socket.emit('game:toAsync', { turnDays: +$('mp-to-async-days').value }, res => {
-                    if (res && res.error) { btn.disabled = false; toast(TXS(res.error)); }
+                    if (res && res.error) { btn.disabled = false; toast(TXS(res)); }
                 });
             };
         },

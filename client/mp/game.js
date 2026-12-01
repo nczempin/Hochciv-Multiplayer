@@ -182,7 +182,7 @@ if (originalDraftChoose) {
             if (!D || D.at >= D.order.length) return;
             if (D.order[D.at] !== MP.draftMine()) return toast(TX('Du bist nicht am Zug!'));
             $('dr-pool').querySelectorAll('[data-ab]').forEach(b => { b.disabled = true; });
-            const done = res => { if (res && res.error) { toast(TXS(res.error)); drawDraft(); } };
+            const done = res => { if (res && res.error) { toast(TXS(res)); drawDraft(); } };
             if (MP.asyncId) MP.socket.emit('async:draft', { id: MP.asyncId, abilityId: id }, done);
             else MP.socket.emit('draft:pick', { id }, done);
             return;
@@ -295,7 +295,7 @@ const patchTurnButton = setInterval(() => {
                 MP.sendAction({ type: 'endTurn', params: { round: S.round } }, res => {
                     if (!res || !res.error) return;
                     if (MP.endTurnSent === key) MP.endTurnSent = null;     // refused: may try again
-                    if (!MP.asyncId && res.error !== 'Dieser Zug ist schon beendet.') toast(TXS(res.error));
+                    if (!MP.asyncId && res.code !== 'turn_already_ended') toast(TXS(res));
                 });
                 toast(TX('Warte auf Server...'));
             } else {

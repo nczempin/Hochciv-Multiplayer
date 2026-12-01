@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const Scenes = require('./utils/scenes');
 const LogText = require('./utils/logtext');
 const CivDraft = require('./utils/civdraft');
+const { fail } = require('./utils/errors');
 
 /* Turn positions (F34, utils/civdraft.js): with 'pick' or 'random' the seats already sit in
    position order – the engine keeps that order (seatOrder, v90+) instead of the nations' ORDER. */
@@ -291,12 +292,12 @@ function makeAdapter(engineDir, label) {
 
     /** A lobby player picks ability `id`. Returns an error message or null. */
     function draftPick(session, lobbyIndex, id) {
-        if (!session.draft) return 'Kein Draft aktiv.';
+        if (!session.draft) return fail('no_draft');
         const { V, D } = session.draft;
         const vi = stateIndexOf(V, lobbyIndex, session.players[lobbyIndex]);
-        if (vi === -1 || draftCurrent(D) !== vi) return 'Du bist nicht am Zug.';
+        if (vi === -1 || draftCurrent(D) !== vi) return fail('not_your_turn');
         const err = E.draftPick(D, vi, String(id));
-        if (err) return err;
+        if (err) return fail('rule', err);
         advanceDraft(session);
         return null;
     }
@@ -348,35 +349,41 @@ function makeAdapter(engineDir, label) {
         for (const [k, v] of Object.entries(params)) {
             if (v === null || v === undefined || typeof v === 'boolean') continue;
             if (KEY_PARAMS.includes(k)) {
-                if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(v) || FORBIDDEN_KEYS.has(v)) return `Ungültiger Parameter: ${k}`;
+                if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(v) || FORBIDDEN_KEYS.has(v)) return fail('invalid_parameter', k);
             } else if (COUNT_PARAMS.includes(k)) {
-                if (!Number.isInteger(v) || v < 1 || v > 100000) return `Ungültiger Parameter: ${k}`;
+                if (!Number.isInteger(v) || v < 1 || v > 100000) return fail('invalid_parameter', k);
             } else if (INT_PARAMS.includes(k)) {
-                if (!Number.isInteger(v) || v < 0 || v > 1e9) return `Ungültiger Parameter: ${k}`;
+                if (!Number.isInteger(v) || v < 0 || v > 1e9) return fail('invalid_parameter', k);
             } else if (typeof v === 'number') {
-                if (!Number.isFinite(v)) return `Ungültiger Parameter: ${k}`;
+                if (!Number.isFinite(v)) return fail('invalid_parameter', k);
             } else if (typeof v !== 'string' || v.length > 100 || FORBIDDEN_KEYS.has(v)) {
-                return `Ungültiger Parameter: ${k}`;
+                return fail('invalid_parameter', k);
             }
         }
         return null;
     }
 
+    /** Plays a move; null, or the refusal as { code, error } (the engine's own reasons as rule). */
     function applyAction(state, pi, action, params, onStateChanged) {
-        if (!ensureEngineLoaded()) return 'Game Engine ist noch nicht bereit (Frontend-Dateien fehlen).';
-        if (typeof action !== 'string') return 'Ungültige Aktion.';
+        const r = playAction(state, pi, action, params, onStateChanged);
+        return typeof r === 'string' ? fail('rule', r) : r;
+    }
+
+    function playAction(state, pi, action, params, onStateChanged) {
+        if (!ensureEngineLoaded()) return fail('engine_files_missing');
+        if (typeof action !== 'string') return fail('invalid_action');
         params = params && typeof params === 'object' && !Array.isArray(params) ? params : {};
         const paramErr = checkParams(params);
         if (paramErr) return paramErr;
         // coordinates must lie on the map
         const rows = state && state.map && state.map.rows;
-        if (params.r != null && (!rows || params.r >= rows.length)) return 'Ungültiger Parameter: r';
-        if (params.c != null && (!rows || params.c >= rows[params.r ?? 0].length)) return 'Ungültiger Parameter: c';
+        if (params.r != null && (!rows || params.r >= rows.length)) return fail('invalid_parameter', 'r');
+        if (params.c != null && (!rows || params.c >= rows[params.r ?? 0].length)) return fail('invalid_parameter', 'c');
         // Only the current player may act
-        if (state.cur !== pi) return 'Du bist nicht am Zug.';
-        if (state.over) return 'Das Spiel ist vorbei.';
+        if (state.cur !== pi) return fail('not_your_turn');
+        if (state.over) return fail('game_over');
         // Bots / KI are not controllable
-        if (isAutoPlayer(state.players[pi])) return 'Bot-Spieler werden automatisch gesteuert.';
+        if (isAutoPlayer(state.players[pi])) return fail('bot_seat_automatic');
         scenesSync(state);
 
         try {
@@ -387,7 +394,7 @@ function makeAdapter(engineDir, label) {
                     // tech is on offer. Over the network only what researchable() offers counts
                     // (rolled as available, not yet known, Singularity only once it is ready).
                     if (typeof E.researchable === 'function'
-                        && !E.researchable(state, pi).some(t => t.k === params.tech)) return 'Diese Technologie ist nicht erforschbar.';
+                        && !E.researchable(state, pi).some(t => t.k === params.tech)) return fail('tech_not_researchable');
                     return E.doResearch(state, pi, params.tech);
 
                 case 'freeTech':
@@ -408,27 +415,27 @@ function makeAdapter(engineDir, label) {
 
                 case 'growCity': {
                     const city = state.cities.find(c => c.id === params.cityId);
-                    if (!city) return 'Stadt nicht gefunden.';
+                    if (!city) return fail('city_not_found');
                     return E.growCity(state, pi, city, params.mode);
                 }
 
                 case 'sacrifice': {
                     const city = state.cities.find(c => c.id === params.cityId);
-                    if (!city) return 'Stadt nicht gefunden.';
+                    if (!city) return fail('city_not_found');
                     return E.sacrifice(state, pi, city);
                 }
 
                 // ── Armies ────────────────────────────────────────────────
                 case 'buildArmy': {
                     const city = state.cities.find(c => c.id === params.cityId);
-                    if (!city) return 'Stadt nicht gefunden.';
+                    if (!city) return fail('city_not_found');
                     return E.buildArmy(state, pi, city);
                 }
 
                 case 'moveArmy': {
                     const army = state.armies.find(a => a.id === params.armyId);
-                    if (!army) return 'Armee nicht gefunden.';
-                    if (army.owner !== pi) return 'Nicht deine Armee.';
+                    if (!army) return fail('army_not_found');
+                    if (army.owner !== pi) return fail('not_your_army');
                     return E.moveArmy(state, army, params.r, params.c);
                 }
 
@@ -439,21 +446,21 @@ function makeAdapter(engineDir, label) {
                 case 'buildRoad':
                     // the engine checks the tech with target === 1 / === 2: the string "2" (or any
                     // other value) skipped it and was stored as a railway
-                    if (params.target !== 1 && params.target !== 2) return 'Ungültiger Parameter: target';
+                    if (params.target !== 1 && params.target !== 2) return fail('invalid_parameter', 'target');
                     return E.buildRoad(state, pi, params.r, params.c, params.target);
 
                 // Kolonialismus: claimTile since v103 (free claims), buyTile up to v100
                 case 'claimTile':
-                    if (typeof E.claimTile !== 'function') return `Unbekannte Aktion: ${action}`;
+                    if (typeof E.claimTile !== 'function') return fail('unknown_action_named', action);
                     return E.claimTile(state, pi, params.r, params.c);
 
                 case 'buyTile':
-                    if (typeof E.buyTile !== 'function') return `Unbekannte Aktion: ${action}`;
+                    if (typeof E.buyTile !== 'function') return fail('unknown_action_named', action);
                     return E.buyTile(state, pi, params.r, params.c);
 
                 // China "Mandat des Himmels" (v111): once per game, collect the income now
                 case 'collectIncomeNow':
-                    if (typeof E.collectIncomeNow !== 'function') return `Unbekannte Aktion: ${action}`;
+                    if (typeof E.collectIncomeNow !== 'function') return fail('unknown_action_named', action);
                     return E.collectIncomeNow(state, pi);
 
                 case 'coverPop':
@@ -465,7 +472,7 @@ function makeAdapter(engineDir, label) {
                 // ── Wonders ───────────────────────────────────────────────
                 case 'buildWonder': {
                     const city = state.cities.find(c => c.id === params.cityId);
-                    if (!city) return 'Stadt nicht gefunden.';
+                    if (!city) return fail('city_not_found');
                     return E.buildWonder(state, pi, city, params.wonder);
                 }
 
@@ -477,7 +484,7 @@ function makeAdapter(engineDir, label) {
                 case 'endTurn': {
                     // The round the player ended (mp.js): an endTurn sent twice must not end the
                     // player's next turn, when the KI turns in between have already come back round.
-                    if (params.round != null && params.round !== state.round) return 'Dieser Zug ist schon beendet.';
+                    if (params.round != null && params.round !== state.round) return fail('turn_already_ended');
                     // v80+: an army still standing in a city blocks the end of the turn.
                     if (typeof E.blockingIssues === 'function') {
                         const stop = E.blockingIssues(state, pi);
@@ -490,11 +497,11 @@ function makeAdapter(engineDir, label) {
                 }
 
                 default:
-                    return `Unbekannte Aktion: ${action}`;
+                    return fail('unknown_action_named', action);
             }
         } catch (err) {
             console.error(`[Engine] Ausnahme bei Aktion '${action}' von PI ${pi}:`, err);
-            return 'Server-Fehler bei der Ausführung.';
+            return fail('engine_error');
         }
     }
 
@@ -524,8 +531,10 @@ function makeAdapter(engineDir, label) {
      */
     function checkCustomMap(m) {
         if (!ensureEngineLoaded() || typeof E.checkCustomMap !== 'function')
-            return { error: 'Diese Hochciv-Version kennt keine eigenen Karten.' };
-        try { return E.checkCustomMap(m); } catch { return { error: 'Das ist keine Karte.' }; }
+            return fail('no_custom_maps_version');
+        let r;
+        try { r = E.checkCustomMap(m); } catch { return fail('not_map'); }
+        return r && r.error ? fail('rule', r.error) : r;
     }
 
     /** Bots (bot rules) and KI players (human rules, js/ki.js) both move on their own. */
@@ -798,11 +807,11 @@ function makeAdapter(engineDir, label) {
      */
     function checkCivChoice(civ, ability, cfg) {
         const RANDOM = ['random', 'zufall'];
-        if (RANDOM.includes(civ)) return RANDOM.includes(ability) || ability === 'basis' ? null : 'Unbekannte Fähigkeit.';
+        if (RANDOM.includes(civ)) return RANDOM.includes(ability) || ability === 'basis' ? null : fail('unknown_ability');
         const def = civsFor(cfg).find(c => c.k === civ);
-        if (!def) return civDef(civ) ? 'Diese Nation gibt es in diesem Spiel nicht.' : 'Unbekannte Nation.';
+        if (!def) return civDef(civ) ? fail('nation_not_in_game') : fail('unknown_nation');
         if (ability === 'basis' || RANDOM.includes(ability)) return null;
-        return (def.abilities || []).some(a => a.k === ability) ? null : 'Diese Fähigkeit gehört nicht zu der Nation.';
+        return (def.abilities || []).some(a => a.k === ability) ? null : fail('ability_not_for_nation');
     }
 
     return {

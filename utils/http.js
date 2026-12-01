@@ -1,6 +1,7 @@
 /**
  * HTTP helpers shared by the route files (code quality review CQ-05, CQ-06).
  */
+const { fail } = require('./errors');
 
 /**
  * Central error handler, registered last in server.js (CQ-05). Every error a route throws, an async
@@ -13,7 +14,7 @@ function errorHandler(err, req, res, next) {
     if (res.headersSent) return next(err);
     const client = !!err && err.expose === true && err.status >= 400 && err.status < 500;
     if (!client) console.error(`[HTTP] ${req.method} ${req.originalUrl.split('?')[0]}`, err);
-    res.status(client ? err.status : 500).json({ error: client ? err.message : 'Serverfehler' });
+    res.status(client ? err.status : 500).json(client ? { error: err.message } : fail('server_error'));
 }
 
 /**
@@ -27,7 +28,7 @@ function sendResult(tag) {
         res.json(r || { ok: true });
     }).catch(err => {
         console.error(tag, err);
-        res.status(500).json({ error: 'Serverfehler' });
+        res.status(500).json(fail('server_error'));
     });
 }
 

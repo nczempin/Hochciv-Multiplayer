@@ -7,6 +7,7 @@ const { Passkey } = require('../models');
 const terms = require('./terms');
 const { canCreateBots } = require('./bots');
 const { capabilitiesOf } = require('./roles');
+const { fail } = require('./errors');
 
 // Usernames are shown in many places (lobbies, admin panel, e-mails) – keep them plain.
 const USERNAME_RE = /^[A-Za-z0-9_-]{3,30}$/;
@@ -19,19 +20,19 @@ const REAUTH_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * Middleware: only logged-in users pass, everyone else gets 401 with `error` (CQ-06 of the code
- * quality review: route files keep their own message, e.g. 'Freunde gibt es nur mit Anmeldung.').
+ * quality review: route files keep their own message, as an error code of client/errors.js, e.g. friends_login_needed).
  */
-function requireLogin(error = 'Nicht eingeloggt') {
+function requireLogin(code = 'not_logged_in') {
     return (req, res, next) => {
         if (req.isAuthenticated && req.isAuthenticated()) return next();
-        res.status(401).json({ error });
+        res.status(401).json(fail(code));
     };
 }
 const isAuthenticated = requireLogin();
 
 /** Middleware: account settings (e-mail, password, 2FA, linked logins) are for humans only. */
 function noBots(req, res, next) {
-    if (req.user && req.user.accountType === 'bot') return res.status(403).json({ error: 'Bot-Konten haben keine Kontoeinstellungen.' });
+    if (req.user && req.user.accountType === 'bot') return res.status(403).json(fail('bot_no_account_settings'));
     next();
 }
 
@@ -63,7 +64,7 @@ function recentlyAuthenticated(req) {
 function requireRecentAuth(req, res, next) {
     if (recentlyAuthenticated(req)) return next();
     res.status(403).json({
-        error: 'Bitte bestätige zuerst deine Identität.',
+        ...fail('confirm_identity'),
         reauthRequired: true,
         methods: { password: !!req.user.password_hash, totp: !!req.user.totpEnabled },
     });
@@ -167,26 +168,26 @@ async function consumeCode(user, field, expiryField, code) {
          RETURNING "${attempts}" AS n, "${field}" AS c, "${expiryField}" AS e`,
         { replacements: { id: user.id } });
     const row = rows && rows[0];
-    if (!row || !row.c) return 'Kein gültiger Code vorhanden. Bitte fordere einen neuen an.';
-    if (row.e && new Date(row.e) < new Date()) return 'Der Code ist abgelaufen. Bitte fordere einen neuen an.';
+    if (!row || !row.c) return fail('no_valid_code');
+    if (row.e && new Date(row.e) < new Date()) return fail('code_expired');
     if (row.n > MAX_CODE_ATTEMPTS) {
         await sequelize.query(`UPDATE users SET "${field}" = NULL, "${attempts}" = 0 WHERE id = :id`, { replacements: { id: user.id } });
         user[field] = null;
-        return 'Zu viele Fehlversuche. Bitte fordere einen neuen Code an.';
+        return fail('too_many_failed_attempts');
     }
     if (!codesEqual(row.c, code)) {
         if (row.n >= MAX_CODE_ATTEMPTS) {
             await sequelize.query(`UPDATE users SET "${field}" = NULL, "${attempts}" = 0 WHERE id = :id`, { replacements: { id: user.id } });
             user[field] = null;
-            return 'Zu viele Fehlversuche. Bitte fordere einen neuen Code an.';
+            return fail('too_many_failed_attempts');
         }
-        return 'Ungültiger Code.';
+        return fail('invalid_code');
     }
     // single use: of two parallel right guesses only one gets through
     const [, meta] = await sequelize.query(
         `UPDATE users SET "${field}" = NULL, "${attempts}" = 0 WHERE id = :id AND "${field}" = :code`,
         { replacements: { id: user.id, code } });
-    if (!meta || meta.rowCount !== 1) return 'Kein gültiger Code vorhanden. Bitte fordere einen neuen an.';
+    if (!meta || meta.rowCount !== 1) return fail('no_valid_code');
     // the row is up to date already; the caller's save must not write the old values back
     user.setDataValue(field, null);
     user.setDataValue(attempts, 0);
