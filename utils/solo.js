@@ -28,6 +28,7 @@ const { sequelize, Game } = require('../models');
 const engine = require('../engine-adapter');
 const Facts = require('./facts');
 const { finalPoints } = require('./score');
+const { fail } = require('./errors');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEY_RE = /^[a-z0-9_-]{1,40}$/i;
@@ -37,8 +38,6 @@ const MAX_ROUND = 2000;
 const MAX_STORED_BYTES = 200 * 1024;
 const MAX_PER_DAY = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TOO_LARGE = 'Dieses Einzelspiel ist zu groß zum Speichern.';
-const TOO_MANY = 'Für heute sind genug Einzelspiele gespeichert. Morgen geht es weiter.';
 
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const str = (v, max) => (typeof v === 'string' && v.length <= max ? v : null);
@@ -58,9 +57,9 @@ function techKeys(o, max) {
 /** Checks an upload and returns { S, ver, t, rounds, cid, hotseat } or { error }. */
 function check(body) {
     const b = isObj(body) ? body : {};
-    const bad = why => ({ error: 'Ungültiges Einzelspiel: ' + why });
+    const bad = why => fail('invalid_solo', why);
     if (typeof b.cid !== 'string' || !UUID_RE.test(b.cid)) return bad('Kennung');
-    if (!versions().includes(b.ver)) return { error: 'Unbekannte Spielversion.' };
+    if (!versions().includes(b.ver)) return fail('unknown_version');
     const s = b.state;
     if (!isObj(s)) return bad('Spielstand');
     if (!int(s.round, 1, MAX_ROUND)) return bad('Runde');
@@ -175,7 +174,7 @@ async function store(user, body) {
         attributes: ['id'],
     });
     if (dup) return { ok: true, id: dup.id, duplicate: true };
-    if (await storedToday(user) >= MAX_PER_DAY) return { error: TOO_MANY, limit: true };
+    if (await storedToday(user) >= MAX_PER_DAY) return { ...fail('solo_daily_limit'), limit: true };
     const { S, ver, t, rounds, cid, hotseat } = c;
     const E = engine.forVersion(ver).getEngine();
     const civName = k => { const x = (E.ALL_CIVS || E.CIVS || []).find(v => v.k === k); return x ? x.n : k; };
@@ -208,10 +207,10 @@ async function store(user, body) {
         stats: rounds.length ? { players: statsPlayers, rounds, events: [] } : null,
         facts,
     });
-    if (!record) return { error: TOO_LARGE };
+    if (!record) return fail('solo_too_large');
     const game = await Game.create(record);
     Facts.changed(game.id);
     return { ok: true, id: game.id };
 }
 
-module.exports = { check, store, versions, fitSize, MAX_STORED_BYTES, MAX_PER_DAY, TOO_MANY, TOO_LARGE };
+module.exports = { check, store, versions, fitSize, MAX_STORED_BYTES, MAX_PER_DAY };

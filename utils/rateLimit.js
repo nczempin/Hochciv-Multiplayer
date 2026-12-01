@@ -6,6 +6,7 @@
  * Use it exactly like express-rate-limit: `require('../utils/rateLimit')({ windowMs, max, … })`.
  */
 const { rateLimit, MemoryStore } = require('express-rate-limit');
+const { fail } = require('./errors');
 
 const stores = [];
 
@@ -22,7 +23,7 @@ async function resetAll() {
 }
 
 /** The answer of a full limiter, unless a route has its own. */
-const TOO_MANY = { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' };
+const TOO_MANY = fail('too_many_requests');
 
 /**
  * The usual limiter of a route file (CQ-06 of the code quality review): `max` requests per minute

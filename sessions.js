@@ -3,6 +3,7 @@ const config = require('./config');
 const CivDraft = require('./utils/civdraft');
 const BotFilter = require('./utils/botfilter');
 const JoinCode = require('./utils/joinCode');
+const { fail } = require('./utils/errors');
 
 // ─── In-memory session store ─────────────────────────────────────────────────
 
@@ -25,7 +26,7 @@ function generateJoinCode() {
  */
 const endedCodes = new Map();
 const ENDED_KEEP_MS = 60 * 60 * 1000;
-const GAME_ENDED = 'Das Spiel ist schon zu Ende.';
+const GAME_ENDED = fail('game_ended').error;
 
 /** The match was stored after its session had already gone: keep it for the code (#208). */
 function noteGameRecord(session) {
@@ -103,7 +104,7 @@ function generatePassword() {
  * else is refused here as well (not only in routes/api.js) – String(undefined) would make
  * "undefined" a seat key anyone could send.
  */
-const INVALID_CLIENT = 'Ungültige Client-ID.';
+const INVALID_CLIENT = Object.freeze(fail('invalid_client_id'));
 function clientIdOf(info) {
     const id = info && info.clientId;
     return typeof id === 'string' && id.trim() ? id.slice(0, 100) : null;
@@ -134,7 +135,7 @@ const codeOf = joinCode => String(joinCode || '').toUpperCase();
  * @returns {object} { sessionId, joinCode, password }
  */
 function createSession(gameConfig, hostInfo) {
-    if (sessions.size >= config.MAX_SESSIONS) return 'Der Server ist voll. Bitte versuche es später erneut.';
+    if (sessions.size >= config.MAX_SESSIONS) return fail('server_full');
     const hostClientId = clientIdOf(hostInfo);
     if (!hostClientId) return INVALID_CLIENT;
     const sessionId = generateId();
@@ -180,9 +181,9 @@ function joinSession(joinCode, password, playerInfo, opts) {
     const clientId = clientIdOf(playerInfo);
     if (!clientId) return INVALID_CLIENT;
     const sessionId = codeIndex.get(codeOf(joinCode));
-    if (!sessionId) return 'Ungültiger Beitrittscode.';
+    if (!sessionId) return fail('invalid_join_code');
     const session = sessions.get(sessionId);
-    if (!session) return 'Sitzung nicht gefunden.';
+    if (!session) return fail('session_not_found');
     const pwError = checkPassword(session, password, clientId, opts);
     if (pwError) return pwError;
 
@@ -196,12 +197,12 @@ function joinSession(joinCode, password, playerInfo, opts) {
     // kicked by the host: not again into this lobby, neither from the same tab nor the same account (R-23)
     if (isBanned(session, clientId, playerInfo.userId)) return BANNED;
     // a seat is found by the secret clientId (sessionStorage of the tab), never by the name
-    if (session.status !== 'lobby') return 'Das Spiel hat schon begonnen. Zurück auf deinen Platz kommst du nur im selben Browser-Tab, in dem du beigetreten bist.';
-    if (session.players.length >= humanSeats(session)) return 'Sitzung ist voll.';
+    if (session.status !== 'lobby') return fail('game_started_rejoin_tab');
+    if (session.players.length >= humanSeats(session)) return fail('session_full');
     if (playerInfo.botUserId) {
         const policy = playerBotPolicy(session);
-        if (!policy.allowed) return 'In dieser Lobby sind keine Spieler-Bots erlaubt.';
-        if (policy.free <= 0) return 'In dieser Lobby ist kein Platz mehr für Spieler-Bots.';
+        if (!policy.allowed) return fail('lobby_no_player_bots');
+        if (policy.free <= 0) return fail('lobby_player_bots_full');
         const refused = BotFilter.reason(session, { id: playerInfo.botUserId, ownerId: playerInfo.botOwnerId, friend: !!playerInfo.botFriend });
         if (refused) return refused;
     }
@@ -237,12 +238,12 @@ function addSpectator(joinCode, password, info, opts) {
     if (!sessionId) {
         // ended and gone (#208): the replay, with the same password check as a session
         const gone = endedCodes.get(code);
-        if (!gone) return 'Ungültiger Beitrittscode.';
+        if (!gone) return fail('invalid_join_code');
         const pwError = checkPassword(gone, password, clientId, opts);
         return pwError || endedInfo(gone.gameRecord);
     }
     const session = sessions.get(sessionId);
-    if (!session) return 'Sitzung nicht gefunden.';
+    if (!session) return fail('session_not_found');
     const pwError = checkPassword(session, password, clientId, opts);
     if (pwError) return pwError;
     if (session.players.some(p => p.clientId === clientId)) return { sessionId, spectator: false };
@@ -251,7 +252,7 @@ function addSpectator(joinCode, password, info, opts) {
     if (!session.spectators) session.spectators = [];
     if (session.spectators.some(w => w.clientId === clientId)) return { sessionId, spectator: true };
     // room for a new one: forget spectators who are gone
-    if (spectatorCount(session) >= config.MAX_SPECTATORS) return 'Es schauen schon zu viele zu.';
+    if (spectatorCount(session) >= config.MAX_SPECTATORS) return fail('too_many_spectators');
     session.spectators = session.spectators.filter(w => w.connected);
     session.spectators.push({ clientId, name: cleanName(info.name, 'Zuschauer'), socketId: null, connected: false });
     return { sessionId, spectator: true };
@@ -367,8 +368,8 @@ _cleanupTimer.unref();   // don't prevent Node from exiting
 const PASSWORD_MAX_FAILS = 10;
 const PASSWORD_WINDOW_MS = 10 * 60 * 1000;
 const PASSWORD_LOCK_MS = 5 * 60 * 1000;
-const WRONG_PASSWORD = 'Falsches Passwort.';
-const PASSWORD_LOCKED = 'Zu viele falsche Passwörter für diese Lobby. Versuche es in ein paar Minuten erneut.';
+const WRONG_PASSWORD = Object.freeze(fail('lobby_password_wrong'));
+const PASSWORD_LOCKED = Object.freeze(fail('lobby_locked_out'));
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 function passwordMatches(session, password) {
     return typeof password === 'string' && crypto.timingSafeEqual(sha(password), sha(session.password));
@@ -393,7 +394,7 @@ function checkPassword(session, password, clientId, opts = {}) {
  * kicked player could rejoin at once with code and password. A guest in a new tab gets past it
  * (a new clientId); the host can kick again. Lasts as long as the session.
  */
-const BANNED = 'Der Host hat dich aus dieser Lobby entfernt.';
+const BANNED = Object.freeze(fail('kicked_from_lobby'));
 function banFromSession(session, player) {
     if (!player || player.kind !== 'human') return;
     const b = session.banned || (session.banned = { clientIds: [], userIds: [] });
@@ -464,8 +465,8 @@ function updatePlayer(sessionId, playerIndex, updates) {
  */
 function resetForRematch(sessionId) {
     const session = sessions.get(sessionId);
-    if (!session) return 'Sitzung nicht gefunden.';
-    if (session.status !== 'finished') return 'Die Partie ist noch nicht vorbei.';
+    if (!session) return fail('session_not_found');
+    if (session.status !== 'finished') return fail('game_not_over');
     const host = session.players[session.hostIndex];
     session.players = session.players.filter(p => p.kind === 'human' && p.connected);
     session.players.forEach((p, i) => {
@@ -518,9 +519,9 @@ function getPublicSessions(forBot) {
  */
 function previewSession(joinCode, password) {
     const sessionId = codeIndex.get(codeOf(joinCode));
-    if (!sessionId) return 'Ungültiger Beitrittscode.';
+    if (!sessionId) return fail('invalid_join_code');
     const s = sessions.get(sessionId);
-    if (!s) return 'Sitzung nicht gefunden.';
+    if (!s) return fail('session_not_found');
     const pwError = checkPassword(s, password, null);
     if (pwError) return pwError;
     const { password: _pw, id: _id, ...summary } = sessionSummary(s);

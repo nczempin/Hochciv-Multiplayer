@@ -64,7 +64,7 @@ async function shared() {
     app.get('/none', (req, res) => send(res, Promise.resolve(undefined)));
     app.get('/err', (req, res) => send(res, Promise.resolve({ error: 'Gibt es nicht.' })));
     app.get('/fail', (req, res) => send(res, Promise.reject(new Error('boom'))));
-    app.get('/login', requireLogin('Freunde gibt es nur mit Anmeldung.'), (req, res) => res.json({ ok: true }));
+    app.get('/login', requireLogin('friends_login_needed'), (req, res) => res.json({ ok: true }));
     app.get('/limit', perMinute(2, { message: { error: 'Zu viele Code-Abfragen. Bitte warte eine Minute.' } }), (req, res) => res.json({ ok: true }));
     app.get('/limit2', perMinute(1), (req, res) => res.json({ ok: true }));
     const server = app.listen(0);
@@ -83,7 +83,7 @@ async function shared() {
         [st, b] = await get('/fail');
         ok(st === 500 && b.error === 'Serverfehler' && logged.some(l => l.startsWith('[Test API]')), 'CQ-06 sendResult: a rejection → logged 500', st);
         [st, b] = await get('/login');
-        ok(st === 401 && b.error === 'Freunde gibt es nur mit Anmeldung.', 'CQ-06 requireLogin keeps the message of the route', b && b.error);
+        ok(st === 401 && b.code === 'friends_login_needed' && b.error === 'Freunde gibt es nur mit Anmeldung.', 'CQ-06 requireLogin keeps the message of the route', b && b.error);
         await get('/limit'); await get('/limit');
         const [st3, b3, r3] = await get('/limit');
         ok(st3 === 429 && b3.error === 'Zu viele Code-Abfragen. Bitte warte eine Minute.' && r3.headers.get('ratelimit-limit') === '2' && !r3.headers.get('x-ratelimit-limit'),

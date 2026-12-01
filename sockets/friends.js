@@ -5,6 +5,7 @@
  */
 const presence = require('../utils/presence');
 const friends = require('../utils/friends');
+const { fail } = require('../utils/errors');
 
 module.exports = function registerFriendHandlers(io) {
     friends.init(io);
@@ -16,11 +17,11 @@ module.exports = function registerFriendHandlers(io) {
         }
         socket.on('friends:invite', (data, ack) => {
             const reply = typeof ack === 'function' ? ack : () => { };
-            if (!user) return reply({ error: 'Freunde gibt es nur mit Anmeldung.' });
+            if (!user) return reply(fail('friends_login_needed'));
             const d = data && typeof data === 'object' ? data : {};
             Promise.resolve(friends.invite(user, d.userId, typeof d.joinCode === 'string' ? d.joinCode : ''))
                 .then(reply)
-                .catch(err => { console.error('[Friends] invite', err); reply({ error: 'Serverfehler' }); });
+                .catch(err => { console.error('[Friends] invite', err); reply(fail('server_error')); });
         });
     });
 };

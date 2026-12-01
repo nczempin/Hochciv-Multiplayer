@@ -12,11 +12,12 @@ const router = express.Router();
 const rateLimitLib = require('../utils/rateLimit');
 const { User, DeviceToken, sequelize } = require('../models');
 const push = require('../utils/push');
+const { fail } = require('../utils/errors');
 
 const MAX_DEVICES = 10;     // per user – the oldest drops out
 const TOKEN_RE = /^[A-Za-z0-9_:\-.]{20,512}$/;
 
-router.use(require('../utils/auth').requireLogin('Nicht angemeldet'));
+router.use(require('../utils/auth').requireLogin('not_logged_in'));
 router.use(rateLimitLib.perMinute(20));
 
 const tokenOf = req => {
@@ -38,7 +39,7 @@ async function ownerStillLoggedIn(device) {
 
 router.post('/token', async (req, res) => {
     const token = tokenOf(req);
-    if (!token) return res.status(400).json({ error: 'Ungültiges Token' });
+    if (!token) return res.status(400).json(fail('invalid_token'));
     const platform = 'android';     // the only app so far
     // One phone, one owner: the app unregisters the device when its user logs out. Another
     // account takes it over only once the login that registered it has ended – a token
@@ -49,7 +50,7 @@ router.post('/token', async (req, res) => {
         defaults: { token, platform, UserId: req.user.id, lastSeenAt: new Date(), sessionHash: hash },
     });
     if (!created && device.UserId !== req.user.id) {
-        if (await ownerStillLoggedIn(device)) return res.status(409).json({ error: 'Dieses Gerät ist noch mit einem anderen Konto angemeldet.' });
+        if (await ownerStillLoggedIn(device)) return res.status(409).json(fail('device_other_account'));
         await device.update({ UserId: req.user.id, platform, lastSeenAt: new Date(), sessionHash: hash });
     } else if (!created && (device.sessionHash !== hash || Date.now() - device.lastSeenAt > 60 * 1000)) {
         await device.update({ platform, lastSeenAt: new Date(), sessionHash: hash });
@@ -61,7 +62,7 @@ router.post('/token', async (req, res) => {
 
 router.delete('/token', async (req, res) => {
     const token = tokenOf(req);
-    if (!token) return res.status(400).json({ error: 'Ungültiges Token' });
+    if (!token) return res.status(400).json(fail('invalid_token'));
     await DeviceToken.destroy({ where: { token, UserId: req.user.id } });
     res.json({ ok: true });
 });

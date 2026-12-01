@@ -18,6 +18,7 @@ const { publicPlayers } = require('./live/players');
 const { processGameOverMmr } = require('./live/result');
 const { startGame } = require('./live/start');
 const { startTimers, stopTimers } = require('./live/timers');
+const { fail } = require('../utils/errors');
 
 // the event handlers by area, each called once per connection
 const AREAS = [require('./live/connect'), require('./live/lobby'), require('./live/play'), require('./live/chat')];
@@ -33,11 +34,11 @@ function on(socket, event, handler) {
         try {
             const r = handler(payload, reply);
             if (r && typeof r.catch === 'function') {
-                r.catch(err => { console.error(`[Socket] ${event} failed:`, err); reply({ error: 'Serverfehler' }); });
+                r.catch(err => { console.error(`[Socket] ${event} failed:`, err); reply(fail('server_error')); });
             }
         } catch (err) {
             console.error(`[Socket] ${event} failed:`, err);
-            reply({ error: 'Serverfehler' });
+            reply(fail('server_error'));
         }
     });
 }
@@ -66,7 +67,7 @@ module.exports = function registerHandlers(io) {
         c.on = (event, handler) => on(socket, event, handler);
         // an event only a seated player may send: the handler runs only when bound
         c.onPlayer = (event, handler) => c.on(event, (data, ack) =>
-            c.bound() ? handler(data, ack) : ack({ error: 'Nicht verbunden.' }));
+            c.bound() ? handler(data, ack) : ack(fail('not_connected')));
 
         for (const area of AREAS) area(c);
     });

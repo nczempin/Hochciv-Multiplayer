@@ -16,6 +16,7 @@ const {
     str, validPassword, issueCode, mayIssueCode, consumeCode, destroyOtherSessions,
 } = require('../utils/auth');
 const { disconnectSessions } = require('../utils/detachUser');
+const { fail } = require('../utils/errors');
 
 router.use(isAuthenticated, noBots);
 
@@ -43,10 +44,10 @@ router.post('/reauth', rateLimit, async (req, res) => {
     if (password && user.password_hash) ok = await bcrypt.compare(password, user.password_hash);
     else if (token && user.totpEnabled) {
         const wrong = await totp.checkLimited(user, token);      // limited per account (utils/totp.js)
-        if (wrong) return res.status(400).json({ error: wrong === 'Ungültiger Code' ? 'Ungültiger Code.' : wrong });
+        if (wrong) return res.status(400).json(wrong);
         ok = true;
     }
-    if (!ok) return res.status(400).json({ error: password ? 'Das Passwort ist falsch.' : 'Ungültiger Code.' });
+    if (!ok) return res.status(400).json(fail(password ? 'password_wrong' : 'invalid_code'));
     markAuthenticated(req);
     res.json({ ok: true });
 });
@@ -67,13 +68,13 @@ router.get('/recent-auth', async (req, res, next) => {
 // other provider.
 router.post('/unlink/:provider', rateLimit, async (req, res) => {
     const idField = { google: 'googleId', discord: 'discordId' }[req.params.provider];
-    if (!idField) return res.status(400).json({ error: 'Unbekannter Anbieter.' });
+    if (!idField) return res.status(400).json(fail('unknown_provider'));
     const user = await User.findByPk(req.user.id);
-    if (!user[idField]) return res.status(400).json({ error: 'Dieses Konto ist nicht verknüpft.' });
+    if (!user[idField]) return res.status(400).json(fail('account_not_linked'));
     const otherId = idField === 'googleId' ? user.discordId : user.googleId;
     const passkeys = await Passkey.count({ where: { UserId: user.id } });
     if (!user.password_hash && !otherId && !passkeys) {
-        return res.status(400).json({ error: 'Das ist deine einzige Anmeldemöglichkeit. Lege zuerst ein Passwort fest.' });
+        return res.status(400).json(fail('only_login_method'));
     }
     user[idField] = null;
     // a Discord account linked later must be switched on again (and pass the test message)
@@ -94,13 +95,13 @@ router.post('/update-password', rateLimit, passwordlessNeedsRecentAuth, async (r
     const { currentPassword, newPassword } = req.body;
     const user = await User.findByPk(req.user.id);
     if (user.password_hash && !currentPassword) {
-        return res.status(400).json({ error: 'Aktuelles und neues Passwort erforderlich.' });
+        return res.status(400).json(fail('passwords_required'));
     }
     if (!validPassword(newPassword)) {
-        return res.status(400).json({ error: `Das neue Passwort muss mindestens ${MIN_PASSWORD_LENGTH} Zeichen lang sein.` });
+        return res.status(400).json(fail('new_password_too_short', MIN_PASSWORD_LENGTH));
     }
     if (!(await checkCurrentPassword(user, currentPassword))) {
-        return res.status(400).json({ error: 'Das aktuelle Passwort ist falsch.' });
+        return res.status(400).json(fail('current_password_wrong'));
     }
 
     user.password_hash = await bcrypt.hash(newPassword, 10);
@@ -116,22 +117,22 @@ router.post('/update-password', rateLimit, passwordlessNeedsRecentAuth, async (r
 // Google/Discord (utils/oauth.js) and receive password resets.
 router.post('/update-email', rateLimit, passwordlessNeedsRecentAuth, async (req, res) => {
     const email = str(req.body.email, 254);
-    if (!email) return res.status(400).json({ error: 'Email erforderlich.' });
-    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Ungültige E-Mail-Adresse.' });
+    if (!email) return res.status(400).json(fail('email_required'));
+    if (!EMAIL_RE.test(email)) return res.status(400).json(fail('invalid_email'));
 
     const user = await User.findByPk(req.user.id);
     if (!(await checkCurrentPassword(user, req.body.currentPassword))) {
-        return res.status(400).json({ error: 'Bitte bestätige die Änderung mit deinem aktuellen Passwort.' });
+        return res.status(400).json(fail('confirm_with_password'));
     }
-    if (email === user.email) return res.status(400).json({ error: 'Das ist bereits deine E-Mail-Adresse.' });
+    if (email === user.email) return res.status(400).json(fail('same_email'));
 
     const existing = await User.findOne({ where: { email } });
     if (existing && existing.id !== user.id) {
-        return res.status(400).json({ error: 'Diese E-Mail wird bereits verwendet.' });
+        return res.status(400).json(fail('email_taken'));
     }
 
     if (!mayIssueCode(user, 'emailChangeCode')) {
-        return res.status(429).json({ error: 'Zu viele Codes angefordert. Bitte versuche es später erneut.' });
+        return res.status(429).json(fail('too_many_codes_requested'));
     }
     user.pendingEmail = email;
     const code = issueCode(user, 'emailChangeCode', 'emailChangeCodeExpiresAt', 30 * 60 * 1000); // 30 minutes
@@ -146,19 +147,19 @@ Dieser Code ist 30 Minuten gültig.`;
 // Update Email, step 2: the code from the mail to the new address
 router.post('/confirm-email', rateLimit, async (req, res) => {
     const code = str(req.body.code, 10);
-    if (!code) return res.status(400).json({ error: 'Code fehlt.' });
+    if (!code) return res.status(400).json(fail('code_missing'));
 
     const user = await User.findByPk(req.user.id);
-    if (!user.pendingEmail) return res.status(400).json({ error: 'Keine E-Mail-Änderung offen.' });
+    if (!user.pendingEmail) return res.status(400).json(fail('no_email_change'));
     const err = await consumeCode(user, 'emailChangeCode', 'emailChangeCodeExpiresAt', code);
-    if (err) return res.status(400).json({ error: err });
+    if (err) return res.status(400).json(err);
 
     // Someone may have taken the address in the meantime
     const existing = await User.findOne({ where: { email: user.pendingEmail } });
     if (existing && existing.id !== user.id) {
         user.pendingEmail = null;
         await user.save();
-        return res.status(400).json({ error: 'Diese E-Mail wird bereits verwendet.' });
+        return res.status(400).json(fail('email_taken'));
     }
 
     const oldEmail = user.email;
@@ -191,7 +192,7 @@ router.get('/history', async (req, res) => {
 router.get('/presets', (req, res) => res.json({ list: req.user.lobbyPresets || [], max: presets.MAX }));
 router.put('/presets', async (req, res) => {
     const list = presets.cleanList(req.body && req.body.list);
-    if (!list) return res.status(400).json({ error: `Höchstens ${presets.MAX} Vorlagen.` });
+    if (!list) return res.status(400).json(fail('too_many_presets', presets.MAX));
     req.user.lobbyPresets = list;
     req.user.changed('lobbyPresets', true);
     await req.user.save({ fields: ['lobbyPresets'] });
@@ -208,7 +209,7 @@ router.post('/terms', async (req, res) => {
         res.json({ ok: true });
     } catch (err) {
         console.error('[Account] Terms:', err.message);
-        res.status(500).json({ error: 'Das hat nicht geklappt. Bitte versuche es noch einmal.' });
+        res.status(500).json(fail('try_again'));
     }
 });
 
@@ -227,10 +228,10 @@ router.delete('/blocks/:key', async (req, res) => {
 router.post('/delete', rateLimit, requireRecentAuth, async (req, res) => {
     const user = await User.findByPk(req.user.id);
     if (str(req.body.confirm, 30) !== user.username) {
-        return res.status(400).json({ error: 'Bitte gib zur Bestätigung deinen Benutzernamen ein.' });
+        return res.status(400).json(fail('confirm_username'));
     }
     const error = await deleteAccount(user, { io: req.app.locals.io });
-    if (error) return res.status(400).json({ error });
+    if (error) return res.status(400).json(error);
     req.logout(() => {
         req.session.destroy(() => res.json({ ok: true }));
     });

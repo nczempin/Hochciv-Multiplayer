@@ -86,7 +86,7 @@ Object.assign(MP, {
     },
     setLobbyMap: function (map, author) {
         this.socket.emit('lobby:config', { mapKey: 'eigene', customMap: map }, res => {
-            if (res && res.error) return toast(TXS(res.error));
+            if (res && res.error) return toast(TXS(res));
             toast(author ? TX('Karte „%s" von %s gewählt.', map.name, author) : TX('Karte „%s" gewählt.', map.name));
         });
     },
@@ -102,13 +102,13 @@ Object.assign(MP, {
             return;
         }
         const m = typeof myMap === 'function' ? myMap(name) : null;
-        if (m) this.socket.emit('lobby:config', { mapKey: 'eigene', customMap: m }, res => { if (res && res.error) toast(TXS(res.error)); });
+        if (m) this.socket.emit('lobby:config', { mapKey: 'eigene', customMap: m }, res => { if (res && res.error) toast(TXS(res)); });
     },
     importCustomMap: function () {
         importMapFile(m => {
             const r = checkCustomMap(m);
             if (r.error) return;                      // importMapFile already says why
-            this.socket.emit('lobby:config', { mapKey: 'eigene', customMap: r.map }, res => { if (res && res.error) toast(TXS(res.error)); });
+            this.socket.emit('lobby:config', { mapKey: 'eigene', customMap: r.map }, res => { if (res && res.error) toast(TXS(res)); });
         });
     },
 
@@ -212,7 +212,7 @@ Object.assign(MP, {
         else body.appendChild(box);
     },
     rematch: function () {
-        this.socket.emit('session:rematch', {}, res => { if (res && res.error) toast(TXS(res.error)); });
+        this.socket.emit('session:rematch', {}, res => { if (res && res.error) toast(TXS(res)); });
     },
     /** The host started a rematch: leave the finished game for the lobby. Also the way back
      *  when the start failed during the placement or the Marathon draft (data.error, R-09). */
@@ -238,7 +238,7 @@ Object.assign(MP, {
         show('screen-menu');
         await this.showLobby();
         this.setMode(this.spectator ? 'watching' : 'waiting');
-        toast(data.error ? TXS(data.error) : TX('Revanche! Ihr seid zurück in der Lobby.'));
+        toast(data.error ? TXS(data) : TX('Revanche! Ihr seid zurück in der Lobby.'));
     },
 
     /** Lobby code and password in the game's header (spectators: the code only). */
@@ -781,7 +781,7 @@ Object.assign(MP, {
             get: () => this.gameConfig.playerBotFilter,
             set: f => {
                 if (this.lobbyIndex !== this.hostIndex) return;
-                this.socket.emit('lobby:config', { playerBotFilter: f }, res => { if (res && res.error) toast(TXS(res.error)); });
+                this.socket.emit('lobby:config', { playerBotFilter: f }, res => { if (res && res.error) toast(TXS(res)); });
             },
         };
     },
@@ -923,7 +923,7 @@ Object.assign(MP, {
         // Switching to "Eigene Karte" without a map yet: take the newest one from the library
         if (mapKey === 'eigene' && !this.gameConfig.customMap && typeof myMaps !== 'undefined' && myMaps[0])
             newConfig.customMap = myMaps[0];
-        this.socket.emit('lobby:config', newConfig, res => { if (res && res.error) toast(TXS(res.error)); });
+        this.socket.emit('lobby:config', newConfig, res => { if (res && res.error) toast(TXS(res)); });
     },
 
     updateLobbyPlayer: function () {
@@ -962,7 +962,7 @@ Object.assign(MP, {
                 body: JSON.stringify({ joinCode, password, player: { name, clientId: this.getClientId() } })
             });
             const data = await res.json();
-            if (!res.ok) return toast(data.error ? TXS(data.error) : TX('Fehler beim Beitritt.'));
+            if (!res.ok) return toast(data.error ? TXS(data) : TX('Fehler beim Beitritt.'));
 
             this.sessionId = data.sessionId;
             this.lobbyIndex = data.playerIndex;
@@ -977,7 +977,7 @@ Object.assign(MP, {
                 clientId: this.getClientId(),
                 password: this.password
             }, (ack) => {
-                if (ack.error) return toast(TXS(ack.error));
+                if (ack.error) return toast(TXS(ack));
                 if (ack.playerIndex !== undefined) this.lobbyIndex = ack.playerIndex;
 
                 this.active = true;
@@ -1035,7 +1035,7 @@ Object.assign(MP, {
             });
             info = await r.json();
             if (!r.ok) {
-                return modal(TX('Einladung'), `<div id="mp-invite"><p>${escHtml(info.error ? TXS(info.error) : TX('Fehler beim Beitritt.'))}</p>
+                return modal(TX('Einladung'), `<div id="mp-invite"><p>${escHtml(info.error ? TXS(info) : TX('Fehler beim Beitritt.'))}</p>
                     <p class="sub">${TX('Vielleicht ist das Spiel schon vorbei oder der Link unvollständig.')}</p>
                     <button class="btn wide primary" onclick="MP.showLobby('open')">${TX('Multiplayer')}</button>
                     <button class="btn wide ghost" onclick="closeModal()">${TX('Schließen')}</button></div>`);
@@ -1079,7 +1079,7 @@ Object.assign(MP, {
                 body: JSON.stringify({ joinCode, password, viewer: { name, clientId: this.getClientId() } })
             });
             const data = await res.json();
-            if (!res.ok) return toast(data.error ? TXS(data.error) : TX('Fehler beim Beitritt.'));
+            if (!res.ok) return toast(data.error ? TXS(data) : TX('Fehler beim Beitritt.'));
             // over already (#208) – fast bot games end before anyone clicks: the replay instead
             if (data.ended) {
                 if (data.gameId && data.replay) {
@@ -1098,7 +1098,7 @@ Object.assign(MP, {
             this.leaveAsync();          // a live lobby: no Rundenspiel open any more
             await this.connect();
             this.socket.emit('session:connect', { sessionId: this.sessionId, clientId: this.getClientId(), password }, ack => {
-                if (ack.error) return toast(TXS(ack.error));
+                if (ack.error) return toast(TXS(ack));
                 this.enterSession(ack);
             });
         } catch (e) {
@@ -1166,7 +1166,7 @@ Object.assign(MP, {
                 body: JSON.stringify({ config, host: { name, clientId: this.getClientId() } })
             });
             const data = await res.json();
-            if (!res.ok) return toast(data.error ? TXS(data.error) : TX('Fehler beim Hosten.'));
+            if (!res.ok) return toast(data.error ? TXS(data) : TX('Fehler beim Hosten.'));
 
             this.sessionId = data.sessionId;
             this.joinCode = data.joinCode;
@@ -1182,7 +1182,7 @@ Object.assign(MP, {
                 clientId: this.getClientId(),
                 password: this.password
             }, (ack) => {
-                if (ack.error) return toast(TXS(ack.error));
+                if (ack.error) return toast(TXS(ack));
                 if (ack.playerIndex !== undefined) this.lobbyIndex = ack.playerIndex;
                 this.active = true;
                 this.spectator = false;
@@ -1251,7 +1251,7 @@ Object.assign(MP, {
     },
     setPosition: function (v) {
         this.socket.emit('lobby:player:update', { pos: v === '' ? null : +v }, res => {
-            if (res && res.error) { toast(TXS(res.error)); if (this.renderLobby) this.renderLobby(); }
+            if (res && res.error) { toast(TXS(res)); if (this.renderLobby) this.renderLobby(); }
         });
     },
 
@@ -1303,7 +1303,7 @@ Object.assign(MP, {
     civDraftPick: function (id, ability) {
         const pool = $('mp-cd-pool');
         if (pool) pool.querySelectorAll('button').forEach(b => { b.disabled = true; });
-        const done = res => { if (res && res.error) { toast(TXS(res.error)); this.drawCivDraft(); } };
+        const done = res => { if (res && res.error) { toast(TXS(res)); this.drawCivDraft(); } };
         if (this.asyncId) this.socket.emit('async:civdraft', { id: this.asyncId, pick: id, ability: ability || null }, done);
         else this.socket.emit('civdraft:pick', { id, ability: ability || null }, done);
     },
@@ -1320,7 +1320,7 @@ Object.assign(MP, {
         return me && me.ready ? TX('Du bist bereit. Der Host startet das Spiel.') : TX('Wähle deine Nation und tippe auf „Ich bin bereit".');
     },
     setReady: function (ready) {
-        this.socket.emit('lobby:ready', { ready }, res => { if (res && res.error) toast(TXS(res.error)); });
+        this.socket.emit('lobby:ready', { ready }, res => { if (res && res.error) toast(TXS(res)); });
     },
     /** The host's start button: asks first when someone isn't ready yet. */
     startClick: function () {
@@ -1331,7 +1331,7 @@ Object.assign(MP, {
 
     startGame: function () {
         this.socket.emit('game:start', {}, (ack) => {
-            if (ack.error) toast(TXS(ack.error));
+            if (ack.error) toast(TXS(ack));
         });
     }
 });

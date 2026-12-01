@@ -65,7 +65,7 @@ const CHAT = {
             if (!res || !res.error) return;
             if (res.mute) this.setMute(res.mute);
             if (res.guest) { this.guest = true; this.render(); }
-            toast(TXS(res.error));
+            toast(TXS(res));
         };
         if (MP.asyncId) MP.socket.emit('async:chat', Object.assign({ id: MP.asyncId }, payload), done);
         else MP.socket.emit('chat:send', payload, done);
@@ -162,7 +162,7 @@ const CHAT = {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry),
             }).catch(() => null);
             const d = res ? await res.json().catch(() => ({})) : { error: 'Keine Verbindung zum Server.' };
-            if (!res || !res.ok) return toast(TXS(d.error || 'Serverfehler'));
+            if (!res || !res.ok) return toast(TXS(d.error ? d : 'Serverfehler'));
             this.blocks = d.list;
         } else {
             const list = this.localBlocks();
@@ -188,7 +188,7 @@ const CHAT = {
     // ── Reporting ────────────────────────────────────────────────────────────────────
     report: function (m, reason) {
         const done = res => {
-            if (res && res.error) return toast(TXS(res.error));
+            if (res && res.error) return toast(TXS(res));
             toast(TX('Danke! Ein Admin sieht sich die Nachricht an.'));
         };
         if (MP.asyncId) MP.socket.emit('async:report', { id: MP.asyncId, msgId: m.id, reason }, done);

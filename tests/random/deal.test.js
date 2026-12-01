@@ -45,7 +45,7 @@ const firstMover = g => g.seats[g.state.players[g.state.cur].slot];
     ok(ki.length === 1 && g.config.order.indexOf(ki[0].slot) === 3 && !ki[0].userId, 'the KI takes the last position');
     ok(firstMover(g).userId === 'h', 'the host moves first');
     ok(g.seats.every(s => s.ability), 'every seat has an ability');
-    ok(L.join(g, user(3)) === 'Das Spiel ist schon voll.', 'nobody joins a full game');
+    ok(L.join(g, user(3)).error === 'Das Spiel ist schon voll.', 'nobody joins a full game');
 }
 
 // ── 2. Without KI ────────────────────────────────────────────────────────────────

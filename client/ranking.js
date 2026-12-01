@@ -36,7 +36,7 @@
                 if (this.season) q.set('season', this.season);
                 const r = await fetch('/api/seasons/leaderboard?' + q, { credentials: 'same-origin' });
                 d = await r.json();
-                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d.error) : T('Fehler'));
+                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d) : T('Fehler'));
             } catch (e) {
                 const box = $('rk-box');
                 if (box) box.innerHTML = `<p class="sub error">${esc(e.message)}</p>`;
@@ -95,7 +95,7 @@
             try {
                 const r = await fetch('/api/async/ladder' + (version ? '?version=' + encodeURIComponent(version) : ''), { credentials: 'same-origin' });
                 d = await r.json();
-                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d.error) : T('Fehler'));
+                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d) : T('Fehler'));
             } catch (e) {
                 d = { error: e.message };
             }

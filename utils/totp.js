@@ -1,4 +1,5 @@
 const { generateSecret, generateURI, verifySync, createGuardrails } = require('otplib');
+const { fail } = require('./errors');
 
 // otplib v12 created 10-byte secrets; v13 rejects anything under 16 bytes by default.
 // Accept the old size so authenticator apps set up before the upgrade keep working.
@@ -35,7 +36,7 @@ const LOCK_MS = 15 * 60 * 1000;
  */
 async function checkLimited(user, token) {
     const { sequelize } = require('../models');
-    const LOCKED = 'Zu viele falsche Codes. Versuche es in 15 Minuten erneut.';
+    const LOCKED = fail('too_many_wrong_codes');
     // Count the attempt in the database first, in one statement: parallel guesses each get their
     // own number, so no more than MAX_ATTEMPTS are checked before the lock. A locked account
     // returns no row.
@@ -54,7 +55,7 @@ async function checkLimited(user, token) {
         return null;
     }
     if (rows[0].n >= MAX_ATTEMPTS) { await lock(); return LOCKED; }
-    return 'Ungültiger Code';
+    return fail('invalid_code');
 }
 
 module.exports = { newSecret, keyUri, checkToken, checkUserToken, checkLimited, MAX_ATTEMPTS };

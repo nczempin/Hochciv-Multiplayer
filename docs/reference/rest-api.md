@@ -2,7 +2,7 @@
 
 # REST API
 
-All endpoints take and return JSON (request body limit 20 KB). Logins are cookie sessions (Passport); the Android app sends the same cookie. Errors come back as `{ error: "<German message>" }` with a 4xx/5xx status; the client translates them ([Languages](../development/languages.md)).
+All endpoints take and return JSON (request body limit 20 KB). Logins are cookie sessions (Passport); the Android app sends the same cookie. Errors come back as `{ code, error, args? }`: `code` a fixed name (`game_not_found`, `not_your_turn`, …), `error` its German text with the placeholders filled from `args` (all codes and texts: `client/errors.js`; `rule` is a refusal of the game engine in its own words, the text in `args[0]`), with a 4xx/5xx status; the client translates them by the code ([Languages](../development/languages.md)).
 
 **Access** column: *public* – no login; *login* – any logged-in account; *recent* – login plus a re-confirmation within the last 10 minutes (`POST /api/account/reauth`); *admin* / *superadmin* – that role. Changing requests (POST, PUT, PATCH, DELETE) from a web page must pass the [origin check](security.md#origin-check). Most routes are rate-limited.
 
@@ -13,7 +13,7 @@ All endpoints take and return JSON (request body limit 20 KB). Logins are cookie
 | POST | `/register` | public | Create an account (username, password, e-mail); sends an activation code. Refused while registration is off. A taken username is refused; a taken e-mail address gets the same answer as a new one (its owner gets a note instead of a code). |
 | POST | `/activate` | public | Activate with the e-mailed code |
 | POST | `/login` | public | Username + password. With 2FA, answers which second factors are needed. |
-| POST | `/bot` | public | Bot account login: `{ token }` or `Authorization: Bearer <token>` → session ([Bot accounts](bot-accounts.md)). A bot suspended for running into the [limits per account](security.md#limits) gets `403` with `{ error, code: 'suspended', retryAfter }` and a `Retry-After` header |
+| POST | `/bot` | public | Bot account login: `{ token }` or `Authorization: Bearer <token>` → session ([Bot accounts](bot-accounts.md)). A bot suspended for running into the [limits per account](security.md#limits) gets `403` with `{ code: 'suspended', error, retryAfter }` and a `Retry-After` header |
 | POST | `/bot/arena` | bot | The bot's own program takes it into the [correspondence arena](rundenspiele.md#arena) or out: `{ arenaLadderOptIn: true/false }` → the same. For a bot, `/me` has `arenaLadderOptIn` |
 | POST | `/login/email-otp/request` | public | Send the e-mail code (second factor) |
 | POST | `/login/email-otp/verify` | public | Check the e-mail code |
@@ -112,7 +112,7 @@ The `clientId` is a secret the browser generates and keeps; the game itself then
 | POST | `/:id/invite` | Invite a player by username (a bot account only when the game takes one more player-bot and its bot filter lets this bot in). One e-mail per invitation: again while it is open → `{ ok, already }` without a mail; a declined one can be renewed once a day |
 | POST | `/:id/decline` | Decline an invitation |
 
-These routes count against the [limits per account](security.md#limits): `GET /` 6 times a minute for a bot, 30 for a person (a `304` for `If-None-Match` is not counted); every other call of a bot 30 a minute. Over a limit a call is first held back for up to 2 seconds, then refused with `429`, a `Retry-After` header and `{ error, code: 'rate_limited', retryAfter }` (`403` with `code: 'suspended'` for a suspended bot). Creating (`POST /`) and joining (`POST /:id/join`) answer `400` with `code: 'too_many_games'` when the bots of one owner already have 60 running Rundenspiele, 5 open lobbies or 20 new games in the last hour.
+These routes count against the [limits per account](security.md#limits): `GET /` 6 times a minute for a bot, 30 for a person (a `304` for `If-None-Match` is not counted); every other call of a bot 30 a minute. Over a limit a call is first held back for up to 2 seconds, then refused with `429`, a `Retry-After` header and `{ code: 'rate_limited', error, retryAfter }` (`403` with `code: 'suspended'` for a suspended bot). Creating (`POST /`) and joining (`POST /:id/join`) answer `400` with `code: 'too_many_games'` when the bots of one owner already have 60 running Rundenspiele, 5 open lobbies or 20 new games in the last hour.
 
 Playing the opened game: [Socket.IO events → Rundenspiele](socket-events.md#rundenspiele). Rules: [Rundenspiele](rundenspiele.md).
 

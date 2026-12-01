@@ -43,7 +43,7 @@
                 headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ list }),
             });
             const d = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d.error) : tx('Speichern fehlgeschlagen'));
+            if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d) : tx('Speichern fehlgeschlagen'));
             this.list = d.list;
         },
 
@@ -103,7 +103,7 @@
             c.kiCount = cnt.ki;
             c.noKi = false;
             MP.socket.emit('lobby:config', c, res => {
-                if (res && res.error) toast(TXS(res.error));
+                if (res && res.error) toast(TXS(res));
                 else toast(tx('Vorlage geladen.'));
             });
         },

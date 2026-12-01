@@ -42,7 +42,7 @@ ok(Bots.botLimitOf({ role: 'admin' }) === Infinity && Bots.botLimitOf({ role: 'b
 
 // the middleware
 {
-    const mw = roles.requireCapability('admin.view', 'Nur für Administratoren');
+    const mw = roles.requireCapability('admin.view', 'admin_only');
     const run = user => {
         let out = null;
         const res = { status: s => ({ json: b => { out = [s, b]; } }) };
@@ -51,7 +51,7 @@ ok(Bots.botLimitOf({ role: 'admin' }) === Infinity && Bots.botLimitOf({ role: 'b
     };
     ok(run({ role: 'reviewadmin' }) === 'next', 'CQ-04 requireCapability lets the review admin in');
     const r = run({ role: 'botcreator' });
-    ok(r[0] === 403 && r[1].error === 'Nur für Administratoren', 'CQ-04 requireCapability: 403 with the German message');
+    ok(r[0] === 403 && r[1].code === 'admin_only' && r[1].error === 'Nur für Administratoren', 'CQ-04 requireCapability: 403 with the error of the code');
     ok(run(null)[0] === 403, 'CQ-04 requireCapability: not logged in → 403');
 }
 

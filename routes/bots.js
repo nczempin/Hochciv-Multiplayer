@@ -20,6 +20,7 @@ const Bots = require('../utils/bots');
 const { deleteAccount } = require('../utils/deleteAccount');
 const { detachUser } = require('../utils/detachUser');
 const { USERNAME_RE, isAuthenticated, noBots, requireRecentAuth, str, destroyOtherSessions } = require('../utils/auth');
+const { fail } = require('../utils/errors');
 
 const router = express.Router();
 router.use(isAuthenticated, noBots);
@@ -55,7 +56,7 @@ const managedBotWhere = req => ({
 async function managedBot(req, res) {
     const bot = await User.findOne({ where: managedBotWhere(req) }).catch(() => null);
     if (!bot) {
-        res.status(404).json({ error: 'Bot nicht gefunden.' });
+        res.status(404).json(fail('bot_not_found'));
         return null;
     }
     return bot;
@@ -80,10 +81,10 @@ router.get('/', async (req, res) => {
 });
 
 router.post('/', rateLimit, requireRecentAuth, async (req, res) => {
-    if (!Bots.canCreateBots(req.user)) return res.status(403).json({ error: 'Du darfst keine Bots erstellen.' });
+    if (!Bots.canCreateBots(req.user)) return res.status(403).json(fail('bots_not_allowed'));
     const username = str(req.body.username, 30);
     if (!username || !USERNAME_RE.test(username)) {
-        return res.status(400).json({ error: 'Benutzername: 3–30 Zeichen, nur Buchstaben, Ziffern, _ und -.' });
+        return res.status(400).json(fail('username_format'));
     }
     const { token, hash } = Bots.newToken();
     const bot = await sequelize.transaction(async transaction => {
@@ -96,8 +97,8 @@ router.post('/', rateLimit, requireRecentAuth, async (req, res) => {
             ownerId: owner.id, botTokenHash: hash, notifyEmail: false, notifyPush: false,
         }, { transaction });
     });
-    if (bot === 'taken') return res.status(400).json({ error: 'Dieser Benutzername ist schon vergeben.' });
-    if (!bot) return res.status(400).json({ error: 'Du hast schon so viele Bots, wie du haben darfst.' });
+    if (bot === 'taken') return res.status(400).json(fail('username_taken'));
+    if (!bot) return res.status(400).json(fail('too_many_bots'));
     console.log(`[Bots] ${req.user.username} created bot ${bot.username} (${bot.id}).`);
     res.json({ bot: botJson(bot, req.user), token });
 });
@@ -108,22 +109,22 @@ router.post('/:id/description', rateLimit, async (req, res) => {
     const input = req.body?.description;
     const text = typeof input === 'string' ? input.trim() : null;
     if (text === null || [...text].length > BOT_DESCRIPTION_MAX_LENGTH) {
-        return res.status(400).json({ error: `Die Beschreibung muss ein Text mit höchstens ${BOT_DESCRIPTION_MAX_LENGTH} Zeichen sein.` });
+        return res.status(400).json(fail('description_too_long', BOT_DESCRIPTION_MAX_LENGTH));
     }
-    if (text.includes('\0')) return res.status(400).json({ error: 'Die Beschreibung enthält ein ungültiges Zeichen.' });
+    if (text.includes('\0')) return res.status(400).json(fail('description_invalid_char'));
     const description = text || null;
     // Check ownership at the write too, in case the bot was handed over since the lookup.
     const [updated] = await User.update({ botDescription: description }, { where: managedBotWhere(req) });
-    if (!updated) return res.status(404).json({ error: 'Bot nicht gefunden.' });
+    if (!updated) return res.status(404).json(fail('bot_not_found'));
     res.json({ description });
 });
 
 // The bot ladder of the Rundenspiele (async/ladder.js): the owner opts the bot in or out
 router.post('/:id/ladder-opt-in', rateLimit, async (req, res) => {
     const optedIn = req.body?.arenaLadderOptIn;
-    if (typeof optedIn !== 'boolean') return res.status(400).json({ error: 'Ungültige Aktion.' });
+    if (typeof optedIn !== 'boolean') return res.status(400).json(fail('invalid_action'));
     const [updated] = await User.update({ arenaLadderOptIn: optedIn }, { where: managedBotWhere(req) });
-    if (!updated) return res.status(404).json({ error: 'Bot nicht gefunden.' });
+    if (!updated) return res.status(404).json(fail('bot_not_found'));
     res.json({ arenaLadderOptIn: optedIn });
 });
 
@@ -144,10 +145,10 @@ router.post('/:id/transfer', rateLimit, requireRecentAuth, async (req, res) => {
     if (!bot) return;
     const name = str(req.body.username, 30);
     const to = name ? await User.findOne({ where: { username: name, accountType: 'human' } }) : null;
-    if (!to) return res.status(404).json({ error: 'Benutzer nicht gefunden.' });
-    if (to.id === bot.ownerId) return res.status(400).json({ error: 'Dieser Bot gehört schon diesem Benutzer.' });
-    if (!Bots.canCreateBots(to)) return res.status(400).json({ error: 'Dieser Benutzer darf keine Bots besitzen.' });
-    if ((await countBots(to.id)) >= Bots.botLimitOf(to)) return res.status(400).json({ error: 'Dieser Benutzer hat schon so viele Bots, wie er haben darf.' });
+    if (!to) return res.status(404).json(fail('user_not_found'));
+    if (to.id === bot.ownerId) return res.status(400).json(fail('bot_already_owned'));
+    if (!Bots.canCreateBots(to)) return res.status(400).json(fail('user_no_bots'));
+    if ((await countBots(to.id)) >= Bots.botLimitOf(to)) return res.status(400).json(fail('user_too_many_bots'));
     const from = bot.ownerId;
     bot.ownerId = to.id;
     await bot.save();
@@ -159,7 +160,7 @@ router.delete('/:id', rateLimit, requireRecentAuth, async (req, res) => {
     const bot = await managedBot(req, res);
     if (!bot) return;
     const error = await deleteAccount(bot, { io: req.app.locals.io, byAdmin: bot.ownerId === req.user.id ? null : req.user.username });
-    if (error) return res.status(400).json({ error });
+    if (error) return res.status(400).json(error);
     res.json({ ok: true });
 });
 

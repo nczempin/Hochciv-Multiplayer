@@ -28,6 +28,8 @@ const SOCKET_IO = '<script src="/socket.io/socket.io.min.js"></script>';
 // Multiplayer texts in the player's language – before profile.js and mp.js, which use them
 // Shared client helpers (client/util.js: MPUtil.esc, MPUtil.api) – first, every script below uses them
 const UTIL = '<script src="/client/util.js"></script>';
+// The server's error texts by code (client/errors.js, CQ-32) – before client/i18n.js, which translates them
+const ERRORS_JS = '<script src="/client/errors.js"></script>';
 const I18N = '<script src="/client/i18n.js"></script>';
 // The game log in the player's language (after client/i18n.js, before mp.js, which uses it)
 const LOGTEXT_JS = '<script src="/client/logtext.js"></script>';
@@ -105,7 +107,7 @@ function patch(html, dir) {
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
     // The order the scripts load in. A missing tag goes right after the nearest one before it on
     // the page (or before the nearest one after it), so a partly patched page keeps this order.
-    const ORDER = [SOCKET_IO, UTIL, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, MP_LOBBY, MP_GAME, MP_ASYNC, MP_UI, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
+    const ORDER = [SOCKET_IO, UTIL, ERRORS_JS, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, MP_LOBBY, MP_GAME, MP_ASYNC, MP_UI, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
     ORDER.forEach((tag, i) => {
         if (html.includes(tag)) return;
         const prev = ORDER.slice(0, i).reverse().find(t => html.includes(t));

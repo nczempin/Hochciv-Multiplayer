@@ -27,7 +27,7 @@ const MAPACCOUNT = {
         if (body !== undefined) Object.assign(opts, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const res = await fetch(`${MP.serverUrl}/api/maps${path}`, opts);
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error ? TXS(data.error) : TX('Fehler'));
+        if (!res.ok) throw new Error(data.error ? TXS(data) : TX('Fehler'));
         return data;
     },
     syncedKey: function () { return 'hochciv.maps.synced.' + this.userId; },
@@ -133,7 +133,7 @@ const ASYNC = {
             ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'include' }
             : { cache: 'no-cache', credentials: 'include' });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error ? TXS(data.error) : TX('Fehler'));
+        if (!res.ok) throw new Error(data.error ? TXS(data) : TX('Fehler'));
         return data;
     },
 
@@ -236,7 +236,7 @@ const ASYNC = {
             const data = await r.json().catch(() => ({}));
             if (r.ok) return toast(on ? TX('Discord-Nachrichten an.') : TX('Discord-Nachrichten aus.'));
             if (box) box.checked = !on;
-            const msg = data.error ? TXS(data.error) : TX('Speichern fehlgeschlagen');
+            const msg = data.error ? TXS(data) : TX('Speichern fehlgeschlagen');
             if (!hint) return toast(msg);
             hint.textContent = msg + ' ';
             if (data.invite && /^https:\/\//.test(data.invite)) {
@@ -578,14 +578,14 @@ const ASYNC = {
         if (!(await this.requireLogin())) return;
         await MP.connect();
         MP.socket.emit('async:open', { id }, res => {
-            if (res && res.error === 'Bitte anmelden.' && MP.user && !this._retried) {
+            if (res && res.code === 'please_log_in' && MP.user && !this._retried) {
                 // the socket was opened before logging in – reconnect with the session cookie
                 this._retried = true;
                 MP.socket.disconnect(); MP.socket = null;
                 return this.open(id);
             }
             this._retried = false;
-            if (!res || res.error) return toast(res && res.error ? TXS(res.error) : TX('Fehler'));
+            if (!res || res.error) return toast(res && res.error ? TXS(res) : TX('Fehler'));
             if (ASYNC.switchVersion(id, res.view.engine)) return;
             this.enter(res.view);
         });
@@ -764,7 +764,7 @@ const ASYNC = {
         if (!st) return;
         if (st.cell == null) return toast(TX('Erst die Hauptstadt setzen.'));
         MP.socket.emit('async:place', { id: MP.asyncId, o: st.o, cell: st.cell }, res => {
-            if (res && res.error) return toast(TXS(res.error));
+            if (res && res.error) return toast(TXS(res));
             toast(TX('Startplättchen gelegt.'));
         });
     },

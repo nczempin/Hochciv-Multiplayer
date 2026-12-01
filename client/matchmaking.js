@@ -49,7 +49,7 @@ const MATCH = {
         if (!MP.user) { toast(TX('Für gewertete Spiele musst du angemeldet sein.')); return MP.showAuthModal(); }
         await MP.connect();
         MP.socket.emit('match:join', { allowBots: this.allowBots() }, res => {
-            if (res && res.error) return toast(TXS(res.error));
+            if (res && res.error) return toast(TXS(res));
             this.state = 'queue';
             this.status = { waiting: 0, window: 100, queued: res.queued || 1, at: Date.now() };
             this.render();
@@ -72,7 +72,7 @@ const MATCH = {
     accept: function () {
         if (!this.found) return;
         MP.socket.emit('match:accept', { matchId: this.found.matchId }, res => {
-            if (res && res.error) { toast(TXS(res.error)); return this.stop(true); }
+            if (res && res.error) { toast(TXS(res)); return this.stop(true); }
             this.state = 'accepted';
             this.render();
         });
@@ -90,7 +90,7 @@ const MATCH = {
         MP.leaveAsync();                // found while a Rundenspiel was open: leave it for the lobby
         await MP.showLobby();
         MP.socket.emit('session:connect', { sessionId: r.sessionId, clientId: r.clientId, password: r.password }, ack => {
-            if (!ack || ack.error) return toast(TXS((ack && ack.error) || TX('Fehler')));
+            if (!ack || ack.error) return toast(ack ? TXS(ack) : TX('Fehler'));
             MP.enterSession(ack);
             toast(TX('Alle haben bestätigt – das Spiel startet, sobald alle da sind.'));
         });

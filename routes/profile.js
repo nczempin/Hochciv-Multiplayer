@@ -17,6 +17,7 @@ const { badgesOf } = require('../utils/badges');
 const GamePlayers = require('../utils/gameplayers');
 const Facts = require('../utils/facts');
 const CivNames = require('../utils/civnames');
+const { fail } = require('../utils/errors');
 
 const router = express.Router();
 const PAGE = 30;
@@ -91,11 +92,11 @@ function gameEntry(g, userId) {
 
 router.get('/:userId', limit, async (req, res) => {
     const userId = req.params.userId;
-    if (!UUID_RE.test(userId)) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
+    if (!UUID_RE.test(userId)) return res.status(404).json(fail('player_not_found'));
     const user = await User.findByPk(userId, {
         attributes: ['id', 'username', 'mmr', 'gamesPlayed', 'avatarUrl', 'createdAt', 'accountType', 'ownerId', 'botDescription'],
     });
-    if (!user) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
+    if (!user) return res.status(404).json(fail('player_not_found'));
     // a bot account shows who runs it (utils/bots.js)
     const owner = user.accountType === 'bot' && user.ownerId
         ? await User.findByPk(user.ownerId, { attributes: ['id', 'username'] }) : null;

@@ -49,7 +49,7 @@ function sendIndices(io, session) {
  * watching – the lobby, then the next game.
  */
 function emitRematch(io, session, error) {
-    const msg = { hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, error };
+    const msg = { hostIndex: session.hostIndex, players: publicPlayers(session), gameConfig: session.gameConfig, ...error };
     session.players.forEach((p, i) => {
         if (p.socketId) io.to(p.socketId).emit('session:rematch', { playerIndex: i, ...msg });
     });

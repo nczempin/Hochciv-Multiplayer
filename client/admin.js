@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const fail = async res => {
         const err = res ? await res.json().catch(() => ({})) : {};
-        alert(tx('Fehler: %s', err.error ? txs(err.error) : tx('Unbekannt')));
+        alert(tx('Fehler: %s', err.error ? txs(err) : tx('Unbekannt')));
     };
 
     // --- Overview: metrics, global switches, lobbies ---
@@ -148,7 +148,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const data = await res.json().catch(() => ({}));
         msg.hidden = false;
         msg.classList.toggle('error', !res.ok);
-        if (!res.ok) { msg.textContent = txs(data.error || 'Fehler'); return; }
+        if (!res.ok) { msg.textContent = txs(data.error ? data : 'Fehler'); return; }
         input.value = data.discordInvite || '';
         msg.textContent = data.discordInvite ? tx('Gespeichert.') : tx('Entfernt – der Discord-Knopf ist ausgeblendet.');
     };
@@ -635,7 +635,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             word: input.value, kind: document.getElementById('admin-word-kind').value, match: document.getElementById('admin-word-match').value,
         }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};
-        if (!res || !res.ok) return wordMsg(data.error ? txs(data.error) : tx('Netzwerkfehler.'), false);
+        if (!res || !res.ok) return wordMsg(data.error ? txs(data) : tx('Netzwerkfehler.'), false);
         input.value = '';
         wordMsg(tx('Gespeichert. Der Filter gilt sofort.'), true);
         renderAdminWords(data.list || []);
@@ -749,7 +749,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 loadOAuthConfig();
             } else {
                 const err = await res.json();
-                msg.textContent = txs(err.error || 'Fehler beim Speichern.');
+                msg.textContent = txs(err.error ? err : 'Fehler beim Speichern.');
                 msg.style.color = 'var(--red)';
             }
         } catch (e) {

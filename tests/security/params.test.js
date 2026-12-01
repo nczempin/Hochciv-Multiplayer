@@ -27,7 +27,7 @@ const cap = S.cities.find(x => x.owner === pi && x.cap);
 for (let i = 0; i < 2; i++) S.armies.push({ id: S.nextId++, owner: pi, r: cap.r, c: cap.c, mp: 3, born: S.round - 1 });
 const [army, army2] = S.armies.filter(a => a.owner === pi);
 const r = army.r, c = army.c;
-const isParamErr = e => typeof e === 'string' && e.startsWith('Ungültiger Parameter');
+const isParamErr = e => !!e && e.code === 'invalid_parameter';
 
 for (const [label, p] of [
     ["string r", { armyId: army.id, r: String(r + 1), c }],
@@ -39,7 +39,7 @@ for (const [label, p] of [
     ["c off the map", { armyId: army.id, r, c: S.map.rows[r].length }],
 ]) {
     const err = adapter.applyAction(S, pi, 'moveArmy', p);
-    check(isParamErr(err), `${label} refused (${err})`);
+    check(isParamErr(err), `${label} refused (${JSON.stringify(err)})`);
 }
 check(typeof army.r === 'number' && typeof army.c === 'number', 'army coordinates still numbers');
 // a free neighbour tile both armies can reach
@@ -51,7 +51,7 @@ check(!isParamErr(err), `numeric move passes the parameter check (${err || 'ok'}
 if (!err) {
     const err2 = adapter.applyAction(S, pi, 'moveArmy', { armyId: army2.id, r: target[0], c: target[1] });
     const stacked = S.armies.filter(a => a.r === target[0] && a.c === target[1]).length;
-    console.log(`      second army onto the same tile: ${err2 || 'ok'} (${stacked} on the tile)`);
+    console.log(`      second army onto the same tile: ${err2 ? err2.error : 'ok'} (${stacked} on the tile)`);
 }
 check(isParamErr(adapter.applyAction(S, pi, 'buildRoad', { r, c, target: '2' })), 'buildRoad target "2" refused');
 
