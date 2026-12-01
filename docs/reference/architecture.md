@@ -54,7 +54,11 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 | Path | Purpose |
 |---|---|
 | `HochCiv/`, `HochCiv-v112/`, `HochCiv-v108/`, `HochCiv-v107/` | The game (current version, and the old versions for Rundenspiele started on them) |
-| `mp.js` | Multiplayer client injected into the game: hooks the game's actions, lobby, login, Rundenspiele, HUD, spectators, end screen |
+| `mp.js` | Multiplayer client injected into the game, first part: helpers (`TX`, `OLD_VERSIONS`), state, socket, HUD, spectators, turn clock, end-of-game summary. The other parts add to the same `MP` and load right after it (`inject.js`) |
+| `client/mp/lobby.js` | The live lobby: players, seats, settings, invites, start |
+| `client/mp/game.js` | The hooks into the game: patched `redraw`/`endTurn`/…, `ACTIONS` (which game functions are sent to the server) |
+| `client/mp/async.js` | Rundenspiele (`ASYNC`) and the map account (`MAPACCOUNT`) |
+| `client/mp/ui.js` | Main menu: login bar, multiplayer hub, legal footer, site settings, language switch |
 | `client/i18n.js` | English texts of everything the server adds ([Languages](../development/languages.md)) |
 | `client/chat.js` | In-game chat panel |
 | `client/stats.js`, `client/replay.js` | Post-game statistics, replay viewer (`?replay=<id>`) |

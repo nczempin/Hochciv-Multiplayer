@@ -22,7 +22,7 @@ The game in `HochCiv/` is upstream [timooom-hash/Hochciv](https://github.com/tim
    (cd ../Hochciv && git archive multiplayer-on-v<new>) | tar -x -C HochCiv
    ```
    `git status` should then show only the game files that changed upstream.
-6. **Check the server side.** If upstream added a rule file that the server needs, add it to `FILES` in `engine-adapter.js` (DOM-only files such as `firstgame.js` and `js/ui/*.js` are not loaded there). If upstream renames an action function (v103: `buyTile` → `claimTile`), add it to `ACTIONS` in `mp.js` and to the action switch in `engine-adapter.js`, keeping the old one for the kept versions.
+6. **Check the server side.** If upstream added a rule file that the server needs, add it to `FILES` in `engine-adapter.js` (DOM-only files such as `firstgame.js` and `js/ui/*.js` are not loaded there). If upstream renames an action function (v103: `buyTile` → `claimTile`), add it to `ACTIONS` in `client/mp/game.js` and to the action switch in `engine-adapter.js`, keeping the old one for the kept versions.
 7. **Server tests** against the local Docker setup ([Testing](testing.md)): at least `tests/mobile`, `tests/layout`, `tests/i18n`, plus the game-flow tests (`match`, `replay`, `rematch`, `summary`, `spectators`, `admin/running-games`). The mobile layer relies on ids, classes and functions of the game, so `tests/mobile/mobile.test.js` must pass after **every** game update.
 8. Commit, PR into `development`, test on staging ([Branches and release flow](release-flow.md)).
 

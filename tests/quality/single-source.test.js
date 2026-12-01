@@ -38,7 +38,8 @@ function cq02() {
     // no literal copies left
     const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
     const copies = [
-        ['mp.js', /WIN_FACTOR:\s*\d|TURN_TIMES:\s*\[|MAX_RANKED_EMPIRES:\s*\d|RESIGN_MMR:\s*\d/],
+        ...['mp.js', ...fs.readdirSync(path.join(ROOT, 'client/mp')).map(f => 'client/mp/' + f)]
+            .map(f => [f, /WIN_FACTOR:\s*\d|TURN_TIMES:\s*\[|MAX_RANKED_EMPIRES:\s*\d|RESIGN_MMR:\s*\d/]),
         ...['sockets/game.js', ...fs.readdirSync(path.join(ROOT, 'sockets/live')).map(f => 'sockets/live/' + f)]
             .map(f => [f, /\[0, 60, 120, 180, 300, 600\]|ranked: 'schwer'|mmr \|\| 1000/]),
         ['utils/presets.js', /\[0, 60, 120, 180, 300, 600\]/],

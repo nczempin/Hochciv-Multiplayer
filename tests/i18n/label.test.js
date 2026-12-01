@@ -31,7 +31,8 @@ I.tr('Ein Satz ohne Übersetzung');
 ok(I.missing().includes('Ein Satz ohne Übersetzung'), 'tr() still reports what is missing');
 
 // every place that shows "waiting for" uses label()
-for (const f of ['mp.js', 'client/admin.js']) {
+const MP_PARTS = ['mp.js', ...fs.readdirSync(path.join(__dirname, '..', '..', 'client', 'mp')).map(f => 'client/mp/' + f)];
+for (const f of [...MP_PARTS, 'client/admin.js']) {
     const bad = read(f).split(/\r?\n/).map((l, i) => [l, i + 1]).filter(([l]) => /waitingFor/.test(l) && /\b(TXS|txs|HC_I18N\.tr)\(/.test(l));
     ok(!bad.length, `${f}: "waiting for" through label()`, bad.map(([, n]) => 'line ' + n).join(', '));
 }
