@@ -11,7 +11,11 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
-const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+// a folder: all its files (sockets/live: the areas of sockets/game.js, CQ-09)
+const src = f => (fs.statSync(path.join(ROOT, f)).isDirectory()
+    ? fs.readdirSync(path.join(ROOT, f)).map(n => src(f + '/' + n)).join('\n')
+    : fs.readFileSync(path.join(ROOT, f), 'utf8'));
+const live = () => src('sockets/game.js') + '\n' + src('sockets/live');
 
 let failed = 0;
 const ok = (cond, name, info) => {
@@ -42,7 +46,7 @@ function cq22() {
     ok(cfg.kiCount === 7 && cfg.turnTime === 300 && payload.kiCount === 9, 'CQ-22 updateConfig stores the checked copy');
     sessions.removeSession(r.sessionId);
 
-    const g = src('sockets/game.js');
+    const g = live();
     const handler = g.slice(g.indexOf("'lobby:config'"), g.indexOf("'lobby:player:update'"));
     ok(!/newConfig\.\w+ = /.test(handler) && (handler.match(/emit\('lobby:player:updated'/g) || []).length === 1,
         'CQ-22 lobby:config writes nothing into the payload and emits one player update');
@@ -50,7 +54,7 @@ function cq22() {
 
 // ── CQ-24 ────────────────────────────────────────────────────────────────────
 function cq24() {
-    const files = ['sessions.js', 'sockets/game.js'];
+    const files = ['sessions.js', 'sockets/game.js', ...fs.readdirSync(path.join(ROOT, 'sockets/live')).map(f => 'sockets/live/' + f)];
     const stacked = [];
     for (const f of files) {
         const lines = src(f).split(/\r?\n/);
@@ -59,7 +63,7 @@ function cq24() {
     ok(!stacked.length, 'CQ-24 no JSDoc block right after another', stacked.join(', '));
 
     // a header and the first code after it (comment lines between them are part of the header)
-    const g = src('sockets/game.js');
+    const g = live();
     const after = header => {
         const i = g.indexOf(header);
         if (i === -1) return '';
@@ -88,13 +92,13 @@ function cq25() {
     ok(!Object.keys(io).some(k => k.startsWith('__')), 'CQ-25 the timers are not kept on the io object');
     ok(typeof game.stopTimers === 'function', 'CQ-25 stopTimers for tests');
     game.stopTimers();
-    ok(!/io\.__\w+Interval/.test(src('sockets/game.js')), 'CQ-25 no io.__*Interval left');
+    ok(!/io\.__\w+Interval/.test(live()), 'CQ-25 no io.__*Interval left');
 }
 
 // ── CQ-26 ────────────────────────────────────────────────────────────────────
 function cq26() {
-    const g = src('sockets/game.js');
-    const fn = g.slice(g.indexOf('async function processGameOverMmr('), g.indexOf('async function convertAllOnShutdown('));
+    const g = live();
+    const fn = src('sockets/live/result.js');
     const loop = fn.slice(fn.indexOf('for (let i = 0; i < session.players.length'), fn.indexOf('playersData.push'));
     ok(/processGameOverMmr\(session, io, isRanked = false\)/.test(fn) && !/\.over\b/.test(loop) && /seatResult\(/.test(loop),
         'CQ-26 processGameOverMmr: S.over only through seatResult, the id from the session');

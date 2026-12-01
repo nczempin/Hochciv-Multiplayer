@@ -12,7 +12,8 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 | `config.js` | Central settings: port, `BASE_URL` (checked at startup), WebAuthn origin, limits, turn-timer factors |
 | `engine-adapter.js` | Loads the game engine into Node (one sandbox per game version, `GAME_DIRS`) and wraps it: new game, apply/validate actions, KI turns, start-tile placement, Marathon draft, the per-player view of the state, custom-map check |
 | `sessions.js` | In-memory store of live lobbies and games: create, join, spectate, kick, config, rematch reset, public list, cleanup |
-| `sockets/game.js` | Live games over Socket.IO: lobby, start, moves, placement, draft, chat, turn timer, rematch, reconnects, game end (results, MMR, statistics, replay) |
+| `sockets/game.js` | Live games over Socket.IO: registers the event handlers per connection; the shutdown conversion to Rundenspiele |
+| `sockets/live/` | The live game by area: `connect.js` (seat or spectator place, reconnects), `lobby.js`, `play.js` (moves, drafts, placement, pause, resign), `chat.js` (handlers); `start.js` (start up to the first turn), `state.js` (state updates, end check), `players.js`, `clock.js` (turn clock), `timers.js` (heartbeat, turn timer), `result.js` (results, MMR, statistics, replay) |
 | `sockets/async.js` | Socket.IO side of Rundenspiele: open a game, send actions, chat |
 | `sockets/match.js` | Ranked matchmaking queue (in memory) |
 | `async/logic.js` | Rules of the Rundenspiel meta game on a plain object: seats, invitations, pre-phases, KI fill-in, timeouts – no database, no sockets |

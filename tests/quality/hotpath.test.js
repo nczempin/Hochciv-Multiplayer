@@ -34,7 +34,7 @@ const ok = (cond, name, info) => {
     // the callers send the view at once and keep nothing of it
     const fs = require('fs'), path = require('path');
     const src = f => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8');
-    const uses = (src('sockets/game.js') + src('async/logic.js')).split('\n').filter(l => /stateForPlayer\(/.test(l));
+    const uses = (['sockets/game.js', 'async/logic.js', ...fs.readdirSync(path.join(__dirname, '..', '..', 'sockets/live')).map(f => 'sockets/live/' + f)].map(src).join('\n')).split('\n').filter(l => /stateForPlayer\(/.test(l));
     ok(uses.length === 4 && uses.every(l => /state: engine\.stateForPlayer|out\.state = ENG\(g\)\.stateForPlayer/.test(l)),
         'CQ-08 every caller puts the view straight into a payload', uses.length + ' uses');
 }
