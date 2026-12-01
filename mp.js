@@ -730,7 +730,7 @@ const MP = {
             <label class="row mp-sum-auto"><span>${TX('Bei jedem Zug automatisch zeigen')}</span>
               <input type="checkbox" id="mp-sum-auto" ${this.summaryAuto() ? 'checked' : ''}></label>
             <button class="btn wide primary" id="mp-sum-go">${TX('Weiter')}</button>`);
-        $('mp-sum-auto').onchange = e => { try { localStorage.setItem('hochciv.summary.auto', e.target.checked ? '1' : '0'); } catch (_) { } };
+        $('mp-sum-auto').onchange = e => { try { localStorage.setItem('hochciv.summary.auto', e.target.checked ? '1' : '0'); } catch (_) { /* no storage: only for now */ } };
         // however the popup is closed (button, ✕, outside), the turn goes on
         this._afterSummary = after || null;
         $('mp-sum-go').onclick = () => closeModal();

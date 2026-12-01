@@ -6,6 +6,7 @@
  *   · CQ-16 mp.js is split into parts (client/mp/): the page loads them right after mp.js in
  *           their order, each part is a plain script, no two declare the same global (the
  *           browser would refuse the second), and together they set up the whole MP
+ *   · CQ-15 no empty catch left in the client's parts: what is left says why
  */
 const fs = require('fs');
 const path = require('path');
@@ -72,6 +73,13 @@ const ok = (cond, name, info) => {
     const missing = need.filter(k => typeof MP[k] !== 'function');
     ok(!missing.length && typeof vm.runInContext('ASYNC.refreshBadge', ctx) === 'function' && typeof vm.runInContext('MAPACCOUNT', ctx) === 'object',
         'CQ-16 MP, ASYNC and MAPACCOUNT are complete', missing.join(', ') || `${Object.keys(MP).length} MP members`);
+}
+
+// ── CQ-15 ────────────────────────────────────────────────────────────────────
+{
+    const empty = PARTS.flatMap(f => src(f).split(/\r?\n/).map((l, i) => [f, i + 1, l]))
+        .filter(([, , l]) => /catch\s*(\([^)]*\))?\s*\{\s*\}/.test(l)).map(([f, n]) => `${f}:${n}`);
+    ok(!empty.length, 'CQ-15 no empty catch in the client\'s parts', empty.join(', '));
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

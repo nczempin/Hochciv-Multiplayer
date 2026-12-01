@@ -151,7 +151,8 @@ const ASYNC = {
         if (!btn) return;
         let n = 0;
         if (MP.user) {
-            try { const d = await this.api(''); n = d.mine.filter(g => g.yourTurn).length + (d.ended || []).length; } catch (_) { }
+            // offline or the server away: no badge until the next refresh
+            try { const d = await this.api(''); n = d.mine.filter(g => g.yourTurn).length + (d.ended || []).length; } catch (e) { console.debug('[MP] badge:', e); }
         }
         this.badgeCount = n;
         this.drawBadge();
@@ -721,7 +722,7 @@ const ASYNC = {
         try {
             if (n == null) { const v = localStorage.getItem(key); return v == null ? null : +v; }
             localStorage.setItem(key, String(n));
-        } catch (_) { }
+        } catch (_) { /* no storage (private mode, blocked in a frame): the scenes play again */ }
         return n == null ? null : n;
     },
 

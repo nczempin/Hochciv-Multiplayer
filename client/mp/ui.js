@@ -211,10 +211,11 @@ window.addEventListener('DOMContentLoaded', () => {
     const setPlayersOpen = open => {
         pList.classList.toggle('mp-log-minimized', !open);
         if (open) MP.fitPanels(pList);
-        try { localStorage.setItem('mp-players-open', open ? '1' : '0'); } catch (_) { }
+        // no storage (private mode, blocked in a frame): the list opens again next time
+        try { localStorage.setItem('mp-players-open', open ? '1' : '0'); } catch (_) { /* see above */ }
     };
     let playersOpen = true;
-    try { playersOpen = localStorage.getItem('mp-players-open') !== '0'; } catch (_) { }
+    try { playersOpen = localStorage.getItem('mp-players-open') !== '0'; } catch (_) { /* no storage: open */ }
     setPlayersOpen(playersOpen);
     document.getElementById('mp-players-header').addEventListener('click', e => {
         setPlayersOpen(false);
