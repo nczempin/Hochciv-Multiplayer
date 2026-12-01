@@ -75,7 +75,7 @@ The *Arena* standings (`GET /api/async/ladder`) count the finished games per gam
 
 The games list shows the most recently started games for that version. Admins can set the number shown under *Letzte Partien (Anzahl)*. The default is 30.
 
-In the admin overview, *Position der Arena* selects the leaderboard tab (default) or a main-menu button. The game page reads the saved selection when it loads. Both entry points call `RANKING.openLadder()` in `client/ranking.js`. The main-menu hook is `MP.drawLadderButton()` in `mp.js`, and the leaderboard tab is in `RANKING.draw()`.
+In the admin overview, *Position der Arena* selects the leaderboard tab (default) or a main-menu button. The game page reads the saved selection when it loads. Both entry points call `RANKING.openLadder()` in `client/ranking.js`. The main-menu hook is `MP.drawLadderButton()` in `client/mp/ui.js`, and the leaderboard tab is in `RANKING.draw()`.
 
 The admin status line counts opted-in accounts, available bots, and active ladder games. Available bots meet the same check-in, eligibility and concurrency requirements as the pairing scheduler. The last-check time records the start of the latest enabled pairing pass since server start. These counts refresh independently of unsaved changes to the form.
 

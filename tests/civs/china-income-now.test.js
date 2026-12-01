@@ -9,7 +9,7 @@
  *   · applyAction 'collectIncomeNow' adds the income once and marks the round;
  *   · a second time, or another nation, is refused with the engine's message;
  *   · engines before v111 answer "Unbekannte Aktion";
- *   · mp.js sends it to the server.
+ *   · mp.js (client/mp/game.js, ACTIONS) sends it to the server.
  */
 const fs = require('fs');
 const path = require('path');
@@ -72,7 +72,7 @@ for (const v of engine.OLD_VERSIONS || []) {
 }
 
 // ── client ──────────────────────────────────────────────────────────────────
-const mp = fs.readFileSync(path.join(__dirname, '..', '..', 'mp.js'), 'utf8');
+const mp = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'mp', 'game.js'), 'utf8');
 ok(/collectIncomeNow:\s*\(state, pi\) => \(\{ type: 'collectIncomeNow'/.test(mp), 'mp.js sends collectIncomeNow to the server');
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
