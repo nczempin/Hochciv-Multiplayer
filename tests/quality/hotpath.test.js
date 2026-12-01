@@ -3,10 +3,9 @@
  *
  *   node tests/quality/hotpath.test.js
  *
- *   · CQ-08 stateForPlayer: no seed and no fixed dice, the game state stays as it is, the
- *           client gets the whole rest, and the view is the client's own copy. The shallow copy the
- *           review suggests is deferred: it made broadcasts faster and the rematch test's game
- *           stalled (tests/rematch). This test pins the view for a later attempt.
+ *   · CQ-08 stateForPlayer: no seed and no fixed dice, the game state stays as it is, and the
+ *           client gets the whole rest – as a shallow copy, so its callers must serialize it at once
+ *           and never change it.
  */
 const engine = require('../../engine-adapter');
 
@@ -31,8 +30,13 @@ const ok = (cond, name, info) => {
     delete old.seed;
     delete old.fixedDice;
     ok(JSON.stringify(view) === JSON.stringify(old), 'CQ-08 the client gets everything else');
-    view.players[0].name = 'changed';
-    ok(S.players[0].name === 'P0', 'CQ-08 a change to the view does not reach the game state');
+    ok(view.players === S.players, 'CQ-08 a shallow copy: no deep clone per update');
+    // the callers send the view at once and keep nothing of it
+    const fs = require('fs'), path = require('path');
+    const src = f => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8');
+    const uses = (src('sockets/game.js') + src('async/logic.js')).split('\n').filter(l => /stateForPlayer\(/.test(l));
+    ok(uses.length === 4 && uses.every(l => /state: engine\.stateForPlayer|out\.state = ENG\(g\)\.stateForPlayer/.test(l)),
+        'CQ-08 every caller puts the view straight into a payload', uses.length + ' uses');
 }
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

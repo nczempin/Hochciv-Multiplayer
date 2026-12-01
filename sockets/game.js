@@ -1229,7 +1229,7 @@ function broadcastState(io, session) {
  * (state:request) carries the same rev, without summary and scenes – they were sent once.
  */
 function statePayload(session, { summary, scenes, resync } = {}) {
-    // Instead of deep cloning per-player in a loop, clone the state exactly once.
+    // One view for the whole room (a shallow copy without the dice state, sent at once – CQ-08).
     // The engine's stateForPlayer currently treats the state as fully visible for all players.
     // WARNING: everyone in the room gets this one copy. If the game ever gets hidden information
     // (fog of war, secret cards), this must become one stateForPlayer per player.
