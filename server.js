@@ -201,8 +201,8 @@ app.get(OLD_GAME_PATHS.map(p => p + '/js/activity.js'), (req, res) => {
     });
 });
 
-// The game with mp.js (public/, scripts/build-public.js) – this makes the game the root /
-app.use(Assets.gzipped(path.join(__dirname, 'public')), express.static(path.join(__dirname, 'public'), staticOpts));
+// The game with mp.js, straight from the game folders (utils/game-page.js) – this makes the game the root /
+app.use(require('./utils/game-page')(staticOpts));
 
 const sessionMiddleware = session({
     // no write of the expiry on every answer: refreshSession renews it at most every 15 minutes

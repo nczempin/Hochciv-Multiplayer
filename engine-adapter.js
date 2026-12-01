@@ -33,7 +33,8 @@ const FILES = ['data.js', 'civs.js', 'i18n.js', 'hex.js', 'tiles.js', 'engine.js
 const OPTIONAL_FILES = new Set(['ki.js', 'marathon.js', 'anim.js']);
 
 /* Older versions stay as long as Rundenspiele started on them are running – remove an entry
-   (and its folder, scripts/build-public.js, OLD_VERSIONS in mp.js) once none is left. */
+   (and its folder and OLD_VERSIONS in mp.js) once none is left. utils/game-page.js serves
+   the folders named here. */
 const GAME_DIRS = {
     current: path.resolve(__dirname, 'HochCiv', 'js'),
     v112: path.resolve(__dirname, 'HochCiv-v112', 'js'),

@@ -22,7 +22,7 @@ The game in `HochCiv/` is upstream [timooom-hash/Hochciv](https://github.com/tim
    (cd ../Hochciv && git archive multiplayer-on-v<new>) | tar -x -C HochCiv
    ```
    `git status` should then show only the game files that changed upstream.
-6. **Check the server side.** If upstream added a rule file that the server needs, add it to `FILES` in `engine-adapter.js` (DOM-only files such as `firstgame.js` and `js/ui/*.js` are not loaded there). If upstream renames an action function (v103: `buyTile` → `claimTile`), add it to `ACTIONS` in `mp.js` and to the action switch in `engine-adapter.js`, keeping the old one for the kept versions. Run `node scripts/build-public.js`.
+6. **Check the server side.** If upstream added a rule file that the server needs, add it to `FILES` in `engine-adapter.js` (DOM-only files such as `firstgame.js` and `js/ui/*.js` are not loaded there). If upstream renames an action function (v103: `buyTile` → `claimTile`), add it to `ACTIONS` in `mp.js` and to the action switch in `engine-adapter.js`, keeping the old one for the kept versions.
 7. **Server tests** against the local Docker setup ([Testing](testing.md)): at least `tests/mobile`, `tests/layout`, `tests/i18n`, plus the game-flow tests (`match`, `replay`, `rematch`, `summary`, `spectators`, `admin/running-games`). The mobile layer relies on ids, classes and functions of the game, so `tests/mobile/mobile.test.js` must pass after **every** game update.
 8. Commit, PR into `development`, test on staging ([Branches and release flow](release-flow.md)).
 
@@ -32,8 +32,7 @@ Running Rundenspiele are not affected by a new version only if their version is 
 
 **To keep the version** that production runs now, copy the old `HochCiv/` to `HochCiv-<version>/` before replacing it and add it everywhere the other old versions appear:
 
-* `GAME_DIRS` in `engine-adapter.js`
-* `GAMES` in `scripts/build-public.js`
+* `GAME_DIRS` in `engine-adapter.js` (the server also serves the folders named there, `utils/game-page.js`)
 * `OLD_VERSIONS` in `mp.js`
 * the volumes in `docker-compose.local.yml`
 * the version lists in this documentation ([How it works](../overview/how-it-works.md))

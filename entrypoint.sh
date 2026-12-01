@@ -5,10 +5,8 @@ echo "======================================"
 echo "Starting Hochciv Multiplayer Server"
 echo "======================================"
 
-# The game ships with this repository (HochCiv/, HochCiv-v112/, HochCiv-v108/, HochCiv-v107/). public/ is built from it –
-# again at every start, so a mounted HochCiv/ (docker-compose.local.yml) is picked up by a
-# restart. No download, no git.
-node scripts/build-public.js
+# The game ships with this repository (HochCiv/, HochCiv-v112/, HochCiv-v108/, HochCiv-v107/); the
+# server serves it straight from there (utils/game-page.js). No download, no git, no build.
 
 # Database migrations, as the owner role (MIGRATION_DATABASE_URL). The server itself only gets the
 # app role, which can read and write rows but not change the schema – and never sees the owner's

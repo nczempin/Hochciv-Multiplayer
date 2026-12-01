@@ -95,19 +95,13 @@ async function cq16() {
         'CQ-07 account and admin load util.js first');
 
     // inject.js on a fresh game copy and on one patched before util.js existed: util.js before i18n.js and mp.js
-    const { execFileSync } = require('child_process');
+    const { patch } = require('../../inject');
     for (const old of [false, true]) {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cq16-'));
-        fs.mkdirSync(path.join(dir, 'js'));
-        fs.writeFileSync(path.join(dir, 'js', 'mp.js'), '');
         const pre = old ? '<script src="/client/i18n.js"></script>\n<script src="js/mp.js"></script>\n' : '';
-        fs.writeFileSync(path.join(dir, 'index.html'), `<html><head></head><body>\n${pre}</body></html>`);
-        execFileSync(process.execPath, [path.join(ROOT, 'inject.js'), dir], { cwd: ROOT, stdio: 'ignore' });
-        const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+        const html = patch(`<html><head></head><body>\n${pre}</body></html>`, os.tmpdir());
         const at = s => html.indexOf(s);
         ok(at('/client/util.js') !== -1 && at('/client/util.js') < at('/client/i18n.js') && at('/client/i18n.js') < at('js/mp.js')
-            && html.split('/client/util.js').length === 2, `CQ-07 inject.js loads util.js first (${old ? 'patched before' : 'fresh copy'})`);
-        fs.rmSync(dir, { recursive: true, force: true });
+            && html.split('/client/util.js').length === 2, `CQ-07 inject.js loads util.js first (${old ? 'patched before' : 'fresh page'})`);
     }
 }
 

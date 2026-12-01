@@ -22,9 +22,9 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 | `routes/` | REST API – see [REST API](rest-api.md) |
 | `models/` | Database models – see [Database](database.md) |
 | `elevate.js` | Command-line tool to assign admin roles |
-| `scripts/` | `build-public.js` (game folders → `public/`), `dedupe-constraints.js` (database cleanup) |
-| `inject.js` | Adds the multiplayer scripts to each copy's `index.html` and writes the content hash into every script and stylesheet tag |
-| `entrypoint.sh`, `Dockerfile` | Container start (build `public/`, start the server) and image build (including the Activity bundle) |
+| `scripts/` | `migrate.js` (database migrations), `dedupe-constraints.js` (database cleanup) |
+| `inject.js` | Adds the multiplayer scripts to a game folder's `index.html` in memory and writes the content hash into every script and stylesheet tag |
+| `entrypoint.sh`, `Dockerfile` | Container start (migrations, start the server) and image build (including the Activity bundle) |
 
 ### `utils/`
 
@@ -78,14 +78,14 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 | `client/*.html` (legal) | Impressum, Datenschutzerklärung, Nutzungsbedingungen |
 | `activity/bridge.js`, `activity/build.js` | Discord Activity bridge and its bundler ([Discord Activity](../operations/discord-activity.md)) |
 
-`public/` is generated (gitignored) – never edit it.
+The game folders (`HochCiv*/`) are served as they are – never edit them for the multiplayer (`inject.js`, `mp.js`, `client/`).
 
 ## Request paths
 
 | Path | Served from |
 |---|---|
-| `/` | `public/` (current game with the injected scripts) |
-| `/v112/`, `/v108/`, `/v107/` | `public/<version>/` |
+| `/` | `HochCiv/` (current game; `index.html` with the injected scripts, `js/mp.js` = `mp.js`; `utils/game-page.js`) |
+| `/v112/`, `/v108/`, `/v107/` | `HochCiv-<version>/` |
 | `/client/…` | `client/` |
 | `/api/…` | `routes/` |
 | `/socket.io/…` | Socket.IO (also serves its client script) |

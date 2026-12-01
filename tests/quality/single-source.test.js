@@ -19,9 +19,8 @@ const ok = (cond, name, info) => {
 // ── CQ-02 ────────────────────────────────────────────────────────────────────
 function cq02() {
     const fs = require('fs');
-    const os = require('os');
     const path = require('path');
-    const { execFileSync } = require('child_process');
+    const { patch } = require('../../inject');
     const ROOT = path.join(__dirname, '..', '..');
     const C = require('../../client/constants');
     const config = require('../../config');
@@ -49,15 +48,9 @@ function cq02() {
     ].filter(([f, re]) => re.test(src(f))).map(([f]) => f);
     ok(copies.length === 0, 'CQ-02 no copies of the constants left', copies.join(', '));
     // the page loads the constants right before mp.js
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cq02-'));
-    fs.mkdirSync(path.join(dir, 'js'));
-    fs.writeFileSync(path.join(dir, 'js', 'mp.js'), 'serverUrl: ""');
-    fs.writeFileSync(path.join(dir, 'index.html'), '<html><head></head><body>\n<script src="js/mp.js"></script>\n</body></html>');
-    execFileSync(process.execPath, [path.join(ROOT, 'inject.js'), dir]);
-    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const html = patch('<html><head></head><body>\n<script src="js/mp.js"></script>\n</body></html>', path.join(ROOT, 'HochCiv'));
     const at = html.indexOf('/client/constants.js'), mp = html.indexOf('js/mp.js');
     ok(at > 0 && at < mp, 'CQ-02 inject.js: client/constants.js before mp.js');
-    fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // ── CQ-19 ────────────────────────────────────────────────────────────────────
