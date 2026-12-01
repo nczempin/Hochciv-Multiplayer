@@ -163,9 +163,12 @@ function renderSlots() {
        früher; sie ist ersatzlos weg. Sie benannte nichts: die Grundfähigkeit heißt bei
        jedem Reich anders und wirkt anders (Günstige Forschung, Handelsreich, Taiga,
        Berserker), und welche man bekommt, entscheidet erst die Auslosung. */
+    // Wirkung wie im Spiel (abilEffect): Deutschland nennt die Siegschwelle dieser Spielart (v114)
+    // Erweiterung: zu zweit das Duell, unter vier Reichen die Schwellen zu dritt (wie victoryMode)
+    const art = { victoryMode: setupCount() === 2 ? 'duell' : setupCount() < 4 ? 'drei' : 'vier' };
     const abils = zufall
       ? [{ k: 'zufall', n: T('Zufall') }]
-      : civ.abilities.map(a => ({ k: a.k, n: a.n, e: a.e }))
+      : civ.abilities.map(a => ({ k: a.k, n: a.n, e: abilEffect(Object.assign({ civ: civ.k }, a), art) }))
         .concat([{ k: 'zufall', n: T('Zufall'), e: T('Wird beim Spielstart ausgelost.') }]);
     /* Eine Zeile je Platz (v102): Reich, Mensch/KI/Bot, Fähigkeit. Auf der Plättchenkarte und
        bei weniger als vier Reichen ist das Reich wählbar; die Reihenfolge der Zeilen ist die

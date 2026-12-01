@@ -53,7 +53,7 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 
 | Path | Purpose |
 |---|---|
-| `HochCiv/`, `HochCiv-v112/`, `HochCiv-v108/`, `HochCiv-v107/` | The game (current version, and the old versions for Rundenspiele started on them) |
+| `HochCiv/`, `HochCiv-v113/`, `HochCiv-v112/`, `HochCiv-v108/`, `HochCiv-v107/` | The game (current version, and the old versions for Rundenspiele started on them) |
 | `mp.js` | Multiplayer client injected into the game, first part: helpers (`TX`, `OLD_VERSIONS`), state, socket, HUD, spectators, turn clock, end-of-game summary. The other parts add to the same `MP` and load right after it (`inject.js`) |
 | `client/mp/lobby.js` | The live lobby: players, seats, settings, invites, start |
 | `client/mp/game.js` | The hooks into the game: patched `redraw`/`endTurn`/…, `ACTIONS` (which game functions are sent to the server) |
@@ -89,7 +89,7 @@ The game folders (`HochCiv*/`) are served as they are – never edit them for th
 | Path | Served from |
 |---|---|
 | `/` | `HochCiv/` (current game; `index.html` with the injected scripts, `js/mp.js` = `mp.js`; `utils/game-page.js`) |
-| `/v112/`, `/v108/`, `/v107/` | `HochCiv-<version>/` |
+| `/v113/`, `/v112/`, `/v108/`, `/v107/` | `HochCiv-<version>/` |
 | `/client/…` | `client/` |
 | `/api/…` | `routes/` |
 | `/socket.io/…` | Socket.IO (also serves its client script) |

@@ -80,7 +80,7 @@ const DATA_EN = {
       viaappia: ['Via Appia', 'The Wheel (roads) can always be researched; trade routes yield double'],
     },
     venedig: {
-      basis: ['Lagoon republic', 'Claim an unowned hex 3 times per round as with Colonialism (6 times together with it). Founds no cities. Population growth costs nothing'],
+      basis: ['Lagoon republic', 'Claim an unowned hex 3 times per round as with Colonialism (6 times together with it). Founds no cities. Population growth costs nothing, and cities grow twice as often'],
     },
     azteken: {
       basis: ['Flower wars', 'For each wonder you own, one army does not count towards army build costs'],
@@ -89,7 +89,7 @@ const DATA_EN = {
       basis: ['Pharaohs', 'World wonders cost 1 coin less per technology researched'],
     },
     deutschland: {
-      basis: ['Engineering', 'Yield technologies add up: Mathematics and Electricity together make forest yield 3 science'],
+      basis: ['Engineering', 'Technologies of the same kind add up: Mathematics and Electricity together make forest yield 3 science. With both: power loss = 1/6 · 2 coins = 1 power · movement = 12 · army cost 1 × count · +1 population when conquering · >%s of the population to win'],
     },
     maya: {
       basis: ['Cacao beans', 'Starts with 10 extra coins (in the first turn)'],
@@ -550,7 +550,8 @@ const UI_EN = {
   'Gentechnik': 'Genetic engineering',
   'Gentechnik nicht erforscht.': 'Genetic engineering not researched.',
   'Hängende Gärten': 'Hanging Gardens',
-  'Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Zug %s/2).': "Battle for %s's city: attack %s > defence %s (turn %s/2).",
+  'Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Belagerung %s/%s).': "Battle for %s's city: attack %s > defence %s (siege %s/%s).",
+  'Die Hauptstadt hält (Angriff %s ≤ Verteidigung %s), die Belagerung bleibt bei %s/%s.': 'The capital holds (attack %s ≤ defence %s); the siege stays at %s/%s.',
   'Kein Feld.': 'No tile.',
   'Kein Reich mit Sieganspruch ist noch im Spiel – es geht weiter.': 'No empire with a victory claim is left in the game – play continues.',
   'Kein Weg dorthin – Gelände oder gegnerische Armeen sperren ihn.':
@@ -672,8 +673,10 @@ const UI_EN = {
     'Anti-nuclear protests: nuclear weapons are blocked.',
   'Barbaren belagern %s Stadt/Städte.':
     'Barbarians are besieging %s city/cities.',
-  'Belagerung %s/2':
-    'Siege %s/2',
+  'Belagerung %s/%s':
+    'Siege %s/%s',
+  'Belagerung %s/%s (%s)':
+    'Siege %s/%s (%s)',
   /* --- Kampf nachspielen (v90) */
   '%s Kämpfe – Tippen auf die Karte überspringt': '%s fights – tap the map to skip',
   'Flanke': 'Flank',
@@ -693,8 +696,8 @@ const UI_EN = {
     'Sacrifice population',
   'Bevölkerungswachstum':
     'Grow population',
-  'Bewegung kostenlos · Handelsroute +%s':
-    'movement free · trade route +%s',
+  'Bewegung 1/10 Punkt · Handelsroute +%s':
+    'movement 1/10 point · trade route +%s',
   'Bewegung ½ Punkt · Handelsroute +%s':
     'movement ½ point · trade route +%s',
   'Bleibt nutzbar':
@@ -1081,8 +1084,8 @@ const UI_EN = {
     'Each army has 3 movement points per turn (6 with Ironclad, 9 with Air force); a step to a neighbouring tile costs 1. Armies never move onto cities or onto other armies. An army that appears in a city must leave it in the same turn.',
   'Straßen (ab Rad) und Eisenbahnen (ab Eisenbahn, auch ohne Rad) baust du, indem du ein Feld antippst – auf Land, in deinem Gebiet oder auf herrenlosen Feldern, nicht auf Städten. Straße 1 Münze, Eisenbahn 2 Münzen, auf einer Straße 1.':
     'You build roads (from The wheel) and railways (from Railway, no wheel needed) by tapping a tile – on land, in your territory or on unclaimed tiles, not on cities. Road 1 coin, railway 2 coins, 1 on a road.',
-  'Ein Schritt kostet ½, wenn beide Felder mindestens eine Straße haben, und nichts, wenn beide eine Eisenbahn haben: Auf einem zusammenhängenden Eisenbahnnetz kommt eine Armee mit übriger Bewegung beliebig weit. Ein Stadtfeld zählt als Straße bzw. Eisenbahn, sobald ein Nachbarfeld eine hat. Straßen und Eisenbahnen gehören niemandem – auch gegnerische Armeen fahren darauf.':
-    'A step costs ½ when both tiles have at least a road, and nothing when both have a railway: along a connected railway network an army with movement left can go any distance. A city tile counts as road or railway as soon as a neighbouring tile has one. Roads and railways belong to no one – enemy armies use them too.',
+  'Ein Schritt kostet ½, wenn beide Felder mindestens eine Straße haben, und 1/10, wenn beide eine Eisenbahn haben. Ein Stadtfeld zählt als Straße bzw. Eisenbahn, sobald ein Nachbarfeld eine hat. Straßen und Eisenbahnen gehören niemandem – auch gegnerische Armeen fahren darauf.':
+    'A step costs ½ when both tiles have at least a road, and 1/10 when both have a railway. A city tile counts as road or railway as soon as a neighbouring tile has one. Roads and railways belong to no one – enemy armies use them too.',
   'Kontrollzone (Schießpulver)':
     'Zone of control (Gunpowder)',
   'Mit Schießpulver hat jede deiner Armeen eine Kontrollzone: die sechs Felder ringsum, mit Raketentechnik auch den zweiten Ring. Mit Burgenbau gilt das auch für deine Städte.':
@@ -1091,8 +1094,8 @@ const UI_EN = {
     'A foreign army that enters a tile in a zone of control stops there: its remaining movement is lost for this turn, on roads and railways too. So it cannot pass through a zone of control – a road or railway running through one is cut there for that army.',
   'Eine Armee, die ihren Zug in einer Kontrollzone beginnt, darf heraus; betritt sie dabei wieder ein Feld einer Kontrollzone, hält sie dort an. Die Luftwaffe ignoriert Kontrollzonen. Handelsrouten unterbrechen sie nicht.':
     'An army that starts its turn in a zone of control may move out; if it enters a zone-of-control tile again on the way, it stops there. The Air force ignores zones of control. They do not cut trade routes.',
-  'Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung (in der Hauptstadt doppelt) + benachbarte Armeen. Zwei Züge in Folge stärker → Stadt erobert.':
-    'Combat: attack = power per army, defence = population (double in the capital) + adjacent armies. Stronger two turns in a row → city captured.',
+  'Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung + benachbarte Armeen. Zwei Züge in Folge stärker → Stadt erobert; die Hauptstadt nach drei Zügen, auch mit Pausen.':
+    'Combat: attack = power per army, defence = population + adjacent armies. Stronger two turns in a row → city captured; the capital after three turns, gaps allowed.',
   'Kosten 10/20/30/40 … für das 1./2./3./4. Wunder. Stufe 2 muss seltener sein als Stufe 1, Stufe 3 seltener als Stufe 2. Je Stadt zwei Wunder. Ein Wunder der Stufe 3 gewinnt zu Beginn des nächsten Zuges.':
     'Cost 10/20/30/40 … for your 1st/2nd/3rd/4th wonder. Level 2 must stay rarer than level 1, level 3 rarer than level 2. Two wonders per city. A level 3 wonder wins at the start of your next turn.',
   'Kosten links, Wirkung rechts. Verfügbar wird eine Technologie erst, wenn sie ausgewürfelt ist.':
@@ -1474,16 +1477,17 @@ const UI_EN = {
      Spielstände von v92 ohne Weg) */
   'Wähle deinen Weg zum Sieg.': 'Choose your path to victory.',
   'Erobere Englands Hauptstadt – das Spiel endet sofort.': 'Conquer England\'s capital – the game ends at once.',
-  'Eine Stadt fällt, wenn dein Angriff in <b>zwei deiner Züge hintereinander</b> höher ist als ihre Verteidigung. Fällt die Hauptstadt, ist das Spiel sofort vorbei.':
-    'A city falls when your attack is higher than its defense in <b>two of your turns in a row</b>. If the capital falls, the game is over at once.',
+  'Eine Hauptstadt fällt, wenn dein Angriff in <b>drei deiner Züge</b> höher ist als ihre Verteidigung, auch mit Pausen dazwischen. Fällt sie, ist das Spiel sofort vorbei.':
+    'A capital falls when your attack is higher than its defense in <b>three of your turns</b>, gaps allowed. If it falls, the game is over at once.',
   'Im letzten Zug reichte es nicht: Angriff %s, Verteidigung %s.': 'Last turn it was not enough: attack %s, defense %s.',
   'Belagere Englands Hauptstadt: Am Ende deines Zugs muss dein Angriff höher sein als ihre Verteidigung.':
     'Besiege England\'s capital: at the end of your turn, your attack must be higher than its defense.',
   'Angriff <b>%s</b> · Verteidigung <b>%s</b>': 'Attack <b>%s</b> · defense <b>%s</b>',
   'Dein Angriff reicht noch nicht: Angriff %s, Verteidigung %s.': 'Your attack is not enough yet: attack %s, defense %s.',
-  '<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: doppelte Bevölkerung (Hauptstadt) + Englands Macht für jede englische Armee daneben.':
-    '<b>Siege engines</b> give +3 attack against cities, and every army next to the city joins the attack. Defense: double the population (capital) + England\'s power for each English army next to it.',
-  'Belagerung 1 von 2. Noch ein Zug, und die Stadt gehört dir.': 'Siege 1 of 2. One more turn and the city is yours.',
+  '<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: Bevölkerung + Englands Macht für jede englische Armee daneben.':
+    '<b>Siege engines</b> give +3 attack against cities, and every army next to the city joins the attack. Defense: population + England\'s power for each English army next to it.',
+  'Belagerung 1 von 3. Der Treffer bleibt, auch wenn ein späterer Angriff scheitert – noch zwei, und die Stadt gehört dir.':
+    'Siege 1 of 3. The hit stays even if a later attack fails – two more and the city is yours.',
   'England hat nachgerüstet – und deine Macht hat zu Zugbeginn 1/%s verloren.': 'England has rearmed – and your power lost 1/%s at the start of your turn.',
   'Sei am Ende dieses Zugs wieder stärker als Englands Hauptstadt.': 'Be stronger than England\'s capital again at the end of this turn.',
   'Angriff je Armee = deine Macht + 3 (Belagerungsmaschinen).': 'Attack per army = your power + 3 (siege engines).',

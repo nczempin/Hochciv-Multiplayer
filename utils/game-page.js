@@ -2,6 +2,7 @@
  * The game, served straight from the game folders of this repository – nothing is copied (CQ-17):
  *
  *   HochCiv/      at /       the current game
+ *   HochCiv-v113/ at /v113/
  *   HochCiv-v112/ at /v112/
  *   HochCiv-v108/ at /v108/  the versions deployed before: only for Rundenspiele that were
  *   HochCiv-v107/ at /v107/  started on them (mp.js sends their players there)

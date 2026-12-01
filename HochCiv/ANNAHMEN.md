@@ -7413,3 +7413,220 @@ Aufstellung, Kopfzeile ohne Strich), Bogen mit zwei Spalten und 38 Kacheln, Fäh
 und Regeln ohne Fremdes, Zugwechsel mit der KI, „Spiel fortsetzen", das Spielende (passender Tipp,
 „Nochmal spielen · Mittel" auf neuer Karte, Haken auf der Seite) und alles auf Englisch ohne Lücke.
 `tools_gegenprobe.js` (neu, siehe oben): die anderen Spielarten gegen v112.
+
+## Hauptstadt: drei Treffer, keine Zusatzverteidigung · Eisenbahn 1/10 · übersprungene Zeitalter · Venedig wächst doppelt · Deutschland stapelt auch Militär (v114)
+
+Anweisungen des Autors (1.12.), wörtlich: „Venice: should get double the city growths (2 default, 4 with
+pottery etc)" – „Germany: redundant techs in military also stack (both power decay techs: only lose 1/6
+power. Both power cost techs: power costs 2. Both movement techs: 12 movement. Both army cost techs:
+armies cost 1/2/3/4/… both conquering techs: cities gain 1 population when conquered. Both economic
+victory techs: economic victory at 3/5 (2p), 3/7 (3p), 1/3 (4p)." – „Railroads: reduce movement costs to
+1/10 instead of 0" – „Espionage techs: getting a tech in a field you currently not have should roll
+availability of the next field but also all fields up to that field." – „Military victory: capitals now
+need 3 non-consecutive turns of successful siege to be conquered. Non-capitals stay the same as before."
+– „Capital defense bonus: no longer different from non-capitals." Dazu: „Keep the UI as clean as
+possible (e.g. no subtexts or unnecessary explanations)."
+
+**Rückfragen vorab, vom Autor entschieden** (je die vorgeschlagene Antwort):
+1. Treffer an einer Hauptstadt – je Angreifer oder zusammen? **Je Angreifer**, wie der Zähler schon
+   zählte: Zwei Reiche mit zusammen drei Treffern nehmen nichts.
+2. Verfallen sie je? **Nie** – weder ein gescheiterter Angriff noch ein Abzug, auch nicht nach vielen
+   Zügen.
+3. Venedig: zählen auch die kostenlosen der Verbundwerkstoffe doppelt? **Ja**, jede Quelle: 2, mit
+   Keramik 4, mit der Dampfmaschine 6, mit Verbundwerkstoffen dazu 2 kostenlose – zusammen 8.
+4. Würfeln übersprungener Zeitalter nur beim Kopieren oder bei jedem Weg zu einer Technologie aus einem
+   ungewürfelten Zeitalter (die Große Bibliothek darf ins Mittelalter greifen)? **Bei jedem Weg** – eine
+   Regel.
+
+### Regeln
+
+* **Hauptstadt:** verteidigt wie jede andere Stadt – `CAPITAL_DEFENSE` (v108–v113: 1 mehr je
+  Bevölkerung) ist entfallen, `defensePerPop` ist wieder 1, mit Maschinengewehr 4. Dafür fällt sie erst
+  nach **drei gewonnenen Belagerungen desselben Angreifers, auch mit Pausen** (`CAPITAL_SIEGE_HITS`);
+  jede andere Stadt wie bisher nach zwei in Folge (`SIEGE_HITS`). Eine Stelle: `siegeHitsNeeded(city)`,
+  dazu `siegeHitsLeft(S, pi, city)`. Im Kampf (`combatPhase`): Ein Treffer zählt hoch; scheitert der
+  Angriff oder steht keine Armee mehr in Reichweite, geht der Zähler an einer gewöhnlichen Stadt auf 0
+  zurück (wie bisher), an der Hauptstadt bleibt er. **Ausgelegt:** Wird eine Hauptstadt erobert (im
+  Marathon geht die Partie weiter, sie ist dann eine gewöhnliche Stadt) oder eine Stadt zerstört,
+  verfallen die Treffer aller anderen Reiche an ihr – an einer gewöhnlichen Stadt zählen nur Treffer in
+  Folge, und ohne das nähme ein Reich mit zwei alten Treffern die Stadt mit dem nächsten. Barbaren
+  greifen nach dem Ereignis nie die Hauptstadt an; für sie ändert sich nichts. Der Militärsieg ist
+  derselbe (die Hauptstadt, im Marathon zwei); das Erste Spiel und das vereinfachte Spiel spielen nach
+  der neuen Regel.
+* **Eisenbahn:** ein Schritt kostet **1/10** (`RAIL_STEP`, bis v113 nichts). Ein Bewegungspunkt bringt
+  zehn Felder; mit 3 Bewegung 30, ohne Bewegung keines mehr (bis v113 beliebig weit, auch mit 0).
+  Gerechnet wird mit Gleitkomma, gerundet auf Millionstel (`reachable` in `js/hex.js`, `arriveAt`): zehnmal
+  0,1 ist sonst nicht genau 1, und das Blatt zeigte „Bewegung 2,2999999…". Kontrollzonen wie bisher.
+* **Übersprungene Zeitalter:** Nach jeder neuen Technologie – erforscht, geschenkt, kopiert – wird jedes
+  noch ungewürfelte Zeitalter ihres Feldes bis zu dem nach ihr ausgewürfelt, von unten nach oben
+  (`rollAgesUpTo`). **Ausgelegt:** „field" ist ein Zeitalter eines Feldes – so liest sich „the next field
+  … all fields up to that field". Beispiel: Gewehre (Militär, Industrialisierung) kopiert, ohne eine
+  Militärtechnologie des Mittelalters: gewürfelt werden die übrige Industrialisierung und die Moderne,
+  ohne eine der Antike auch das Mittelalter (bis v113 nur die Moderne). Wer der Reihe nach forscht,
+  merkt nichts – das nächste Zeitalter kommt wie bisher mit seiner ersten Technologie des Zeitalters
+  davor. Jedes Zeitalter wird **genau einmal** gewürfelt; das hält jetzt `p.rolled['Feld:Zeitalter']` fest
+  (`ageRolled`). Bis v113 ließ es sich an den Technologien ablesen; mit der neuen Regel nicht mehr, und
+  sonst würfelte die erste Technologie des Zeitalters davor ein schon gewürfeltes noch einmal. Ältere
+  Spielstände bekommen `p.rolled` in `migrateState` nach der alten Regel – eine Lücke aus einer Kopie
+  bleibt dort, bis die nächste Technologie im Feld kommt.
+* **Venedig:** `growLimits` mal `VENICE_GROWTH` (2) – bezahlte und kostenlose Schritte. Wachsen kostet
+  Venedig weiter nichts.
+* **Deutschland:** Wie seit v111 die Ertragsketten addieren sich jetzt auch die Paare aus Militär und
+  Spezial, die dasselbe verbessern. Ihre Zahlen stehen wie seit v108 Machtpreis und Machtverlust in
+  `TECHS` neben dem Text (`bewegung`, `armeeKosten`, `eroberungsVerlust` neu), die Grundwerte in
+  `data.js` (`MOVE_BASE`, `ARMY_COST`, `CONQUEST_LOSS`); `techZahl` nimmt für alle die beste,
+  für Deutschland die Summe der Verbesserungen gegenüber dem Grundwert: Macht 5 − 1 − 2 = **2** Münzen,
+  Bewegung 3 + 3 + 6 = **12**, Armeen **1** × Anzahl, Erobern 2 − 1 − 2 = **−1** Verlust, also +1
+  Bevölkerung. Der Machtverlust ist ein Teiler und multipliziert sich: 2 · 3/2 · 4/2 = 6, verloren wird
+  **1/6** (aufgerundet, wie jeder Verlust). Diese Rechnung trifft alle Zahlen des Autors; die
+  Siegschwellen nicht (5 von 7 − … ergäbe 23/70) – sie stehen deshalb als eigener Eintrag `beide` in
+  `VICTORY_THRESHOLDS`: **3/5** zu zweit, **3/7** zu dritt, **1/3** zu viert (auch Marathon, wo es
+  Deutschland nicht gibt). Mit nur einer Technologie eines Paars wie alle. Eine Stadt mit 1 Bevölkerung
+  wird für Deutschland mit beiden also nicht zerstört, sondern wächst auf 2.
+
+### Oberfläche – wie ausgelegt
+
+Grundsatz v102 und der Wunsch des Autors: keine neuen Hilfstexte. Geändert ist, was sonst falsch wäre:
+* **Regelbogen:** „Verteidigung = Bevölkerung + benachbarte Armeen. Zwei Züge in Folge stärker → Stadt
+  erobert; die Hauptstadt nach drei Zügen, auch mit Pausen." (bis v113 „(in der Hauptstadt doppelt)",
+  auch in den Kurzregeln des vereinfachten Spiels) · „Ein Schritt kostet ½ …, und 1/10, wenn beide eine
+  Eisenbahn haben." – der Satz „Auf einem zusammenhängenden Eisenbahnnetz kommt eine Armee mit übriger
+  Bewegung beliebig weit" ist gestrichen.
+* **Eisenbahnknopf:** „Bewegung 1/10 Punkt · Handelsroute +4" (wie „Bewegung ½ Punkt" der Straße; bis v113
+  „Bewegung kostenlos"). Geschrieben „1/10", nicht „⅒" – das Zeichen hat nicht jede Schrift.
+* **Belagerung x/3:** im Stadtblatt einer fremden Stadt (eigener Zähler), im Nachspiel „Stadt 1/2 ·
+  Belagerung 2/3", im Protokoll „Kampf um Englands Stadt: Angriff 9 > Verteidigung 4 (Belagerung 1/3)."
+  (bis v113 „(Zug 1/2)" – „Zug" passt nicht mehr, wenn Pausen dazwischen liegen). Hält die Hauptstadt
+  gegen einen Angreifer mit Treffern: „Die Hauptstadt hält (Angriff 5 ≤ Verteidigung 6), die Belagerung
+  bleibt bei 1/3."; „Belagerung gebrochen" gibt es an ihr nicht.
+* **Neu, eine Angabe:** Treffer anderer Reiche an einer **eigenen** Stadt stehen in deren Blatt –
+  „Bevölkerung 4 · Verteidigung 4 · Belagerung 2/3", mit mehr als einem Gegner am Tisch „Belagerung 2/3
+  (England)". Ohne Treffer steht dort nichts. Bis v113 sah man den eigenen Zähler nur im Nachspiel; an
+  der Hauptstadt bleibt er jetzt über viele Züge stehen, und ohne die Angabe wüsste man nicht, dass der
+  nächste Treffer die Partie entscheidet.
+* **Fähigkeiten:** Venedig „… Bevölkerungswachstum kostet nichts, und Städte wachsen doppelt so oft";
+  Deutschland „Gleichartige Technologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen
+  3 Wissenschaft. Mit beiden: Machtverlust = 1/6 · 2 Münzen = 1 Macht · Bewegung = 12 · Armeekosten 1 ×
+  Anzahl · +1 Bevölkerung beim Erobern · >1/3 der Bevölkerung zum Sieg" – je Paar das Wort der Kacheln,
+  die Siegschwelle die der Spielart (`abilEffect` setzt sie für `%s` ein; auch im Aufbau, im Tooltip der
+  Legephase und im Regelbogen). Die Kacheln selbst bleiben, wie sie sind (so auch seit v111 bei den
+  Ertragsketten): Was Deutschland mit beiden hat, zeigen Siegstrich in der Kopfzeile, die Preise an den
+  Knöpfen und die Bewegung der Armeen.
+* **Erstes Spiel, Militärweg:** „Eine Hauptstadt fällt, wenn dein Angriff in drei deiner Züge höher ist
+  als ihre Verteidigung, auch mit Pausen dazwischen …"; nach dem ersten Treffer „Belagerung 1 von 3. Der
+  Treffer bleibt, auch wenn ein späterer Angriff scheitert – noch zwei, und die Stadt gehört dir."; der
+  Tipp nennt „Verteidigung: Bevölkerung + …" (bis v113 „doppelte Bevölkerung (Hauptstadt)"). Der Schritt
+  „Noch einmal" gilt jetzt für den zweiten und dritten Treffer und sagt, wenn einer nicht gereicht hat.
+  Die Musterlösung siegt in **Runde 7** statt 6 (Treffer in Runde 5, 6, 7). Der Sprung zurück zu
+  „Belagern" nach einer gebrochenen Belagerung kann an der Hauptstadt nicht mehr vorkommen; er bleibt für
+  Spielstände von vorher stehen. Nebenbei behoben: Beim ersten Betreten von „Belagern" (Runde 5) stand
+  „Im letzten Zug reichte es nicht: Angriff 0, Verteidigung 6", obwohl noch niemand angegriffen hatte (so
+  schon in v113) – der Satz kommt jetzt nur nach einem echten Versuch (`S.fg.letzter.n`).
+
+### KI und Bots
+
+* **KI:** Wo sie „Zähler mindestens 1" las – der nächste Treffer nimmt die Stadt –, fragt sie jetzt, ob
+  dem Gegner genau einer fehlt (`kiSiegeOneLeft`, `siegeHitsLeft`); an gewöhnlichen Städten heißt das
+  dasselbe wie bisher. **Ernstfall** (`K.besieged`) an der Hauptstadt erst bei 2 von 3 – und nur, solange
+  der Gegner Armeen in Reichweite hat: Seine Treffer bleiben auch ohne sie, und sonst stünde die KI nach
+  zwei Treffern für den Rest der Partie im Ernstfall. Was er heranführen könnte, rechnet `kiRisk`
+  ohnehin. **Gefahr** (`kiRisk`): Fehlen ihm an der Hauptstadt noch alle drei, muss er eine Antwort mehr
+  überstehen – `pNoResp` zählt zweimal. **Angriff** (`kiOffense`): Fehlen der KI noch zwei, zählt die
+  Chance zweimal (pCap²) – ein Treffer an einer Hauptstadt ist ein Schritt, kein Sieg im nächsten Zug.
+  Abgeleitet, nicht abgestimmt (siehe Gemessen). Deutschlands Zahlen, Venedigs Wachstum und die
+  Eisenbahn sieht sie über dieselben Funktionen wie die Regel (`powerPrice`, `moveAllowance`,
+  `armyCostPer` auch in `kiArmyCostNth`, `growLimits`, `moveCost`).
+* **Bots:** unverändert nach den Bot-Regeln. „Eine begonnene Belagerung abschließen" (Prio 1 und 6) liest
+  weiter „Zähler mindestens 1": an der Hauptstadt heißt das jetzt, weiter anzugreifen, bis der dritte
+  sitzt – und weil der Zähler dort bleibt, bleibt auch die Priorität. Verteidigt wird wie bisher, sobald
+  ein Gegner an einer eigenen Stadt getroffen hat und in Reichweite steht.
+
+### Behoben (beim Umbau gefunden)
+
+**Eine schon erforschte Technologie ließ sich noch einmal bezahlen.** `doResearch` prüfte nicht, ob sie
+schon da war. Die Oberfläche bietet nur Erforschbares an, aber die KI bündelt die Aktionen eines
+Planungsschritts (`kiPlan`, `KI_BATCH`): Nach „Freie Forschung: Bewässerung" lief „forscht Bewässerung"
+aus derselben Liste hinterher, kostete noch einmal Wissenschaft und würfelte das nächste Zeitalter ein
+zweites Mal aus. Gefunden, weil die Gegenprobe des Umbaus auf `p.rolled` (das allein nichts ändern
+sollte) genau eine von 39 Partien anders spielte – das Duell 6 (Russland gegen Griechenland mit Freier
+Forschung). Mit der Prüfung „Schon erforscht." und gegen v113 mit derselben Prüfung: 0 von 39 Partien
+und 0 von 128 Bildschirmen anders.
+
+### Umsetzung
+
+* `js/data.js`: `SIEGE_HITS`, `CAPITAL_SIEGE_HITS` statt `CAPITAL_DEFENSE`; `MOVE_BASE`, `ARMY_COST`,
+  `CONQUEST_LOSS`; `bewegung`, `armeeKosten`, `eroberungsVerlust` in `TECHS`, `ZAHL_TECHS`;
+  `VENICE_GROWTH`; `beide` in `VICTORY_THRESHOLDS`.
+* `js/engine.js`: `siegeHitsNeeded`/`siegeHitsLeft`, `combatPhase`, `captureCity` (Verlust aus
+  `techZahl`, fremde Treffer verfallen); `defensePerPop` ohne Hauptstadt; `techZahl`, `techsAddUp`
+  (bis v113 `yieldsAddUp`) für `powerPrice`, `powerDecay`, `moveAllowance`, `armyCost`/`armyCostPer`;
+  `victoryOption`/`victoryLabels` mit `beide`; `abilEffect` für Deutschland; `growLimits` für Venedig;
+  `moveCost` mit `RAIL_STEP`, `arriveAt`/`mpRound`; `rolledKey`, `ageRolled`, `rollAgesUpTo`,
+  `p.rolled` in `newGame`, `rollAvailability`, `applyTech`, `copyTech`, `migrateState`; `doResearch`
+  lehnt Erforschtes ab. `js/hex.js`: `reachable` rundet.
+* `js/ki.js`: `kiSiegeOneLeft`, `kiContext`, `kiRisk`, `kiOffense`, `kiDefensePlan`,
+  `kiArmyCostNth`. `js/bots.js`: Kommentare. `js/firstgame.js`: Militärweg, `fgOffen` liest
+  `ageRolled`. `js/ui/game.js`: `belagertVon`, Belagerung x/n, Eisenbahnknopf; `js/ui/turns.js`:
+  Nachspiel; `js/ui/boot.js`: Regelbogen; `js/ui/setup.js`, `js/ui/place.js`: Fähigkeitstext über
+  `abilEffect`. Texte in `data/civs.json` (→ `js/civs.js`) und `js/i18n.js`.
+
+### Gemessen (v114)
+
+KI gegen KI (Schwer), dieselben Startwerte mit v113 und v114: `node tools_ki.js selbst 400 reiche=2` und
+`node tools_ki.js selbst 200 reiche=4`. Die v113 dabei mit der Behebung in `doResearch`, damit nur die
+Regeln verglichen werden. Alle Änderungen zusammen; einzeln nicht gemessen.
+
+| | v113 | v114 |
+|---|---|---|
+| 1 gegen 1, 400 Partien: Militär- / Forschungs- / Wirtschaftssiege | 63 / 228 / 109 | **6** / 295 / 99 |
+| 1 gegen 1: Startspieler gewinnt · Endrunde Median | 261 · 6 | 251 · 6 |
+| Zu viert, 200 Partien: Militär- / Forschungs- / Wirtschaftssiege | 84 / 98 / 18 | **20** / 152 / 28 |
+| Zu viert: Siege nach Platz in der Zugfolge | 31,5 / 35,3 / 25,0 / 8,3 % | 32,3 / 41,5 / 16,8 / 9,5 % |
+| KI-Zug Median (Duell · zu viert) | 19 · 27 ms | 19 · 29 ms |
+
+**Warum kaum noch Militärsiege?** Nachgezählt in 200 Duellen derselben Art (jeder Treffer an einer
+Hauptstadt auf dem echten Spielstand, eine Wegwerf-Schleife außerhalb des Pakets): Die KI trifft
+Hauptstädte so oft wie bisher – ein erster Treffer in 116 (v113) bzw. 120 (v114) Partien, 119 bzw. 127
+insgesamt; ein zweiter in v114 noch 36-mal (in v113 war der zweite die Eroberung: 44). Der dritte saß
+viermal. Nach dem zweiten Treffer (Runde im Median 7) endete die Partie in 30 von 36 Fällen noch in
+derselben Runde, mit Forschungs- oder Wirtschaftssieg – die KI kam nicht mehr zum dritten Angriff. In
+v113 endete sie nach dem damals vorletzten Treffer (Runde im Median 6) in 72 von 119 Fällen in derselben
+Runde, 44-mal kam die Eroberung. Der Militärweg dauert jetzt einen Zug länger, und Partien der KI sind im
+Median in Runde 6 vorbei.
+
+**Bewertet die KI die Treffer falsch?** Gepaart (100 Startwerte, je zweimal mit getauschten Plätzen, gegen
+die ausgelieferte Bewertung): eine KI, die jeden laufenden Zähler an einer Hauptstadt wie bis v113 als
+„ein Treffer fehlt" bewertet (pCap statt pCap²), gewann 99 von 200; eine mit linearem Fortschritt (pCap ·
+Treffer/2) 100 von 200 – beides Zufall. Militärsiege dort 2 von 200. Die Bewertung ist nicht das
+Nadelöhr.
+
+**Venedig und Deutschland** (KI Schwer gegen die vier Grundreiche, Fähigkeit reihum, je 120 Duelle,
+Startspieler abwechselnd): **Venedig** gewinnt 41 statt 9 (34 % statt 7,5 %) – vorher siegten die Gegner
+90-mal über die Wirtschaft, jetzt 37-mal; **Deutschland** 41 statt 38 (Rauschen: beide Technologien eines
+Paars aus Militär oder Spezial hat in Partien bis Runde 6 selten jemand).
+
+Was das nicht sagt: wie es Menschen geht – wer auf den Militärsieg spielt, plant den längeren Weg ein,
+und Treffer, die nicht verfallen, lassen sich über die Partie verteilen; welchen Anteil jede Änderung
+hat; Bots und der Marathon.
+
+### Abgesichert (v114)
+
+`test.js`: Hauptstadt – drei Treffer mit Abzug und gescheitertem Angriff dazwischen, je Angreifer (zwei
+Reiche mit zusammen drei nehmen nichts), das Protokoll „Belagerung 1/3" und „Die Hauptstadt hält …",
+das Nachspiel 3 von 3, im Marathon die eroberte Hauptstadt ohne fremde Treffer; Verteidigung wie jede
+Stadt, mit Maschinengewehr und Großer Mauer; die Texte (drei, 1 von 3, 1/10, deutsch und englisch).
+Eisenbahn – 1/10 je Schritt, Stadtfeld wie Eisenbahn, 10 Felder für genau 1, mit 0 Bewegung keines,
+2,5 glatt nach zwei Fahrten, die Kontrollzone (außen herum, 5/2 nicht mehr erreichbar). Zeitalter –
+Kopie ohne Mittelalter würfelt Mittelalter, Industrialisierung und Moderne (je einmal, von unten), mit
+Antike nur die zwei; die Bibliothek ebenso; der Reihe nach nur das nächste; kein zweiter Wurf für die
+erste Technologie des Zeitalters davor; alter Spielstand mit Lücke. Venedig – 2/4/6/8 gegen 1/2/3/4, sechs
+Schritte in einer Runde mit Keramik und Verbundwerkstoffen. Deutschland – je Paar ohne, mit einer, mit der
+anderen, mit beiden gegen Griechenland; die KI-Armeekosten; eine Stadt mit 1 Bevölkerung wächst beim
+Erobern; die Schwellen je Spielart und mit nur einer Technologie, ganzzahlig an der Grenze; der Text
+deutsch und englisch mit der Schwelle der Spielart; die Zahlen neben den Techtexten. KI – Ernstfall an
+der Hauptstadt bei 2 von 3 mit Angreifer, nicht bei 1, nicht ohne Angreifer, an gewöhnlichen Städten wie
+bisher; die Abwehr-Tests von v79 mit 2 von 3. `doResearch` zweimal: abgelehnt, nichts bezahlt, nichts
+gewürfelt. Angepasst: Kampfreihenfolge (eine gewöhnliche Stadt mit 4 Bevölkerung – an der Hauptstadt
+bricht keine Belagerung mehr), der Erste Spiel Militärweg in Runde 7. `smoke.js`: Belagerung im
+Stadtblatt beider Seiten (mit Namen bei mehreren Gegnern), Nachspiel 2/3 und 1/2, Regeln und englisch
+ohne Lücke; Deutschland im Aufbau mit 3/5, 3/7, 1/3; Kampfnachspiel 🛡️ 6; Straßenknöpfe mit 1/10.

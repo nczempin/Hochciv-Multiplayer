@@ -200,8 +200,9 @@ const fgModerneFelder = () => FIELDS.map((_, f) => TECHS.some(t => t.f === f && 
    gibt zurück, was zum Weg gehört. Ohne Weg (Spielstand von v92 vor der Wahl) wie Militär. */
 const fgJe = (m, w, s) => (S && S.fg && S.fg.pfad === 'wirtschaft' ? w : S && S.fg && S.fg.pfad === 'wissenschaft' ? s : m);
 /* Ist das Zeitalter `a` im Feld `f` für Spieler p schon ausgewürfelt? Die Antike zu
-   Spielbeginn, jedes weitere mit der ersten Technologie des Zeitalters davor (applyTech). */
-const fgOffen = (p, f, a) => a === 0 || techPool(S).some(t => t.f === f && t.age === a - 1 && p.techs[t.k]);
+   Spielbeginn, jedes weitere mit der ersten Technologie des Zeitalters davor (applyTech) – seit
+   v114 vermerkt in p.rolled (ageRolled). */
+const fgOffen = (p, f, a) => ageRolled(p, f, a);
 // Technologien Griechenlands, die ausgewürfelt und durchgefallen sind (je Zeitalter)
 const fgDurchgefallen = a => techPool(S).filter(t => t.age === a && fgOffen(fgP(), t.f, a) && !fgP().avail[t.k] && !fgP().techs[t.k]);
 // Die Felder, in denen das Zeitalter `a` schon offen ist (für die Texte)
@@ -747,27 +748,37 @@ const FG_STEPS = [
   {
     id: 'm_belagern', pfad: 'militaer', t: 'Militärsieg', zug: true,
     info: () => {
+      // nur nach einem echten Versuch (l.n: Armeen in Reichweite) – bis v113 stand der Satz auch beim
+      // ersten Betreten in Runde 5, mit „Angriff 0"
       const l = S.fg.letzter;
-      const fehl = l && l.runde < S.round && !(fgKampfHaupt() || {}).zug
+      const fehl = l && l.runde < S.round && l.n > 0 && !(fgKampfHaupt() || {}).zug
         ? ' ' + T('Im letzten Zug reichte es nicht: Angriff %s, Verteidigung %s.', l.a, l.d) : '';
-      return T('Eine Stadt fällt, wenn dein Angriff in <b>zwei deiner Züge hintereinander</b> höher ist als ihre Verteidigung. Fällt die Hauptstadt, ist das Spiel sofort vorbei.') + fehl;
+      // v114: die Hauptstadt fällt nach drei gewonnenen Belagerungen, auch mit Pausen (CAPITAL_SIEGE_HITS)
+      return T('Eine Hauptstadt fällt, wenn dein Angriff in <b>drei deiner Züge</b> höher ist als ihre Verteidigung, auch mit Pausen dazwischen. Fällt sie, ist das Spiel sofort vorbei.') + fehl;
     },
     ziel: () => T('Belagere Englands Hauptstadt: Am Ende deines Zugs muss dein Angriff höher sein als ihre Verteidigung.'),
     stand: () => fgStandHaupt(),
-    tipp: () => T('<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: doppelte Bevölkerung (Hauptstadt) + Englands Macht für jede englische Armee daneben.'),
+    tipp: () => T('<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: Bevölkerung + Englands Macht für jede englische Armee daneben.'),
     zeige: () => { const c = fgErCap(); return c ? [[c.r, c.c]] : []; },
     hl: () => { const c = fgErCap(); return c ? neighbors(c.r, c.c).filter(([r, c2]) => canStop(S, FG_ICH, r, c2)) : []; },
     techs: () => ['belagerung'], leiste: ['#a-power'],
     fertig: () => ((fgKampfHaupt() || {}).zug || 0) >= 1 || fgSieg(),
     erlaubt: '*', darf: a => fgNurHauptstadt(a),
     zugende: () => fgZugendeHaupt(),
-    gut: () => T('Belagerung 1 von 2. Noch ein Zug, und die Stadt gehört dir.'),
+    gut: () => T('Belagerung 1 von 3. Der Treffer bleibt, auch wenn ein späterer Angriff scheitert – noch zwei, und die Stadt gehört dir.'),
     loesung: () => fgLoesungHaupt(),
   },
   {
     id: 'm_erobern', pfad: 'militaer', t: 'Noch einmal', zug: true, lassen: true,
-    // die Hälfte, mit Eisenverarbeitung aus Runde 4 ein Drittel (seit v108; bis v107 machte sie Macht billiger)
-    info: () => T('England hat nachgerüstet – und deine Macht hat zu Zugbeginn 1/%s verloren.', powerDecay(fgP())),
+    /* Seit v114 für den zweiten und dritten Treffer (die Hauptstadt fällt nach drei, auch mit Pausen):
+       Scheitert einer, bleibt es bei diesem Schritt – nur der Satz dazu kommt hinzu. Die Macht verlor
+       die Hälfte, mit Eisenverarbeitung aus Runde 4 ein Drittel (seit v108; bis v107 machte sie Macht billiger). */
+    info: () => {
+      const l = S.fg.letzter;
+      const fehl = l && l.runde < S.round && l.n > 0 && l.a <= l.d
+        ? ' ' + T('Im letzten Zug reichte es nicht: Angriff %s, Verteidigung %s.', l.a, l.d) : '';
+      return T('England hat nachgerüstet – und deine Macht hat zu Zugbeginn 1/%s verloren.', powerDecay(fgP())) + fehl;
+    },
     ziel: () => T('Sei am Ende dieses Zugs wieder stärker als Englands Hauptstadt.'),
     stand: () => fgStandHaupt(),
     tipp: () => (has(fgP(), 'belagerung') ? T('Angriff je Armee = deine Macht + 3 (Belagerungsmaschinen).') : T('Angriff je Armee = deine Macht – mit Belagerungsmaschinen 3 mehr.')) +
@@ -775,6 +786,8 @@ const FG_STEPS = [
     zeige: () => { const c = fgErCap(); return c ? [[c.r, c.c]] : []; },
     leiste: ['#a-power'],
     fertig: () => fgSieg(),
+    // bis v113 nach einer gebrochenen Belagerung; seit v114 bleiben die Treffer an der Hauptstadt –
+    // greift nur noch, wenn ein Spielstand von vorher ohne Treffer hier stand
     zurueck: () => !S.over && ((fgKampfHaupt() || {}).zug || 0) === 0 ? 'm_belagern' : null,
     erlaubt: '*', darf: a => fgNurHauptstadt(a),
     zugende: () => fgZugendeHaupt(),
@@ -958,7 +971,7 @@ function fgStandHaupt() {
   const k = fgKampfHaupt();
   if (!k) return '';
   return T('Angriff <b>%s</b> · Verteidigung <b>%s</b>', k.a, k.d) + fgHaken(k.n > 0 && k.a > k.d) +
-    (k.zug ? ' · ' + T('Belagerung %s/2', k.zug) : '');
+    (k.zug ? ' · ' + T('Belagerung %s/%s', k.zug, siegeHitsNeeded(k.cap)) : '');
 }
 function fgZugendeHaupt() {
   const k = fgKampfHaupt();
@@ -985,7 +998,7 @@ function fgSieht(was, x) {
    Kampf nennt der Text, woran es lag. */
 function fgZugendeMerken() {
   const k = fgKampfHaupt();
-  if (k && S.fg.pfad === 'militaer') S.fg.letzter = { runde: S.round, a: k.a, d: k.d };
+  if (k && S.fg.pfad === 'militaer') S.fg.letzter = { runde: S.round, a: k.a, d: k.d, n: k.n };
 }
 
 /* ------------------------------------------------------------------ Ablauf */
