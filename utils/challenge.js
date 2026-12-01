@@ -161,9 +161,13 @@ async function start(user, weekId) {
     try {
         const service = require('../async/service');
         for (const had of await ChallengeResult.findAll({ where: { userId: user.id, finished: false } })) {
-            // the result comes with the game's end (recordResult); a game that is gone is closed here
+            // the result comes with the game's end (recordResult); an attempt whose start tile is not
+            // placed yet is cancelled, a game that is gone is closed: both a loss without points
             const r = had.asyncId ? await service.resign(user, had.asyncId) : { error: true };
-            if (r && r.error) await had.update({ finished: true, finishedAt: new Date() });
+            if (r && r.error) {
+                if (had.asyncId) await service.dropChallenge(user, had.asyncId);
+                await had.update({ finished: true, won: false, points: 0, finishedAt: new Date() });
+            }
         }
         const s = setupOf(week);
         const row = await ChallengeResult.create({ weekId: week, userId: user.id, username: user.username });
