@@ -495,6 +495,17 @@ function cancel(g, userId) {
 }
 
 /**
+ * A weekly challenge attempt before its start (the start tile not placed) cannot be resigned:
+ * the challenger starting another attempt cancels it (utils/challenge.js start).
+ */
+function dropChallenge(g, userId) {
+    if (!g.config.challenge || userId !== g.hostUserId) return fail('host_only_cancel');
+    if (g.status !== 'placement' && g.status !== 'draft') return fail('cancel_too_late');
+    g.status = 'cancelled';
+    return null;
+}
+
+/**
  * The humans are complete: free seats are filled with KI players up to playerCount, the rest
  * leave (a fixed map with fewer than four empires, a game without KI). A game that runs
  * already keeps every seat – the KI plays the free ones.
@@ -1084,7 +1095,7 @@ function view(g, userId) {
 }
 
 module.exports = {
-    create, createLadderGame, join, leave, cancel, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
+    create, createLadderGame, join, leave, cancel, dropChallenge, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
     civDraftPick, waitingOn, summary, view, freeSeats, playerBotRoom, seatOf, stateIndex, isFree, engineVersionOf, ENG, summaryText,
     MMR_PENALTY, KI_TAKEOVER_LEVEL, TURN_DAYS, mapKeyOf,
 };

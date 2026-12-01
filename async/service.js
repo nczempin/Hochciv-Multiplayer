@@ -859,6 +859,13 @@ function cancel(user, id) {
     });
 }
 
+function dropChallenge(user, id) {
+    return withGame(id, g => {
+        const err = L.dropChallenge(g, user.id);
+        return err || { ok: true };
+    });
+}
+
 async function invite(user, id, username) {
     const target = await User.findOne({ where: sequelize.where(sequelize.fn('lower', sequelize.col('username')), String(username || '').toLowerCase()) });
     if (!target) return fail('player_name_not_found', username);
@@ -1295,7 +1302,7 @@ function evict(id) {
 }
 
 module.exports = {
-    init, evict, flushAll, create, createLadderGame, fromLive, info, join, leave, cancel, invite, decline, list, open, action, place, draftPick, civDraftPick, chat, report, resign,
+    init, evict, flushAll, create, createLadderGame, fromLive, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, place, draftPick, civDraftPick, chat, report, resign,
     setNotifyEmail, setNotifyDiscord, sweep, room, removeUser, purgeEndedChats,
     ACTIVE, MAX_ACTIVE_PER_USER,
     processResult,      // for tests/score

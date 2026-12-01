@@ -31,8 +31,8 @@ const ok = (cond, name, info) => {
     if (!cond) failed++;
 };
 
-async function startGame(browser, lang) {
-    const ctx = await browser.newContext({ locale: lang === 'en' ? 'en-GB' : 'de-DE', viewport: { width: 1280, height: 900 } });
+async function startGameOnce(browser, lang) {
+    const ctx =await browser.newContext({ locale: lang === 'en' ? 'en-GB' : 'de-DE', viewport: { width: 1280, height: 900 } });
     await ctx.addInitScript(l => { try { localStorage.setItem('hochciv.lang', l); } catch (e) { } }, lang);
     const a = await ctx.newPage();
     const errors = [];
@@ -58,11 +58,23 @@ async function startGame(browser, lang) {
         const res = await a.evaluate(() => new Promise(res => MP.sendAction({ type: 'endTurn' }, res)));
         if (res && res.error) throw new Error('endTurn: ' + res.error);
         await a.waitForFunction(r0 => (S.round > r0 && MP.isMyTurn()) || S.over, r, { timeout: 60000 });
-        if (await a.evaluate(() => !!S.over)) throw new Error('the game ended before the report could be tested');
+        // a KI may win early (economic victory from round 1: more than 2/3 of the world population)
+        const over = await a.evaluate(() => S.over && S.over.how);
+        if (over) { await ctx.close(); return { over }; }
     }
     await myTurn();
     await a.evaluate(() => { if (typeof closeModal === 'function') closeModal(); if (typeof closeSheet === 'function') closeSheet(); });
     return { a, errors };
+}
+
+async function startGame(browser, lang) {
+    const ended = [];
+    for (let n = 0; n < 3; n++) {
+        const g = await startGameOnce(browser, lang);
+        if (!g.over) return g;
+        ended.push(g.over);
+    }
+    throw new Error('every game ended before the report could be tested: ' + ended.join(' | '));
 }
 
 (async () => {
