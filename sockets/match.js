@@ -25,6 +25,7 @@ const engine = require('../engine-adapter');
 const serverState = require('../utils/serverState');
 const game = require('./game');
 const config = require('../config');
+const { fail } = require('../utils/errors');
 
 const MIN_HUMANS = 2;
 const MAX_HUMANS = config.MAX_RANKED_EMPIRES;   // 3: one empire per player, no KI
@@ -167,7 +168,7 @@ module.exports = function registerMatchHandlers(io) {
             reply(handler(data && typeof data === 'object' ? data : {}) || { ok: true });
         } catch (err) {
             console.error(`[Match] ${event} failed:`, err);
-            reply({ error: 'Serverfehler' });
+            reply(fail('server_error'));
         }
     });
 
@@ -176,12 +177,12 @@ module.exports = function registerMatchHandlers(io) {
 
         on(socket, 'match:join', data => {
             const u = user();
-            if (!u) return { error: 'Für gewertete Spiele musst du angemeldet sein.' };
-            if (serverState.state.maintenanceMode) return { error: 'Der Server befindet sich im Wartungsmodus.' };
+            if (!u) return fail('ranked_login_needed');
+            if (serverState.state.maintenanceMode) return fail('maintenance');
             for (const m of matches.values()) if (m.users.some(x => x.userId === u.id)) return { ok: true, pending: true };
             const was = queue.get(u.id);
             queue.set(u.id, {
-                userId: u.id, name: u.username, mmr: u.mmr || 1000, socketId: socket.id, since: was ? was.since : Date.now(),
+                userId: u.id, name: u.username, mmr: u.mmr || config.BASE_MMR, socketId: socket.id, since: was ? was.since : Date.now(),
                 isBot: u.accountType === 'bot', allowBots: data.allowBots === true, ownerId: u.ownerId || null,
             });
             socket.data.matchUserId = u.id;
@@ -197,7 +198,7 @@ module.exports = function registerMatchHandlers(io) {
         on(socket, 'match:accept', data => {
             const u = user();
             const m = matches.get(data.matchId);
-            if (!u || !m || !m.users.some(x => x.userId === u.id)) return { error: 'Dieses Spiel gibt es nicht mehr.' };
+            if (!u || !m || !m.users.some(x => x.userId === u.id)) return fail('game_gone');
             m.accepted.add(u.id);
             m.users.forEach(x => emitTo(x.socketId, 'match:progress', { accepted: m.accepted.size, total: m.users.length }));
             if (m.accepted.size === m.users.length) create(m);

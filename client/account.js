@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!confirm(tx('Verknüpfung mit %s lösen? Du kannst dich dann nicht mehr mit %s anmelden.', label, label) + extra)) return;
         const res = await fetch(`/api/account/unlink/${provider}`, { method: 'POST' });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) return alert(txs(json.error || 'Fehler beim Lösen der Verknüpfung.'));
+        if (!res.ok) return alert(txs(json.error ? json : 'Fehler beim Lösen der Verknüpfung.'));
         currentUser.googleLinked = json.googleLinked;
         currentUser.discordLinked = json.discordLinked;
         renderLinkButtons();
@@ -178,7 +178,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             say('msg-email-confirm', '');
             formEmailConfirm.style.display = 'block';
         } else {
-            say('msg-email', txs(json.error || 'Fehler beim Speichern.'), BAD);
+            say('msg-email', txs(json.error ? json : 'Fehler beim Speichern.'), BAD);
         }
     });
 
@@ -197,7 +197,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             formEmailConfirm.style.display = 'none';
             say('msg-email', tx('E-Mail erfolgreich aktualisiert!'), OK);
         } else {
-            say('msg-email-confirm', txs(json.error || 'Fehler beim Bestätigen.'), BAD);
+            say('msg-email-confirm', txs(json.error ? json : 'Fehler beim Bestätigen.'), BAD);
         }
     });
 
@@ -217,7 +217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             say('msg-password', tx('Passwort erfolgreich aktualisiert!'), OK);
             e.target.reset();
         } else {
-            say('msg-password', txs(json.error || 'Fehler beim Speichern.'), BAD);
+            say('msg-password', txs(json.error ? json : 'Fehler beim Speichern.'), BAD);
         }
     });
 
@@ -234,7 +234,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         const json = await res.json().catch(() => ({}));
         if (res.ok) window.location.href = '/';
-        else say('msg-delete', txs(json.error || 'Fehler beim Löschen.'), BAD);
+        else say('msg-delete', txs(json.error ? json : 'Fehler beim Löschen.'), BAD);
     });
 
     // --- History ---
@@ -303,7 +303,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             alert(tx('2FA erfolgreich aktiviert!'));
             loadTokens();
         } else {
-            document.getElementById('totp-setup-msg').textContent = txs(data.error || 'Falscher Code');
+            document.getElementById('totp-setup-msg').textContent = txs(data.error ? data : 'Falscher Code');
         }
     });
 
@@ -364,7 +364,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const { startRegistration } = window.SimpleWebAuthnBrowser;
             const res = await authFetch('/api/mfa/passkey/generate-registration', { method: 'POST' });
             const options = await res.json();
-            if (!res.ok) return alert(txs(options.error || 'Fehler beim Vorbereiten des Passkeys.'));
+            if (!res.ok) return alert(txs(options.error ? options : 'Fehler beim Vorbereiten des Passkeys.'));
             // passkeys belong to one address (BASE_URL) – say so instead of letting the browser fail
             const rpId = options.rp && options.rp.id;
             const problem = PASSKEY.problem(rpId);
@@ -389,7 +389,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 alert(tx('Passkey erfolgreich hinzugefügt!'));
                 loadTokens();
             } else {
-                alert(tx('Fehler: %s', txs(vData.error)));
+                alert(tx('Fehler: %s', txs(vData)));
             }
         } catch (e) {
             console.error(e);
@@ -493,7 +493,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const input = document.getElementById('input-bot-name');
         const res = await postJson('/api/bots', { username: input.value.trim() }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};
-        if (!res || !res.ok) return botMsg(data.error ? txs(data.error) : tx('Netzwerkfehler.'));
+        if (!res || !res.ok) return botMsg(data.error ? txs(data) : tx('Netzwerkfehler.'));
         input.value = '';
         botMsg(tx('Bot %s erstellt.', data.bot.username), true);
         showBotToken(data.bot.username, data.token);
@@ -511,7 +511,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const data = res ? await res.json().catch(() => ({})) : {};
         descriptionSave.disabled = false;
         if (!res || !res.ok) {
-            say('msg-bot-description', data.error ? txs(data.error) : tx('Netzwerkfehler.'), BAD);
+            say('msg-bot-description', data.error ? txs(data) : tx('Netzwerkfehler.'), BAD);
             return;
         }
         const bot = myBots.find(b => b.id === id);
@@ -549,7 +549,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             res = await authFetch(`/api/bots/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => null);
         }
         if (res) data = await res.json().catch(() => ({}));
-        if (!res || !res.ok) botMsg(data.error ? txs(data.error) : tx('Netzwerkfehler.'));
+        if (!res || !res.ok) botMsg(data.error ? txs(data) : tx('Netzwerkfehler.'));
         else {
             botMsg(tx('Erledigt.'), true);
             if (data.token) showBotToken(bot.username, data.token);

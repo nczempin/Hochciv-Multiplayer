@@ -15,6 +15,7 @@ const { sendMail } = require('./mailer');
 const friends = require('./friends');
 const seasons = require('./seasons');
 const challenge = require('./challenge');
+const { fail } = require('./errors');
 
 /** A real address that mails can go to (not the placeholder of OAuth accounts without e-mail). */
 const mailable = email => !!email && !email.endsWith('@oauth.local');
@@ -25,7 +26,7 @@ const mailable = email => !!email && !email.endsWith('@oauth.local');
  */
 async function deleteAccount(user, { io = null, byAdmin = null } = {}) {
     if (user.role === 'superadmin' && (await User.count({ where: { role: 'superadmin' } })) <= 1) {
-        return 'Das ist der letzte Super-Administrator. Ernenne zuerst einen anderen.';
+        return fail('last_superadmin');
     }
     // An owner's bots go with the account (utils/bots.js)
     if (user.accountType !== 'bot') {
@@ -35,7 +36,7 @@ async function deleteAccount(user, { io = null, byAdmin = null } = {}) {
         }
     }
     const removed = await asyncService.removeUser(user.id);
-    if (removed.error) return removed.error;
+    if (removed.error) return removed;
 
     const renamed = [];         // { gameId, from } – the replays are rewritten after the transaction
     await sequelize.transaction(async transaction => {

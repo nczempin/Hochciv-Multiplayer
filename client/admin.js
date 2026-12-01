@@ -7,7 +7,8 @@
 document.addEventListener('DOMContentLoaded', async () => {
     HC_I18N.apply(document);
     let currentUser = null;
-    let adminUsers = [];           // last loaded user list (adminDeleteUser, adminBotLimit, filter)
+    let adminUsers = [];           // the loaded pages of the user list (adminDeleteUser, adminBotLimit)
+    let adminUsersTotal = 0;       // how many users match the search on the server
 
     // Each section loads when it is opened; the overview also every 10 seconds while it is open
     let current = null;
@@ -32,7 +33,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     ACC.drawWho(currentUser);
     document.querySelectorAll('.admin-tab').forEach(el => el.hidden = false);
     const readOnly = ACC.isReviewAdmin(currentUser);      // sees everything, changes nothing
-    if (currentUser.role === 'superadmin' || readOnly) document.querySelectorAll('.superadmin-tab').forEach(el => el.hidden = false);
+    if (ACC.can(currentUser, 'admin.super') || readOnly) document.querySelectorAll('.superadmin-tab').forEach(el => el.hidden = false);
     if (readOnly) {
         document.body.classList.add('admin-readonly');
         document.getElementById('admin-readonly-note').hidden = false;
@@ -89,7 +90,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const fail = async res => {
         const err = res ? await res.json().catch(() => ({})) : {};
-        alert(tx('Fehler: %s', err.error ? txs(err.error) : tx('Unbekannt')));
+        alert(tx('Fehler: %s', err.error ? txs(err) : tx('Unbekannt')));
     };
 
     // --- Overview: metrics, global switches, lobbies ---
@@ -147,7 +148,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const data = await res.json().catch(() => ({}));
         msg.hidden = false;
         msg.classList.toggle('error', !res.ok);
-        if (!res.ok) { msg.textContent = txs(data.error || 'Fehler'); return; }
+        if (!res.ok) { msg.textContent = txs(data.error ? data : 'Fehler'); return; }
         input.value = data.discordInvite || '';
         msg.textContent = data.discordInvite ? tx('Gespeichert.') : tx('Entfernt – der Discord-Knopf ist ausgeblendet.');
     };
@@ -267,9 +268,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // --- Users ---
-    async function loadUsers() {
+    // in pages of 50, searched on the server (CQ-31); "Weitere laden" appends the next page
+    async function loadUsers(append = false) {
         try {
-            adminUsers = await (await fetch('/api/admin/users')).json();
+            const params = new URLSearchParams({ offset: append ? adminUsers.length : 0 });
+            const q = document.getElementById('admin-users-q').value.trim();
+            if (q) params.set('q', q);
+            const res = await fetch('/api/admin/users?' + params);
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error);
+            adminUsers = append ? adminUsers.concat(data.users) : data.users;
+            adminUsersTotal = data.total;
             drawUsers();
         } catch (e) {
             console.error(e);
@@ -278,9 +287,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const ROLE_NAMES = { user: tx('User'), botcreator: tx('Bot-Ersteller'), reviewadmin: tx('Review Admin'), admin: 'Admin', superadmin: tx('Super Admin') };
     function drawUsers() {
-        const q = document.getElementById('admin-users-q').value.trim().toLowerCase();
-        const users = q ? adminUsers.filter(u => (u.username + ' ' + (u.email || '')).toLowerCase().includes(q)) : adminUsers;
-        document.getElementById('admin-users-total').textContent = q ? `(${users.length} / ${adminUsers.length})` : `(${adminUsers.length})`;
+        const users = adminUsers;
+        document.getElementById('admin-users-total').textContent = `(${adminUsersTotal})`;
+        document.getElementById('btn-admin-users-more').style.display = adminUsers.length < adminUsersTotal ? 'inline-flex' : 'none';
         const uBody = document.querySelector('#table-admin-users tbody');
         uBody.innerHTML = users.length === 0 ? `<tr><td colspan="5" class="acc-empty">${tx('Keine Nutzer gefunden.')}</td></tr>` : users.map(u => {
             const id = esc(u.id);
@@ -321,7 +330,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             </tr>`;
         }).join('');
     }
-    document.getElementById('admin-users-q').addEventListener('input', drawUsers);
+    let usersSearch = null;
+    document.getElementById('admin-users-q').addEventListener('input', () => {
+        clearTimeout(usersSearch);
+        usersSearch = setTimeout(() => loadUsers(false), 300);
+    });
+    document.getElementById('btn-admin-users-more').addEventListener('click', () => loadUsers(true));
 
     window.toggleAdminUserMfa = async (id) => {
         const container = document.getElementById(`admin-user-mfa-${id}`);
@@ -621,7 +635,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             word: input.value, kind: document.getElementById('admin-word-kind').value, match: document.getElementById('admin-word-match').value,
         }).catch(() => null);
         const data = res ? await res.json().catch(() => ({})) : {};
-        if (!res || !res.ok) return wordMsg(data.error ? txs(data.error) : tx('Netzwerkfehler.'), false);
+        if (!res || !res.ok) return wordMsg(data.error ? txs(data) : tx('Netzwerkfehler.'), false);
         input.value = '';
         wordMsg(tx('Gespeichert. Der Filter gilt sofort.'), true);
         renderAdminWords(data.list || []);
@@ -735,7 +749,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 loadOAuthConfig();
             } else {
                 const err = await res.json();
-                msg.textContent = txs(err.error || 'Fehler beim Speichern.');
+                msg.textContent = txs(err.error ? err : 'Fehler beim Speichern.');
                 msg.style.color = 'var(--red)';
             }
         } catch (e) {

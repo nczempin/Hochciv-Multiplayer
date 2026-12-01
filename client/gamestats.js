@@ -20,8 +20,7 @@
     'use strict';
     if (window.GAMESTATS) return;
 
-    const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const esc = MPUtil.esc;
     const tx = (de, ...args) => HC_I18N.t(de, ...args);
     const en = () => HC_I18N.lang() === 'en';
     const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);

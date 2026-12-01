@@ -127,6 +127,8 @@ function makeUser(role) {
         await ap.click('[data-target="tab-admin-users"]');
         await ap.waitForFunction(n => document.querySelector('#table-admin-users tbody').textContent.includes(n), admin.name);
         await ap.fill('#admin-users-q', admin.name);
+        // the search asks the server (CQ-31): wait for its answer
+        await ap.waitForFunction(() => document.getElementById('admin-users-total').textContent === '(1)', null, { timeout: 5000 }).catch(() => {});
         const rows = await ap.$$eval('#table-admin-users tbody tr', trs => trs.length);
         ok(rows === 1, 'admin: the user filter', rows + ' rows');
         await ap.setViewportSize({ width: 375, height: 800 });

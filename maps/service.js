@@ -20,6 +20,7 @@ const { sequelize, CustomMap, MapFavorite, User } = require('../models');
 const engine = require('../engine-adapter');
 const BUILTIN_MAPS = require('./builtin');
 const terms = require('../utils/terms');
+const { fail } = require('../utils/errors');
 
 const MAX_MAPS = 30;                       // the browser library holds as many (MY_MAPS_MAX)
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -55,7 +56,7 @@ async function list(user) {
 /** Save (create or replace by name). */
 async function save(user, raw) {
     const r = engine.checkCustomMap(raw);
-    if (r.error) return { error: r.error };
+    if (r.error) return r;
     const map = r.map;
     const row = await CustomMap.findOne({ where: { ownerId: user.id, name: map.name } });
     if (row) {
@@ -65,7 +66,7 @@ async function save(user, raw) {
         return { map: entry(row) };
     }
     if (await CustomMap.count({ where: { ownerId: user.id } }) >= MAX_MAPS)
-        return { error: `Höchstens ${MAX_MAPS} eigene Karten – lösche erst eine.` };
+        return fail('too_many_maps', MAX_MAPS);
     try {
         return { map: entry(await CustomMap.create({ ownerId: user.id, name: map.name, map })) };
     } catch (err) {
@@ -77,7 +78,7 @@ async function save(user, raw) {
 
 async function remove(user, id) {
     const row = await ownMap(user, id);
-    if (!row) return { error: 'Diese Karte gibt es nicht.' };
+    if (!row) return fail('map_not_found');
     await sequelize.transaction(async transaction => {
         await MapFavorite.destroy({ where: { mapId: row.id }, transaction });
         await row.destroy({ transaction });
@@ -87,9 +88,9 @@ async function remove(user, id) {
 
 /** Publish: a new code, or the one the map already has. */
 async function publish(user, id) {
-    if (!terms.accepted(user)) return { error: terms.NEEDED };
+    if (!terms.accepted(user)) return terms.NEEDED;
     const row = await ownMap(user, id);
-    if (!row) return { error: 'Diese Karte gibt es nicht.' };
+    if (!row) return fail('map_not_found');
     if (row.code) return { map: entry(row) };
     for (let i = 0; i < 10; i++) {
         try {
@@ -101,12 +102,12 @@ async function publish(user, id) {
             if (!(err instanceof UniqueConstraintError)) throw err;   // code taken – roll again
         }
     }
-    return { error: 'Kein freier Code gefunden. Bitte versuche es noch einmal.' };
+    return fail('no_free_code');
 }
 
 async function unpublish(user, id) {
     const row = await ownMap(user, id);
-    if (!row) return { error: 'Diese Karte gibt es nicht.' };
+    if (!row) return fail('map_not_found');
     Object.assign(row, { code: null, publishedAt: null });
     await row.save();
     return { map: entry(row) };
@@ -115,9 +116,9 @@ async function unpublish(user, id) {
 /** A published map by its code – for everybody. `viewerId` (may be null) is not counted as a load if it is the owner. */
 async function byCode(code, viewerId) {
     const c = normalizeCode(code);
-    if (!c) return { error: `Ein Kartencode hat ${CODE_LENGTH} Zeichen (Buchstaben und Ziffern).` };
+    if (!c) return fail('map_code_format', CODE_LENGTH);
     const row = await CustomMap.findOne({ where: { code: c } });
-    if (!row) return { error: 'Zu diesem Code gibt es keine veröffentlichte Karte.' };
+    if (!row) return fail('no_published_map');
     if (!viewerId || row.ownerId !== viewerId) await row.increment('loads');
     const owner = await User.findByPk(row.ownerId, { attributes: ['username'] });
     return { code: c, map: row.map, author: owner ? owner.username : null };
@@ -132,7 +133,7 @@ const SORTS = {
     new: [['publishedAt', 'DESC']],
     played: [['loads', 'DESC'], ['favorites', 'DESC'], ['publishedAt', 'DESC']],
 };
-const isAdmin = user => !!user && (user.role === 'admin' || user.role === 'superadmin');
+const isAdmin = user => require('../utils/roles').can(user, 'admin.manage');
 // a LIKE pattern for `text` anywhere – its own % and _ count as letters
 const likeAnywhere = text => '%' + text.replace(/[\\%_]/g, ch => '\\' + ch) + '%';
 
@@ -156,7 +157,7 @@ const browseEntry = (row, authors, favs, viewer) => ({
 async function browse(viewer, { sort, only, q, players, page, limit } = {}) {
     const and = [{ code: { [Op.ne]: null } }];
     if (only === 'favorites' || only === 'mine') {
-        if (!viewer) return { error: 'Dafür musst du angemeldet sein.' };
+        if (!viewer) return fail('login_needed');
         if (only === 'mine') and.push({ ownerId: viewer.id });
         else and.push({ id: { [Op.in]: sequelize.literal(`(SELECT "mapId" FROM map_favorites WHERE "userId" = ${sequelize.escape(viewer.id)})`) } });
     }
@@ -189,9 +190,9 @@ async function browse(viewer, { sort, only, q, players, page, limit } = {}) {
 
 /** A published map from the browser picked to play or to keep: counted like a load by code. */
 async function pick(viewer, id) {
-    if (!UUID_RE.test(String(id))) return { error: 'Diese Karte gibt es nicht.' };
+    if (!UUID_RE.test(String(id))) return fail('map_not_found');
     const row = await CustomMap.findOne({ where: { id, code: { [Op.ne]: null } } });
-    if (!row) return { error: 'Diese Karte ist nicht mehr veröffentlicht.' };
+    if (!row) return fail('map_unpublished');
     if (!viewer || row.ownerId !== viewer.id) await row.increment('loads');
     const owner = await User.findByPk(row.ownerId, { attributes: ['username'] });
     return { code: row.code, map: row.map, author: owner ? owner.username : null };
@@ -199,12 +200,12 @@ async function pick(viewer, id) {
 
 /** Mark (on) or unmark a favorite. Only published maps can become one. */
 async function setFavorite(user, id, on) {
-    if (!UUID_RE.test(String(id))) return { error: 'Diese Karte gibt es nicht.' };
+    if (!UUID_RE.test(String(id))) return fail('map_not_found');
     return sequelize.transaction(async transaction => {
         const row = await CustomMap.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
-        if (!row) return { error: 'Diese Karte gibt es nicht.' };
+        if (!row) return fail('map_not_found');
         if (on) {
-            if (!row.code) return { error: 'Diese Karte ist nicht mehr veröffentlicht.' };
+            if (!row.code) return fail('map_unpublished');
             const [, created] = await MapFavorite.findOrCreate({ where: { userId: user.id, mapId: id }, transaction });
             if (created) await row.increment('favorites', { transaction });
         } else {
@@ -227,9 +228,9 @@ async function forReport(id) {
 
 /** Admin: take a map out of the browser (it stays in its owner's account, the code stops working). */
 async function adminUnpublish(admin, id) {
-    if (!UUID_RE.test(String(id))) return { error: 'Diese Karte gibt es nicht.' };
+    if (!UUID_RE.test(String(id))) return fail('map_not_found');
     const row = await CustomMap.findByPk(id);
-    if (!row) return { error: 'Diese Karte gibt es nicht.' };
+    if (!row) return fail('map_not_found');
     if (!row.code) return { ok: true };
     console.log(`[Maps] ${admin.username} unpublished „${row.name}" (${row.code}) of ${row.ownerId}.`);
     Object.assign(row, { code: null, publishedAt: null });

@@ -100,7 +100,7 @@ async function totp(browser) {
         const wrong = String((Number(right) + 500000) % 1000000).padStart(6, '0');
         let last;
         for (let i = 0; i < 4; i++) last = await code(wrong);
-        ok(last.error === 'Ungültiger Code' && sql(`SELECT "totpAttempts" FROM users WHERE id = '${u.id}'`) === '4', 'totp: wrong codes are counted per account', last.error);
+        ok(last.code === 'invalid_code' && sql(`SELECT "totpAttempts" FROM users WHERE id = '${u.id}'`) === '4', 'totp: wrong codes are counted per account', last.error);
         last = await code(wrong);
         ok(/Zu viele falsche Codes/.test(last.error || ''), 'totp: the fifth wrong code locks', last.error);
         last = await code(totpCode(secret));

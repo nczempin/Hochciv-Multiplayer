@@ -1,6 +1,6 @@
 /* Version der App. Sie steht im Hauptmenü und muss zur VERSION in sw.js passen –
    ein Test bindet beide aneinander, damit sie nicht auseinanderlaufen. */
-const APP_VERSION = 'v113';
+const APP_VERSION = 'v114';
 
 /* Hochzeivilization – Spieldaten
    Alle Werte aus den Originalregeln (Regelheft + Technologiebogen).
@@ -105,27 +105,27 @@ const TECHS = [
   { k: 'militaerlogistik', n: 'Militärlogistik', f: 2, c: 6, wo: true, e: '+1 Bewegungsweite je eigenem Weltwunder' },
   { k: 'schiesspulver', n: 'Schießpulver', f: 2, c: 10, e: 'Kontrollzone' },
   { k: 'gewehre', n: 'Gewehre', f: 2, c: 11, machtVerlust: 4, e: 'Machtverlust = 1/4' },
-  { k: 'panzerschiff', n: 'Panzerschiff', f: 2, c: 13, e: 'Bewegung = 6, Bewegung auf und über Meer' },
+  { k: 'panzerschiff', n: 'Panzerschiff', f: 2, c: 13, bewegung: 6, e: 'Bewegung = 6, Bewegung auf und über Meer' },
   { k: 'dynamit', n: 'Dynamit', f: 2, c: 14, e: 'Armeen haben doppelten Angriff gegen Städte' },
   { k: 'maschinengewehr', n: 'Maschinengewehr', f: 2, c: 15, e: 'Städte: +3 Verteidigung je Bevölkerung' },
   { k: 'panzer', n: 'Panzer', f: 2, c: 16, machtPreis: 3, e: '3 Münzen = 1 Macht' },
-  { k: 'luftwaffe', n: 'Luftwaffe', f: 2, c: 17, e: 'Bewegung = 9, Hindernisse ignorieren' },
+  { k: 'luftwaffe', n: 'Luftwaffe', f: 2, c: 17, bewegung: 9, e: 'Bewegung = 9, Hindernisse ignorieren' },
   { k: 'raketentechnik', n: 'Raketentechnik', f: 2, c: 19, e: 'Armeen haben einen Ring mehr Reichweite' },
   { k: 'atomwaffen', n: 'Atomwaffen', f: 2, c: 20, e: '1x pro Runde ein Feld mit Umland wählen, alle Armeen zerstören' },
   // Spezial
   { k: 'navigation', n: 'Navigation', f: 3, c: 1, e: 'Bewegung über Meer' },
-  { k: 'demokratie', n: 'Demokratie', f: 3, c: 3, e: 'Armeekosten 4 statt 5 × Anzahl' },
+  { k: 'demokratie', n: 'Demokratie', f: 3, c: 3, armeeKosten: 4, e: 'Armeekosten 4 statt 5 × Anzahl' },
   { k: 'wallfahrt', n: 'Wallfahrt', f: 3, c: 4, wo: true, e: 'Je eigenem Weltwunder +3 auf alle Erträge' },
   { k: 'sklaverei', n: 'Sklaverei', f: 3, c: 5, e: 'Stadtbevölkerung opfern → 5 Münzen · wird in der Moderne obsolet' },
-  { k: 'rittertum', n: 'Rittertum', f: 3, c: 6, e: '1 Bevölkerungsverlust beim Erobern' },
+  { k: 'rittertum', n: 'Rittertum', f: 3, c: 6, eroberungsVerlust: 1, e: '1 Bevölkerungsverlust beim Erobern' },
   { k: 'kundschafterei', n: 'Kundschafterei', f: 3, c: 7, e: '1 Tech/Runde kopieren (2× Kosten in Münzen)' },
   { k: 'buerokratie', n: 'Bürokratie', f: 3, c: 10, e: 'Hauptstadt produziert doppelt',
     voll: 'Hauptstadt produziert doppelt, dazu Handelsrouten, Ökologie, Gentechnik und beanspruchte Felder' },
   { k: 'kartografie', n: 'Kartografie', f: 3, c: 9, e: 'Keine Distanzkosten beim Gründen' },
   { k: 'theologie', n: 'Theologie', f: 3, c: 8, e: '>1/2 der Bevölkerung zum Sieg' },
-  { k: 'nationalismus', n: 'Nationalismus', f: 3, c: 13, e: 'Armeekosten 2 statt 5 × Anzahl' },
+  { k: 'nationalismus', n: 'Nationalismus', f: 3, c: 13, armeeKosten: 2, e: 'Armeekosten 2 statt 5 × Anzahl' },
   { k: 'spionage', n: 'Spionage', f: 3, c: 12, e: '1 Tech/Runde kopieren (1× Kosten in Münzen)' },
-  { k: 'militaergericht', n: 'Militärgericht', f: 3, c: 11, e: 'Kein Bevölkerungsverlust beim Erobern' },
+  { k: 'militaergericht', n: 'Militärgericht', f: 3, c: 11, eroberungsVerlust: 0, e: 'Kein Bevölkerungsverlust beim Erobern' },
   { k: 'kolonialismus', n: 'Kolonialismus', f: 3, c: 14, e: '3× pro Runde: ein herrenloses Feld beanspruchen; dort auch ohne Weg gründen',
     voll: '3× pro Runde: ein herrenloses Feld beanspruchen; dort auch ohne Weg gründen. Beanspruchte Felder zählen zur Hauptstadt (mit Bürokratie doppelt)' },
   { k: 'massenmedien', n: 'Massenmedien', f: 3, c: 16, e: 'Eine Münze ernährt drei Bevölkerung' },
@@ -148,14 +148,20 @@ const SINGULARITY_BASE = 120;
 const SIEGE_BONUS = 3;
 // Maschinengewehr: Verteidigung je Bevölkerung einer Stadt zusätzlich (bis v106: 2). Der Techtext nennt die Zahl.
 const MG_DEFENSE = 3;
-// Hauptstadt: Verteidigung je Bevölkerung zusätzlich (v108, Anweisung des Autors). Regeltext und Erstes Spiel nennen sie.
-const CAPITAL_DEFENSE = 1;
+/* Die Hauptstadt verteidigt seit v114 (Anweisung des Autors) wie jede andere Stadt; v108–v113 mit 1
+   mehr je Bevölkerung (CAPITAL_DEFENSE). Dafür fällt sie erst nach CAPITAL_SIEGE_HITS gewonnenen
+   Belagerungen desselben Angreifers, auch mit Pausen dazwischen – jede andere Stadt weiter nach
+   SIEGE_HITS in Folge (siegeHitsNeeded, js/engine.js). */
+const SIEGE_HITS = 2, CAPITAL_SIEGE_HITS = 3;
 /* Macht ohne Technologie: 5 Münzen je Macht, zu Beginn des eigenen Zugs verfällt 1/2. Billiger bzw.
    haltbarer machen sie die Technologien mit machtPreis bzw. machtVerlust in TECHS – die Zahl steht
    dort neben ihrem Text, es zählt die beste eigene. Seit v108 (Anweisung des Autors) getauscht:
    Eisenverarbeitung 1/3 und Stahl 4 Münzen (vorher 4 Münzen, 1/3), Gewehre 1/4 und Panzer 3 Münzen
-   (vorher 3 Münzen, 1/4). */
+   (vorher 3 Münzen, 1/4). Ebenso seit v114 Bewegung (bewegung), Armeekosten je Armee (armeeKosten)
+   und Bevölkerungsverlust beim Erobern (eroberungsVerlust) mit ihren Grundwerten hier – Deutschland
+   addiert sie (techZahl, js/engine.js). */
 const POWER_PRICE = 5, POWER_DECAY = 2;
+const MOVE_BASE = 3, ARMY_COST = 5, CONQUEST_LOSS = 2;
 const KREML_SURCHARGE = 50;        // Weltwunder "Der Kreml": Singularität teurer, für alle
 // Englands „Seemacht": Zuschlag je Stadt am Meer auf jeden der drei Erträge (v53: 1)
 const SEA_CITY_BONUS = 1;
@@ -197,6 +203,10 @@ const WARRIOR_POWER = 1;           // Kriegerkultur: Macht je Armee (mit Burgenb
 
 const TECH_BY_KEY = {};
 TECHS.forEach(t => { TECH_BY_KEY[t.k] = t; });
+// Die Technologien mit einer Zahl je Feld (techZahl, js/engine.js) – einmal gesucht, gefragt wird oft
+const ZAHL_TECHS = {};
+for (const feld of ['machtPreis', 'machtVerlust', 'bewegung', 'armeeKosten', 'eroberungsVerlust'])
+  ZAHL_TECHS[feld] = TECHS.filter(t => t[feld] != null);
 /* Ertragstechnologien (v88, Anweisung des Autors). Je Technologie das Ziel – eine Geländeart
    oder 'pop' (je Bevölkerungspunkt) – und ihr eigener Zuwachs [Wissenschaft, Nahrung, Münzen].
    Innerhalb eines Feldes schließt eine teurere Technologie die billigeren auf demselben Ziel
@@ -406,6 +416,7 @@ const ABIL_TECH = { 'rom:viaappia': 'rad' };
 const LEGION_BONUS_PCT = 50;       // Rom „Legion": +50 % Macht je angrenzender eigener Armee, abgerundet
 const VIA_APPIA_TRADE = 2;         // Rom „Via Appia": Handelsrouten bringen das Doppelte
 const VENICE_CLAIMS = 3;           // Venedig: Felder je Runde wie mit Kolonialismus – mit ihm zusammen 6
+const VENICE_GROWTH = 2;           // Venedig (v114): jede Stadt wächst so viel öfter – 2, mit Keramik 4 …
 const EGYPT_WONDER_DISCOUNT = 1;   // Ägypten: Münzen weniger je erforschter Technologie, nie unter 0
 const MAYA_START_COINS = 10;       // Maya: im ersten Zug zusätzlich
 const USA_ACTION_COINS = 1;        // USA: nach jeder Forschung, Gründung, jedem Wachstum, Armee- und Wunderbau
@@ -561,11 +572,12 @@ function mapRng(seed) {
    Die einzige Stelle dieser Zahlen (v102): Rechnung und Anzeige (Kopfzeile, Technologiebogen,
    Regeln, Protokoll, Erstes Spiel) lesen sie von hier, verglichen wird ganzzahlig (victoryMet).
    Texte und Dokumente nennen keine eigenen Brüche; test.js hält die Tabelle in genau einem
-   Schnappschuss fest. Eine Regeländerung ist also: diese Zeile plus der Schnappschuss. */
+   Schnappschuss fest. Eine Regeländerung ist also: diese Zeile plus der Schnappschuss.
+   `beide` (v114, Anweisung des Autors): Deutschland mit Theologie UND Vereinten Nationen. */
 const VICTORY_THRESHOLDS = {
-  duell: { base: [4, 5], theologie: [3, 4], un: [2, 3] },
-  vier: { base: [4, 7], theologie: [1, 2], un: [2, 5] },
-  drei: { base: [2, 3], theologie: [3, 5], un: [1, 2] },
+  duell: { base: [4, 5], theologie: [3, 4], un: [2, 3], beide: [3, 5] },
+  vier: { base: [4, 7], theologie: [1, 2], un: [2, 5], beide: [1, 3] },
+  drei: { base: [2, 3], theologie: [3, 5], un: [1, 2], beide: [3, 7] },
 };
 
 /* ---------------------------------------------------------------- Spieltipps
