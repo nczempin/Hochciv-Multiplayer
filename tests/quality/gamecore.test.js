@@ -19,7 +19,11 @@ const { finalPoints } = require('../../utils/score');
 const { autoPlaceSeat } = require('../../game-core/placement');
 
 const ROOT = path.join(__dirname, '..', '..');
-const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+// a folder: all its files (sockets/live: the areas of sockets/game.js, CQ-09)
+const src = f => (fs.statSync(path.join(ROOT, f)).isDirectory()
+    ? fs.readdirSync(path.join(ROOT, f)).map(n => src(f + '/' + n)).join('\n')
+    : fs.readFileSync(path.join(ROOT, f), 'utf8'));
+const live = () => src('sockets/game.js') + '\n' + src('sockets/live');
 
 let failed = 0;
 const ok = (cond, name, info) => {
@@ -36,8 +40,8 @@ function cq01() {
     ok(rankedError('plaettchen', MAX + 1) === `Gewertete Spiele haben höchstens ${MAX} Reiche.`, 'CQ-01 at most MAX_RANKED_EMPIRES');
     ok(isTileMap('random') && isTileMap('plaettchen') && !isTileMap('0'), 'CQ-01 isTileMap');
     // both paths use it, neither keeps its own copy
-    const copies = ['sockets/game.js', 'async/logic.js'].filter(f => /werden auf der Plättchenkarte gespielt|haben höchstens/.test(src(f)));
-    ok(copies.length === 0 && /rankedError\(/.test(src('sockets/game.js')) && /rankedError\(/.test(src('async/logic.js')),
+    const copies = ['sockets/game.js', 'sockets/live', 'async/logic.js'].filter(f => /werden auf der Plättchenkarte gespielt|haben höchstens/.test(src(f)));
+    ok(copies.length === 0 && /rankedError\(/.test(live()) && /rankedError\(/.test(src('async/logic.js')),
         'CQ-01 live and Rundenspiel share the ranked rule', copies.join(', '));
 
     // seat result: winner, score, points
@@ -53,7 +57,7 @@ function cq01() {
     ok(seatResult(E, S, -1, 'rom').scoreDetails === null, 'CQ-01 seatResult: a seat not in the state has no score');
     ok(seatResult(E, { over: { id: 'rom' } }, 0, 'rom').isWinner && !seatResult(E, { over: { id: 'rom' } }, 0, 'gallier').isWinner,
         'CQ-01 seatResult: very old engines ({ id: civ })');
-    ok(['sockets/game.js', 'async/service.js'].every(f => /seatResult\(/.test(src(f)) && !/finalPoints\(/.test(src(f))),
+    ok(['sockets/live', 'async/service.js'].every(f => /seatResult\(/.test(src(f)) && !/finalPoints\(/.test(src(f))),
         'CQ-01 live and Rundenspiel share the seat result');
 }
 
@@ -84,7 +88,7 @@ function cq11() {
     calls.length = 0;
     autoPlaceSeat(E(null), {}, {}, { civ: 'rom' }, 'S', 'R');
     ok(JSON.stringify(calls) === JSON.stringify([['bot', 'R']]), 'CQ-11 bot rules for engines without kiPlaceSeat');
-    const copies = ['sockets/game.js', 'async/logic.js'].filter(f => /kiPlaceSeat/.test(src(f)));
+    const copies = ['sockets/game.js', 'sockets/live', 'async/logic.js'].filter(f => /kiPlaceSeat/.test(src(f)));
     ok(copies.length === 0, 'CQ-11 no copies of the fallback left', copies.join(', '));
 }
 
@@ -128,7 +132,7 @@ async function cq12() {
 
 // ── CQ-18 ────────────────────────────────────────────────────────────────────
 function cq18() {
-    const inline = ['async/service.js', 'sockets/game.js'].map(f => [f, src(f).split('\n').filter(l => /require\(/.test(l) && !/^(const|let) /.test(l)).length])
+    const inline = ['async/service.js', 'sockets/game.js', 'sockets/live'].map(f => [f, src(f).split('\n').filter(l => /require\(/.test(l) && !/^(const|let) /.test(l)).length])
         .filter(([, n]) => n).map(([f, n]) => f + ': ' + n);
     ok(inline.length === 0, 'CQ-18 no inline requires left', inline.join(', '));
     const s = require('../../async/service');

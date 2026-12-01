@@ -4,6 +4,7 @@
  *   node tests/quality/split.test.js
  *
  *   · CQ-09 seated-player events, the state change and the bot seat each written once in sockets/game.js
+ *           and its areas in sockets/live/
  *   · CQ-07 one HTML escape (client/util.js) for every page, loaded first
  *   · CQ-10 one builder for game:start, one emitter each for session:rematch and player:left
  *     (the messages themselves: tests/rematch, tests/spectators, tests/security/continuity)
@@ -14,7 +15,11 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
-const src = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+// a folder: all its files (sockets/live: the areas of sockets/game.js, CQ-09)
+const src = f => (fs.statSync(path.join(ROOT, f)).isDirectory()
+    ? fs.readdirSync(path.join(ROOT, f)).map(n => src(f + '/' + n)).join('\n')
+    : fs.readFileSync(path.join(ROOT, f), 'utf8'));
+const live = () => src('sockets/game.js') + '\n' + src('sockets/live');
 
 let failed = 0;
 const ok = (cond, name, info) => {
@@ -41,13 +46,13 @@ function cq13() {
 
 // ── CQ-09 ────────────────────────────────────────────────────────────────────
 function cq09() {
-    const g = src('sockets/game.js');
+    const g = live();
     const count = re => (g.match(re) || []).length;
     // chat:send answers spectators first, so it keeps its own check
     ok(count(/if \(!bound\(\)\) return ack\(\{ error: 'Nicht verbunden\.' \}\)/g) === 1 && count(/onPlayer\('/g) === 13,
         'CQ-09 the bound guard lives in onPlayer');
     // (each count includes the function's own definition)
-    ok(count(/checkGameOver\(io, session\)/g) === 2 && count(/afterStateChange\(io, session\)/g) === 7,
+    ok(count(/checkGameOver\(io, session\)/g) === 2 && count(/afterStateChange\(io, (c\.)?session\)/g) === 7,
         'CQ-09 broadcastState + checkGameOver only in afterStateChange');
     ok(count(/kind === 'bot' \|\| \w+\.kind === 'ki'/g) === 1, 'CQ-09 one bot seat check');
     ok(typeof require('../../sockets/game') === 'function', 'CQ-09 sockets/game.js loads');
@@ -108,7 +113,7 @@ async function cq16() {
 
 // ── CQ-10 ────────────────────────────────────────────────────────────────────
 function cq10() {
-    const g = src('sockets/game.js');
+    const g = live();
     const count = re => (g.match(re) || []).length;
     ok(count(/emit\('game:start', \{/g) === 0 && count(/gameStartPayload\(/g) === 5, 'CQ-10 every game:start comes from gameStartPayload');
     ok(count(/emit\('session:rematch'/g) === 2 && count(/emitRematch\(/g) === 3, 'CQ-10 session:rematch only in emitRematch');

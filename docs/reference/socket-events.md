@@ -10,7 +10,7 @@ Bots use the same events; [Writing your own bot](../bots/writing-a-bot.md) walks
 
 ## Live games
 
-Handled by `sockets/game.js`. A live game is a Socket.IO room named after its `sessionId`. The lobby is created and joined over REST first ([REST API](rest-api.md#live-lobbies--api)).
+Handled by `sockets/game.js` and its areas in `sockets/live/`. A live game is a Socket.IO room named after its `sessionId`. The lobby is created and joined over REST first ([REST API](rest-api.md#live-lobbies--api)).
 
 ### Client → server
 
