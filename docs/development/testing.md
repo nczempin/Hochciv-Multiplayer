@@ -124,5 +124,5 @@ Some tests need the same variable on the test side too (`filter`, `timer`) – t
 | the bot ladder (`async/ladder.js`), `arena_standings` | `ladder` (on a freshly started server), `bots`, `db/migrations` |
 | saving Rundenspiele (`async/service.js` flush, `async_chat`, `async_log`) | `turns` (`engine-log`), `chat`, `stats`, `replay`, `scenes`, `summary`, `resign`, `restart`, `deadline`, `db/migrations` |
 | live-game sync (`broadcastState`, `state:rev`, `state:request`) | `sync`, `timer`, `pause`, `spectators`, `restart`, `rematch` |
-| `server.js` middleware order, `inject.js`, static files | `loading` |
+| `server.js` middleware order, `inject.js`, `utils/game-page.js`, static files | `loading`, `quality/serve` |
 | `models/`, `migrations/`, database roles | `db/migrations`, then the tests of the feature |

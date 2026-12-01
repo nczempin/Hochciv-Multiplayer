@@ -1,5 +1,6 @@
 /**
- * Patches the fetched game in public/ (called by entrypoint.sh and the Dockerfile):
+ * The game page with multiplayer: utils/game-page.js patches each game folder's index.html with
+ * it in memory – the game's files stay as they are (CQ-17):
  *   • loads the Socket.IO client from this server (Discord Activities may not use CDNs),
  *   • adds to index.html the multiplayer texts (client/i18n.js), the game log in the player's
  *     language (client/logtext.js), the player profile (client/profile.js), mp.js, the scene
@@ -12,21 +13,16 @@
  *     presets (client/presets.js), pause and "continue as a Rundenspiel" (client/pause.js), the
  *     single-player recorder (client/solo.js), the Discord Activity bridge, the map browser
  *     (client/maps), the mobile layer (client/mobile) and the map effects (client/fx.js),
- *   • points mp.js at this server,
  *   • writes a content hash into every script and stylesheet tag (utils/assets.js), so browsers
  *     keep these files until they change.
- * Each step checks on its own, so an already patched public/ is brought up to date.
- *
- * Usage: node inject.js [publicDir]
+ * Each step checks on its own, so an already patched page is brought up to date.
  */
-const fs = require('fs');
 const path = require('path');
 const Assets = require('./utils/assets');
 const { OUT_FILE: ACTIVITY_BUNDLE } = require('./activity/build');
 
-const dir = process.argv[2] || 'public';
-const htmlPath = path.join(dir, 'index.html');
-const jsPath = path.join(dir, 'js', 'mp.js');
+// mp.js is served from here at <game>/js/mp.js (utils/game-page.js)
+const MP_FILE = path.join(__dirname, 'mp.js');
 
 const SOCKET_IO = '<script src="/socket.io/socket.io.min.js"></script>';
 // Multiplayer texts in the player's language – before profile.js and mp.js, which use them
@@ -85,22 +81,18 @@ const MOBILE_JS = '<script src="/client/mobile/mobile.js"></script>';
 // client/chat.js and client/mobile/mobile.js.
 const FX = '<script src="/client/fx.js"></script>';
 
-if (fs.existsSync(jsPath)) {
-    let js = fs.readFileSync(jsPath, 'utf8');
-    js = js.replace(/serverUrl:\s*["']http:\/\/localhost:3000["']/g, 'serverUrl: ""');
-    fs.writeFileSync(jsPath, js, 'utf8');
-}
-
-// The file behind a url of index.html – null for what is not ours (Socket.IO serves its own client)
-function fileOf(url) {
+// The file behind a url of the page in the game folder `dir` – null for what is not ours
+// (Socket.IO serves its own client)
+function fileOf(url, dir) {
     if (url === 'js/activity.js') return ACTIVITY_BUNDLE;           // server.js serves the bundle
+    if (url === 'js/mp.js') return MP_FILE;
     if (url.startsWith('/client/')) return path.join(__dirname, url);
     if (url.startsWith('/')) return null;
     return path.join(dir, url);
 }
 
-if (fs.existsSync(htmlPath)) {
-    let html = fs.readFileSync(htmlPath, 'utf8');
+/** `html`, the index.html of the game folder `dir`, with the multiplayer scripts and their hashes. */
+function patch(html, dir) {
     // without the hashes of an earlier run, so the tags below are found again
     html = html.replace(/(\s(?:src|href)="[^"?#]+\.(?:js|css))\?v=[^"]*"/g, '$1"');
     html = html.replace(/<script\s+src="https:\/\/cdn\.socket\.io\/[^"]*"\s*><\/script>/g, SOCKET_IO);
@@ -117,6 +109,7 @@ if (fs.existsSync(htmlPath)) {
             : next ? html.replace(next, tag + '\n' + next)
             : html.replace('</body>', tag + '\n</body>');
     });
-    html = Assets.versioned(html, fileOf);
-    fs.writeFileSync(htmlPath, html, 'utf8');
+    return Assets.versioned(html, url => fileOf(url, dir));
 }
+
+module.exports = { patch, MP_FILE };

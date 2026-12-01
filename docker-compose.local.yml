@@ -117,7 +117,7 @@ services:
       - ./async:/app/async
       - ./game-core:/app/game-core
       - ./maps:/app/maps
-      # the game itself (rebuilt into public/ at every start)
+      # the game itself (served straight from these folders, utils/game-page.js)
       - ./HochCiv:/app/HochCiv
       - ./HochCiv-v112:/app/HochCiv-v112
       - ./HochCiv-v108:/app/HochCiv-v108
