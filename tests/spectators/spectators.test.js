@@ -183,6 +183,8 @@ function ended() {
     ok(w.ended && w.gameId === 'g-1' && w.replay === true, 'ended: a finished session gives its replay', JSON.stringify(w));
     ok(sessions.addSpectator(r.joinCode, r.password, { name: 'Host', clientId: 'host' }).spectator === false, 'ended: a player of the session stays a player');
     sessions.removeSession(r.sessionId);
+    const kept = sessions._endedCodes.get(s.joinCode);
+    ok(kept && Object.keys(kept).sort().join() === 'at,gameRecord,password', 'ended: the code keeps only password, match and time (CQ-33)', kept && Object.keys(kept).join());
     w = sessions.addSpectator(r.joinCode, r.password, { name: 'W', clientId: 'w' });
     ok(w.ended && w.gameId === 'g-1' && w.replay === true, 'ended: the code still leads to the replay after the session is gone', JSON.stringify(w));
     ok(sessions.addSpectator(r.joinCode, '000000', { name: 'X', clientId: 'x' }) === 'Falsches Passwort.', 'ended: wrong password refused');
