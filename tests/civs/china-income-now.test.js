@@ -9,7 +9,7 @@
  *   · applyAction 'collectIncomeNow' adds the income once and marks the round;
  *   · a second time, or another nation, is refused with the engine's message;
  *   · engines before v111 answer "Unbekannte Aktion";
- *   · mp.js sends it to the server.
+ *   · mp.js (client/mp/game.js, ACTIONS) sends it to the server.
  */
 const fs = require('fs');
 const path = require('path');
@@ -50,17 +50,17 @@ ok(got.sci === want.sci && got.food === want.food && got.coins === want.coins, '
 ok(S.log && JSON.stringify(S.log).includes('sammelt sofort Einkommen'), 'the move is logged');
 ok(S.players[pi].incomeNowUsed === S.round, 'the round is marked');
 const again = engine.applyAction(S, pi, 'collectIncomeNow', {}, null);
-ok(typeof again === 'string' && again.length > 0, 'a second time is refused', again);
+ok(again && again.code === 'rule' && again.error.length > 0, 'a second time is refused', JSON.stringify(again));
 
 const E2 = newGame(engine, ['england', 'russland']);
 E2.cur = 0;
 const other = engine.applyAction(E2, 0, 'collectIncomeNow', {}, null);
-ok(typeof other === 'string' && other.length > 0, 'another nation is refused', other);
+ok(other && other.code === 'rule' && other.error.length > 0, 'another nation is refused', JSON.stringify(other));
 
 const notMine = newGame(engine, ['china', 'england']);
 const ci = notMine.players.findIndex(p => p.civ === 'china');
 notMine.cur = 1 - ci;
-ok(engine.applyAction(notMine, ci, 'collectIncomeNow', {}, null) === 'Du bist nicht am Zug.', 'only on the own turn');
+ok(engine.applyAction(notMine, ci, 'collectIncomeNow', {}, null).code === 'not_your_turn', 'only on the own turn');
 
 // ── older engines ───────────────────────────────────────────────────────────
 for (const v of engine.OLD_VERSIONS || []) {
@@ -68,11 +68,11 @@ for (const v of engine.OLD_VERSIONS || []) {
     const G = newGame(eng, ['england', 'russland']);
     G.cur = 0;
     const r = eng.applyAction(G, 0, 'collectIncomeNow', {}, null);
-    ok(typeof r === 'string' && r.length > 0, `${v}: refused`, r);
+    ok(r && r.code && r.error.length > 0, `${v}: refused`, JSON.stringify(r));
 }
 
 // ── client ──────────────────────────────────────────────────────────────────
-const mp = fs.readFileSync(path.join(__dirname, '..', '..', 'mp.js'), 'utf8');
+const mp = fs.readFileSync(path.join(__dirname, '..', '..', 'client', 'mp', 'game.js'), 'utf8');
 ok(/collectIncomeNow:\s*\(state, pi\) => \(\{ type: 'collectIncomeNow'/.test(mp), 'mp.js sends collectIncomeNow to the server');
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');

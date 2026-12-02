@@ -39,7 +39,7 @@ const engine = require('./engine-adapter');
 
     if (process.env.MODE === 'live') {
         session.state = S;
-        await require('./sockets/game').processGameOverMmr(session, null, session.id, true);
+        await require('./sockets/game').processGameOverMmr(session, null, true);
     } else {
         const g = {
             id: require('crypto').randomUUID(),     // no row: the result marker (R-18) updates nothing

@@ -1,7 +1,7 @@
 /* Offline-Cache. Nach Änderungen an den Dateien: node tools_version.js – zählt VERSION hoch und
    setzt BUILD_HASH. Ohne passenden BUILD_HASH übernimmt die App eine neue Fassung nicht (v106). */
-const VERSION = 'hochciv-v113';
-const BUILD_HASH = '152dc4b23e51';   // von tools_version.js
+const VERSION = 'hochciv-v114';
+const BUILD_HASH = '71a6130c5037';   // von tools_version.js
 /* Was zwischengespeichert wird: die festen Dateien hier, die Skripte aus index.html – dort
    steht ihre Liste als <script>-Tags, und nur dort (v102). */
 const STATIC = [

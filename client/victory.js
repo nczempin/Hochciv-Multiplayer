@@ -246,7 +246,7 @@
             const me = myIndex();
             const winners = o.winners || [o.winner];
             const names = winnerNames(o, me);
-            const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const esc = MPUtil.esc;
             const plural = names.length > 1;
             const nameLine = names.map(esc).join(' &amp; ');
             const line = plural ? T('gewinnen das Spiel') : T('gewinnt das Spiel');

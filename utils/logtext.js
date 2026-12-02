@@ -56,15 +56,19 @@ function install(sandbox) {
             return [p];
         }
         if (depth >= DEPTH) return [str];
-        // pieces between separators that are outputs of their own (made long before the line –
-        // the KI's plan labels: the planning's own T calls have pushed them out of `recent`)
-        const pieces = str.split(/( · |: |, )/);
-        if (pieces.length > 1 && pieces.some((x, k) => k % 2 === 0 && known.has(x))) {
-            return pieces.flatMap((x, k) => (k % 2 ? [x] : parts(x, depth + 1)));
-        }
-        // the longest recent output inside the line; the rest on both sides is looked at again
+        // the longest recent output inside the line
         let best = null;
         for (const o of recent) if (o.length < str.length && (!best || o.length > best.length) && str.includes(o)) best = o;
+        // pieces between separators that are outputs of their own (made long before the line –
+        // the KI's plan labels: the planning's own T calls have pushed them out of `recent`).
+        // Not when a longer recent output spans them: "Russland: verfügbar in … (…):" + techs
+        // would lose its key to the known "Russland".
+        const pieces = str.split(/( · |: |, )/);
+        const knownLen = pieces.reduce((n, x, k) => (k % 2 === 0 && known.has(x) ? Math.max(n, x.length) : n), 0);
+        if (pieces.length > 1 && knownLen && !(best && best.length > knownLen)) {
+            return pieces.flatMap((x, k) => (k % 2 ? [x] : parts(x, depth + 1)));
+        }
+        // the longest recent output; the rest on both sides is looked at again
         if (!best) return [str];
         const i = str.indexOf(best);
         const out = [];

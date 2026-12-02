@@ -11,6 +11,7 @@
  * (utils/reports.js). Texts are plain text: the client escapes them.
  */
 const crypto = require('crypto');
+const { fail } = require('./errors');
 
 const MAX_TEXT = 300;
 const LIVE_HISTORY = 100;
@@ -47,18 +48,18 @@ function build(sender, payload, key) {
     if (sender.uid) base.uid = sender.uid;
     let msg;
     if (p.kind === 'emote') {
-        if (!EMOTES.includes(p.emote)) return { error: 'Unbekanntes Emoji.' };
+        if (!EMOTES.includes(p.emote)) return fail('unknown_emoji');
         msg = { ...base, kind: 'emote', emote: p.emote };
     } else if (p.kind === 'ping') {
         if (!Number.isInteger(p.r) || !Number.isInteger(p.c) || p.r < 0 || p.c < 0 || p.r > 99 || p.c > 99)
-            return { error: 'Ungültiges Feld.' };
+            return fail('invalid_hex');
         msg = { ...base, kind: 'ping', r: p.r, c: p.c };
     } else {
         const text = typeof p.text === 'string' ? p.text.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT) : '';
-        if (!text) return { error: 'Leere Nachricht.' };
+        if (!text) return fail('empty_message');
         msg = { ...base, kind: 'text', text };
     }
-    if (!allow(key)) return { error: 'Zu viele Nachrichten – warte einen Moment.' };
+    if (!allow(key)) return fail('too_many_messages');
     return { msg };
 }
 

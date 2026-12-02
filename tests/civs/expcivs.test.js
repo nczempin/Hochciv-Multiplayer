@@ -98,8 +98,9 @@ async function live(browser, errors) {
     await page.evaluate(place);
     await page.click('#pl-ok');
     await page.waitForFunction(() => typeof S !== 'undefined' && S && document.getElementById('screen-game').classList.contains('show'), null, { timeout: 30000 });
-    const g = await page.evaluate(() => S.players.map(p => p.civ));
-    ok(g[0] === 'rom' && g.length === 3, 'the game starts with Rom', g.join());
+    // classic turn order follows the nations: Rom's place depends on the KI's nations
+    const g = await page.evaluate(() => S.players.map(p => (p.kind === 'ki' || p.kind === 'bot' ? '' : '*') + p.civ));
+    ok(g.length === 3 && g.filter(c => c[0] === '*').join() === '*rom', 'the game starts with Rom', g.join());
     await ctx.close();
 }
 

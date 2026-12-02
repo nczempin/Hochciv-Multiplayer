@@ -15,7 +15,7 @@
     'use strict';
     if (window.RANKING) return;
     const $ = id => document.getElementById(id);
-    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = MPUtil.esc;
     const T = (de, ...a) => HC_I18N.t(de, ...a);
     // season bounds are UTC midnights: shown as UTC dates (a season ending 1 Jan runs "until 31.12.")
     const fmtDate = d => new Date(d).toLocaleDateString(HC_I18N.locale(), { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
@@ -36,7 +36,7 @@
                 if (this.season) q.set('season', this.season);
                 const r = await fetch('/api/seasons/leaderboard?' + q, { credentials: 'same-origin' });
                 d = await r.json();
-                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d.error) : T('Fehler'));
+                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d) : T('Fehler'));
             } catch (e) {
                 const box = $('rk-box');
                 if (box) box.innerHTML = `<p class="sub error">${esc(e.message)}</p>`;
@@ -95,7 +95,7 @@
             try {
                 const r = await fetch('/api/async/ladder' + (version ? '?version=' + encodeURIComponent(version) : ''), { credentials: 'same-origin' });
                 d = await r.json();
-                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d.error) : T('Fehler'));
+                if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d) : T('Fehler'));
             } catch (e) {
                 d = { error: e.message };
             }

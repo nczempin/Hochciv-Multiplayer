@@ -157,14 +157,19 @@ const staticOpts = { setHeaders: (res, file, stat) => { if (Assets.isCurrent(res
 app.get('/.well-known/assetlinks.json', (req, res) => res.json(require('./utils/webauthn').assetLinks()));
 app.use('/client', Assets.gzipped(path.join(__dirname, 'client')), express.static(path.join(__dirname, 'client'), staticOpts));
 
-// Explicit routes for legal pages at root
-app.get('/impressum.html', (req, res) => res.sendFile(path.join(__dirname, 'client/impressum.html')));
-app.get('/datenschutz.html', (req, res) => res.sendFile(path.join(__dirname, 'client/datenschutzerklaerung.html')));
-app.get('/datenschutzerklaerung.html', (req, res) => res.sendFile(path.join(__dirname, 'client/datenschutzerklaerung.html')));
-app.get('/nutzungsbedingungen.html', (req, res) => res.sendFile(path.join(__dirname, 'client/nutzungsbedingungen.html')));
-app.get('/nutzungserklaerung.html', (req, res) => res.sendFile(path.join(__dirname, 'client/nutzungsbedingungen.html')));
+// Explicit routes for legal pages at root: path → file in client/
+const LEGAL_PAGES = {
+    '/impressum.html': 'impressum.html',
+    '/datenschutz.html': 'datenschutzerklaerung.html',
+    '/datenschutzerklaerung.html': 'datenschutzerklaerung.html',
+    '/nutzungsbedingungen.html': 'nutzungsbedingungen.html',
+    '/nutzungserklaerung.html': 'nutzungsbedingungen.html',
+};
+for (const [route, file] of Object.entries(LEGAL_PAGES)) {
+    app.get(route, (req, res) => res.sendFile(path.join(__dirname, 'client', file)));
+}
 
-// The older versions (/v112/, /v110/, /v108/, /v107/ – Rundenspiele started on them) get the same no-op service
+// The older versions (/v113/, /v112/, /v108/, /v107/ – Rundenspiele started on them) get the same no-op service
 // worker and Activity bridge
 const OLD_GAME_PATHS = ['', ...require('./engine-adapter').OLD_VERSIONS.map(v => '/' + v)];
 app.get(OLD_GAME_PATHS.map(p => p + '/sw.js'), (req, res) => {
@@ -196,8 +201,8 @@ app.get(OLD_GAME_PATHS.map(p => p + '/js/activity.js'), (req, res) => {
     });
 });
 
-// The game with mp.js (public/, scripts/build-public.js) – this makes the game the root /
-app.use(Assets.gzipped(path.join(__dirname, 'public')), express.static(path.join(__dirname, 'public'), staticOpts));
+// The game with mp.js, straight from the game folders (utils/game-page.js) – this makes the game the root /
+app.use(require('./utils/game-page')(staticOpts));
 
 const sessionMiddleware = session({
     // no write of the expiry on every answer: refreshSession renews it at most every 15 minutes
@@ -310,6 +315,9 @@ app.use('/api/challenge', require('./routes/challenge'));
 app.use('/api/solo', require('./routes/solo'));
 // Discord Activity (Embedded App SDK)
 app.use('/api/activity', require('./routes/activity'));
+
+// Last: every route error ends as JSON, not as Express's HTML page (utils/http.js, CQ-05)
+app.use(require('./utils/http').errorHandler);
 
 // ── HTTP + Socket.IO ─────────────────────────────────────────────────────────
 

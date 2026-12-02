@@ -54,9 +54,9 @@ const EXP_CIVS = [
   },
   {
     k: "venedig", n: "Venedig", sym: "diamond", color: "#17807a", exp: true,
-    ability: "3× pro Runde ein herrenloses Feld beanspruchen wie mit Kolonialismus (mit ihm zusammen 6×). Gründet keine Städte. Bevölkerungswachstum kostet nichts",
+    ability: "3× pro Runde ein herrenloses Feld beanspruchen wie mit Kolonialismus (mit ihm zusammen 6×). Gründet keine Städte. Bevölkerungswachstum kostet nichts, und Städte wachsen doppelt so oft",
     abilities: [
-      { k: "basis", n: "Lagunenrepublik", e: "3× pro Runde ein herrenloses Feld beanspruchen wie mit Kolonialismus (mit ihm zusammen 6×). Gründet keine Städte. Bevölkerungswachstum kostet nichts" },
+      { k: "basis", n: "Lagunenrepublik", e: "3× pro Runde ein herrenloses Feld beanspruchen wie mit Kolonialismus (mit ihm zusammen 6×). Gründet keine Städte. Bevölkerungswachstum kostet nichts, und Städte wachsen doppelt so oft" },
     ],
   },
   {
@@ -75,9 +75,9 @@ const EXP_CIVS = [
   },
   {
     k: "deutschland", n: "Deutschland", sym: "plus", color: "#404040", exp: true,
-    ability: "Ertragstechnologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen 3 Wissenschaft",
+    ability: "Gleichartige Technologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen 3 Wissenschaft. Mit beiden: Machtverlust = 1/6 · 2 Münzen = 1 Macht · Bewegung = 12 · Armeekosten 1 × Anzahl · +1 Bevölkerung beim Erobern · >%s der Bevölkerung zum Sieg",
     abilities: [
-      { k: "basis", n: "Ingenieurskunst", e: "Ertragstechnologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen 3 Wissenschaft" },
+      { k: "basis", n: "Ingenieurskunst", e: "Gleichartige Technologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen 3 Wissenschaft. Mit beiden: Machtverlust = 1/6 · 2 Münzen = 1 Macht · Bewegung = 12 · Armeekosten 1 × Anzahl · +1 Bevölkerung beim Erobern · >%s der Bevölkerung zum Sieg" },
     ],
   },
   {

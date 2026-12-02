@@ -10,8 +10,7 @@ if (window.self !== window.top) {
 }
 
 /** Escape text for use inside HTML (usernames, e-mails, player names, …). */
-const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const esc = MPUtil.esc;
 /** Player name that opens the player profile (client/profile.js) when it belongs to an account. */
 const nameLink = (name, userId) => window.PROFILE ? PROFILE.link(name, userId) : esc(name);
 /* The page in the player's language (client/i18n.js): tx() for texts, txs() for server messages. */
@@ -20,8 +19,10 @@ const txs = msg => HC_I18N.tr(msg);
 
 const ACC = {
     // may open the admin area – the review admin too, who only looks (routes/admin.js readOnly)
-    isAdmin: u => !!u && ['admin', 'superadmin', 'reviewadmin'].includes(u.role),
-    isReviewAdmin: u => !!u && u.role === 'reviewadmin',
+    // what the account's role may do (utils/roles.js; for showing and hiding only)
+    can: (u, cap) => !!u && Array.isArray(u.capabilities) && u.capabilities.includes(cap),
+    isAdmin: u => ACC.can(u, 'admin.view'),
+    isReviewAdmin: u => ACC.can(u, 'admin.view') && !ACC.can(u, 'admin.manage'),
 
     /** The logged-in user, or null (then the page goes back to the game). */
     me: async function () {

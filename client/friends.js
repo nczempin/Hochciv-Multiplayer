@@ -16,7 +16,7 @@
     'use strict';
     if (window.FRIENDS) return;
     const $ = id => document.getElementById(id);
-    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const esc = MPUtil.esc;
     const T = (de, ...a) => (window.HC_I18N ? HC_I18N.t(de, ...a) : de);
     const TS = m => (window.HC_I18N ? HC_I18N.tr(m) : m);
 

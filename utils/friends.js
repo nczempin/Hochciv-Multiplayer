@@ -19,6 +19,7 @@ const presence = require('./presence');
 const GamePlayers = require('./gameplayers');
 const sessions = require('../sessions');
 const BotFilter = require('./botfilter');
+const { fail } = require('./errors');
 
 const MAX_FRIENDS = 200;                 // friends and open requests together
 const INVITE_TTL_MS = 15 * 60 * 1000;
@@ -104,26 +105,26 @@ async function list(user) {
 
 /** Ask `target` (username or { id }). Accepts right away when they asked us already. */
 async function request(user, target) {
-    if (user.accountType === 'bot') return { error: 'Bots schicken keine Freundschaftsanfragen.' };
+    if (user.accountType === 'bot') return fail('bots_no_friend_requests');
     let other = null;
     if (target && target.id) other = await User.findByPk(String(target.id));
     else {
         const name = String((target && target.username) || '').trim();
-        if (!name) return { error: 'Bitte einen Spielernamen eingeben.' };
+        if (!name) return fail('player_name_needed');
         other = await User.findOne({ where: { username: name } })
             || await User.findOne({ where: sequelize.where(sequelize.fn('lower', sequelize.col('username')), name.toLowerCase()) });
     }
-    if (!other) return { error: 'Diesen Spieler gibt es nicht.' };
-    if (other.id === user.id) return { error: 'Du kannst dich nicht selbst als Freund hinzufügen.' };
-    if (blocks(user, other.id) || blocks(other, user.id) || other.isBanned) return { error: 'Das geht bei diesem Spieler nicht.' };
+    if (!other) return fail('no_such_player');
+    if (other.id === user.id) return fail('cannot_friend_self');
+    if (blocks(user, other.id) || blocks(other, user.id) || other.isBanned) return fail('not_with_this_player');
 
     const row = await Friendship.findOne({ where: pairWhere(user.id, other.id) });
-    if (row && row.status === 'accepted') return { error: 'Ihr seid schon befreundet.' };
-    if (row && row.userId === user.id) return { error: 'Deine Anfrage läuft schon.' };
+    if (row && row.status === 'accepted') return fail('already_friends');
+    if (row && row.userId === user.id) return fail('request_pending');
     if (row) return accept(user, other.id);           // they asked first: that's a yes
 
     const count = await Friendship.count({ where: { [Op.or]: [{ userId: user.id }, { friendId: user.id }] } });
-    if (count >= MAX_FRIENDS) return { error: `Mehr als ${MAX_FRIENDS} Freunde und Anfragen gehen nicht.` };
+    if (count >= MAX_FRIENDS) return fail('too_many_friends', MAX_FRIENDS);
     await Friendship.create({ userId: user.id, friendId: other.id, status: 'pending' });
     emitTo([other.id], 'friends:changed', { type: 'request', from: user.username });
     return { ok: true, status: 'pending', username: other.username };
@@ -131,7 +132,7 @@ async function request(user, target) {
 
 async function accept(user, otherId) {
     const row = await Friendship.findOne({ where: { userId: String(otherId), friendId: user.id, status: 'pending' } });
-    if (!row) return { error: 'Diese Anfrage gibt es nicht mehr.' };
+    if (!row) return fail('request_gone');
     row.status = 'accepted';
     await row.save();
     emitTo([row.userId], 'friends:changed', { type: 'accepted', from: user.username });
@@ -142,7 +143,7 @@ async function accept(user, otherId) {
 /** Decline a request, withdraw one's own, or end a friendship – whatever is between the two. */
 async function remove(user, otherId) {
     const n = await Friendship.destroy({ where: pairWhere(user.id, String(otherId)) });
-    if (!n) return { error: 'Diese Freundschaft gibt es nicht.' };
+    if (!n) return fail('no_such_friendship');
     emitTo([String(otherId)], 'friends:changed', { type: 'removed' });
     return { ok: true };
 }
@@ -153,25 +154,25 @@ async function remove(user, otherId) {
 async function invite(user, otherId, joinCode) {
     otherId = String(otherId || '');
     const s = sessions.lobbyByCode(joinCode);
-    if (!s || s.status !== 'lobby') return { error: 'Die Lobby gibt es nicht mehr oder das Spiel läuft schon.' };
-    if (!s.players.some(p => p.dbUserId === user.id && p.connected)) return { error: 'Du bist nicht in dieser Lobby.' };
+    if (!s || s.status !== 'lobby') return fail('lobby_gone');
+    if (!s.players.some(p => p.dbUserId === user.id && p.connected)) return fail('not_in_lobby');
     const row = await Friendship.findOne({ where: { ...pairWhere(user.id, otherId), status: 'accepted' } });
-    if (!row) return { error: 'Ihr seid nicht befreundet.' };
-    if (!presence.isOnline(otherId)) return { error: 'Dein Freund ist gerade nicht online.' };
-    if (s.players.some(p => p.dbUserId === otherId)) return { error: 'Dein Freund ist schon in der Lobby.' };
+    if (!row) return fail('not_friends');
+    if (!presence.isOnline(otherId)) return fail('friend_offline');
+    if (s.players.some(p => p.dbUserId === otherId)) return fail('friend_in_lobby');
     const other = await User.findByPk(otherId, { attributes: ['id', 'accountType', 'ownerId'] });
     if (other && other.accountType === 'bot') {
         // the same rule as joining (sessions.joinSession): the host decides about player-bots
         const policy = sessions.playerBotPolicy(s);
-        if (!policy.allowed) return { error: 'In dieser Lobby sind keine Spieler-Bots erlaubt.' };
-        if (policy.free <= 0) return { error: 'In dieser Lobby ist kein Platz mehr für Spieler-Bots.' };
+        if (!policy.allowed) return fail('lobby_no_player_bots');
+        if (policy.free <= 0) return fail('lobby_player_bots_full');
         // and which bots (utils/botfilter.js) – friends of the host, not of the one who invites
         const refused = BotFilter.reason(s, { id: other.id, ownerId: other.ownerId, friend: await BotFilter.isHostFriend(s, other.id) });
-        if (refused) return { error: refused };
+        if (refused) return refused;
     }
     const now = Date.now();
     const recent = (inviteCount.get(user.id) || []).filter(t => now - t < 60000);
-    if (recent.length >= 10) return { error: 'Zu viele Einladungen. Bitte warte einen Moment.' };
+    if (recent.length >= 10) return fail('too_many_invites');
     inviteCount.set(user.id, recent.concat(now));
 
     const hostName = s.players[s.hostIndex] ? s.players[s.hostIndex].name : user.username;

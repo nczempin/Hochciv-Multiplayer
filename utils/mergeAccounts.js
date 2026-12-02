@@ -10,6 +10,7 @@ const sessions = require('../sessions');
 const { destroyOtherSessions } = require('./auth');
 const mapService = require('../maps/service');
 const friends = require('./friends');
+const { fail } = require('./errors');
 
 const ACTIVE_ASYNC = ['setup', 'civdraft', 'placement', 'draft', 'playing'];
 
@@ -29,7 +30,7 @@ async function mergeInto(into, from) {
         where: { status: { [Op.in]: ACTIVE_ASYNC }, participantIds: { [Op.contains]: [from.id] } },
     });
     if (activeAsync) {
-        return 'Das Discord-Konto spielt noch laufende Rundenspiele. Bitte beende sie zuerst und verknüpfe danach erneut.';
+        return fail('discord_has_async_games');
     }
 
     await sequelize.transaction(async transaction => {
@@ -79,7 +80,7 @@ async function mergeInto(into, from) {
     require('./facts').changed();
 
     // Live games in memory: the seat now belongs to the merged account
-    for (const s of sessions.getAllSessions().values()) {
+    for (const s of sessions.getAllSessions()) {
         for (const p of s.players) {
             if (p.dbUserId === from.id) Object.assign(p, { dbUserId: into.id, dbUsername: into.username, mmr: into.mmr });
         }

@@ -88,7 +88,7 @@
       "order": 6,
       "exp": true,
       "abilities": [
-        { "k": "basis", "n": "Lagunenrepublik", "e": "3× pro Runde ein herrenloses Feld beanspruchen wie mit Kolonialismus (mit ihm zusammen 6×). Gründet keine Städte. Bevölkerungswachstum kostet nichts" }
+        { "k": "basis", "n": "Lagunenrepublik", "e": "3× pro Runde ein herrenloses Feld beanspruchen wie mit Kolonialismus (mit ihm zusammen 6×). Gründet keine Städte. Bevölkerungswachstum kostet nichts, und Städte wachsen doppelt so oft" }
       ]
     },
     {
@@ -123,7 +123,7 @@
       "order": 9,
       "exp": true,
       "abilities": [
-        { "k": "basis", "n": "Ingenieurskunst", "e": "Ertragstechnologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen 3 Wissenschaft" }
+        { "k": "basis", "n": "Ingenieurskunst", "e": "Gleichartige Technologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen 3 Wissenschaft. Mit beiden: Machtverlust = 1/6 · 2 Münzen = 1 Macht · Bewegung = 12 · Armeekosten 1 × Anzahl · +1 Bevölkerung beim Erobern · >%s der Bevölkerung zum Sieg" }
       ]
     },
     {
