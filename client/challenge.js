@@ -17,7 +17,7 @@
     'use strict';
     if (window.CHALLENGE) return;
     const $ = id => document.getElementById(id);
-    const esc = MPUtil.esc;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const T = (de, ...a) => HC_I18N.t(de, ...a);
     const TS = m => HC_I18N.tr(m);
     const weekLabel = id => { const m = /^(\d{4})-W(\d{2})$/.exec(id || ''); return m ? T('Woche %s/%s', +m[2], m[1]) : String(id || ''); };

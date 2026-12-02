@@ -3519,9 +3519,8 @@ step('v89: frisch gezeigte Blätter nehmen kurz keine Tipps an – außer auf de
    Die Bilder schaltet hier nicht der Zeitgeber weiter (die Schritte laufen synchron), sondern
    combatNext – so wie es der Zeitgeber täte. */
 // Griechenland (Mensch) gegen eine Bot-Stadt: Armee daneben, von G1 (auch an der Stadt) und
-// G2 (gegenüber) flankierbar. Macht 5 gegen 3, Hauptstadt mit 3 Bevölkerung: Verteidigung 3 + 3 = 6 mit
-// der Armee (v108–v113 2 · 3 + 3 = 9; seit v114 wieder wie jede Stadt) – die Stadt hält (die Armee
-// verteidigt mit), danach wird die Armee weggeflankt.
+// G2 (gegenüber) flankierbar. Macht 5 gegen 3, Hauptstadt mit 3 Bevölkerung: Verteidigung 2 · 3 + 3
+// = 9 mit der Armee (bis v107 6) – die Stadt hält (die Armee verteidigt mit), danach wird die Armee weggeflankt.
 const kampfLage = () => {
   const S = griechenSpiel('basis'), pi = S.cur;
   const frei = (r, c) => G('isLand')(S, r, c) && !G('cityAt')(S, r, c) && !G('armyAt')(S, r, c);
@@ -3569,7 +3568,7 @@ step('v91: am Zugende jeder Kampf einzeln – erst die Stadt, dann die Flanke, m
     if (!armeeGezeichnet(E.r, E.c, E.owner)) throw new Error('Bild 1 zeigt die Armee an der Stadt nicht mehr');
     if (!window.document.body.classList.contains('blocked')) throw new Error('Leiste während des Nachspiels nicht gesperrt');
     const b1 = [fightText('fight-a'), fightText('fight-sign'), fightText('fight-d'), fightText('fight-caption')];
-    if (JSON.stringify(b1) !== JSON.stringify(['⚔️ 5', '≤', '🛡️ 6', 'Stadt 1/2 · hält']))
+    if (JSON.stringify(b1) !== JSON.stringify(['⚔️ 5', '≤', '🛡️ 9', 'Stadt 1/2 · hält']))
       throw new Error('Bild 1: ' + b1.join(' | '));
     if ($('map').querySelectorAll('.fight-from').length !== 1) throw new Error('Stadt: nicht genau der Angreifer markiert');
     // Die Werte verdecken weder die Figuren der Angreifer noch das Kampffeld (in jedem Bild)
@@ -3632,7 +3631,7 @@ step('v91: am Zugende jeder Kampf einzeln – erst die Stadt, dann die Flanke, m
     let guard = 0;
     while (G('ui').botLock && guard++ < 10) $('bot-next').onclick();
   } finally { SET('COMBAT_MS', 0); }
-  console.log('       Bild 1: ⚔️ 5 ≤ 🛡️ 6 · Stadt 1/2 · hält · Bild 2: ⚔️ 5 > 🛡️ 3 · Flanke 2/2 · Armee zerstört · Tipp überspringt');
+  console.log('       Bild 1: ⚔️ 5 ≤ 🛡️ 9 · Stadt 1/2 · hält · Bild 2: ⚔️ 5 > 🛡️ 3 · Flanke 2/2 · Armee zerstört · Tipp überspringt');
 });
 step('v90: das Menü (☰) beendet ein laufendes Nachspiel, bevor es öffnet', () => {
   const { S, pi, C, E } = kampfLage();
@@ -4736,7 +4735,7 @@ step('v96: Kacheln nennen die Bürokratie nicht – der Regelbogen nennt alles; 
   G('tapHex')(feld[0], feld[1]);
   const knoepfe = () => [...$('sheet-body').querySelectorAll('.opt')].filter(b => /bauen/.test(b.dataset.label || '')).map(b => b.querySelector('small').textContent);
   const k = knoepfe();
-  if (k.join(' / ') !== 'Bewegung ½ Punkt · Handelsroute +1 / Bewegung 1/10 Punkt · Handelsroute +4') throw new Error('Straßenknöpfe: ' + k.join(' / '));
+  if (k.join(' / ') !== 'Bewegung ½ Punkt · Handelsroute +1 / Bewegung kostenlos · Handelsroute +4') throw new Error('Straßenknöpfe: ' + k.join(' / '));
   G('closeSheet')();
   G('clearMissing')();
   G('switchLang')('en');
@@ -4747,7 +4746,7 @@ step('v96: Kacheln nennen die Bürokratie nicht – der Regelbogen nennt alles; 
     if (G('missingStrings')().length) throw new Error('ohne Übersetzung: ' + G('missingStrings')().slice(0, 3).join(' | '));
   } finally { G('switchLang')('de'); }
   if (en[0] !== 'The capital produces double' || !/trade routes, ecology, genetic engineering and claimed tiles/.test(en[1])) throw new Error('englisch: ' + en.join(' | '));
-  if (ken.join(' / ') !== 'movement ½ point · trade route +1 / movement 1/10 point · trade route +4') throw new Error('englisch, Straßenknöpfe: ' + ken.join(' / '));
+  if (ken.join(' / ') !== 'movement ½ point · trade route +1 / movement free · trade route +4') throw new Error('englisch, Straßenknöpfe: ' + ken.join(' / '));
   // zurück auf Deutsch: wieder die deutschen Texte (der Sprachwechsel trägt auch `voll`)
   if (TB.buerokratie.voll !== de[1]) throw new Error('nach dem Zurückschalten: ' + TB.buerokratie.voll);
   console.log(`       Kachel „${de[0]}" · Regelbogen „${de[1]}" · englisch „${en[0]}" · Knöpfe ${k.join(' / ')}`);
@@ -5413,65 +5412,6 @@ step('v113: vereinfacht auf Englisch – Seite, Bogen, Regeln, Welt, Blätter un
     const fehlt = G('missingStrings')();
     if (fehlt.length) throw new Error('ohne Übersetzung: ' + fehlt.join(' | '));
   } finally { G('switchLang')('de'); }
-});
-
-/* ======================================================= v114
-   Anweisungen des Autors: Die Hauptstadt fällt nach drei gewonnenen Belagerungen, auch mit Pausen
-   (je Angreifer, verfallen nie) – das steht im Stadtblatt beider Seiten und im Kampfnachspiel. Die
-   Wirkung Deutschlands nennt die Siegschwelle der Spielart, auch im Aufbau. */
-step('v114: Hauptstadt – Belagerung x/3 im Stadtblatt beider Seiten und im Nachspiel; deutsch und englisch', () => {
-  const S = griechenSpiel('basis'), pi = S.cur;
-  const feind = S.cities.find(c => c.owner !== pi && c.cap), eigene = G('capitalOf')(S, pi);
-  const text = (r, c) => { G('tapHex')(r, c); const t = $('sheet-body').textContent.replace(/\s+/g, ' '); G('closeSheet')(); return t; };
-  if (/Belagerung/.test(text(eigene.r, eigene.c))) throw new Error('ohne Treffer steht schon eine Belagerung im Blatt');
-  S.sieges[pi + '|' + feind.id] = 2;
-  S.sieges[feind.owner + '|' + eigene.id] = 1;
-  const fremd = text(feind.r, feind.c), mein = text(eigene.r, eigene.c);
-  const name = G('civOf')(S.players[feind.owner]).n;
-  if (!/Belagerung 2\/3/.test(fremd)) throw new Error('fremde Hauptstadt: ' + fremd.slice(0, 160));
-  if (!mein.includes(`Belagerung 1/3 (${name})`)) throw new Error('eigene Hauptstadt: ' + mein.slice(0, 160));
-  const cap = G('combatCaption')({ art: 'stadt', sieg: true, zug: 2, noetig: 3 }, 0, 1) + ' | ' +
-    G('combatCaption')({ art: 'stadt', sieg: true, zug: 1 }, 0, 1);
-  if (cap !== 'Stadt 1/1 · Belagerung 2/3 | Stadt 1/1 · Belagerung 1/2') throw new Error('Nachspiel: ' + cap);
-  G('switchLang')('en');
-  try {
-    G('clearMissing')();
-    const en = text(eigene.r, eigene.c);
-    if (!en.includes(`Siege 1/3 (${G('civOf')(S.players[feind.owner]).n})`)) throw new Error('englisch: ' + en.slice(0, 160));
-    G('rulesModal')();
-    if (!/the capital after three turns, gaps allowed/.test($('ov-body').textContent) || !/and 1\/10 when both have a railway/.test($('ov-body').textContent))
-      throw new Error('englische Regeln ohne die neuen Sätze');
-    G('closeModal')();
-    const fehlt = G('missingStrings')();
-    if (fehlt.length) throw new Error('ohne Übersetzung: ' + fehlt.join(' | '));
-  } finally { G('switchLang')('de'); }
-  G('rulesModal')();
-  const regeln = $('ov-body').textContent;
-  G('closeModal')();
-  if (/in der Hauptstadt doppelt/.test(regeln) || !/die Hauptstadt nach drei Zügen, auch mit Pausen/.test(regeln) || !/und 1\/10, wenn beide eine Eisenbahn haben/.test(regeln))
-    throw new Error('Regeln: ' + regeln.slice(0, 200));
-  console.log(`       fremde Hauptstadt „Belagerung 2/3“ · eigene „Belagerung 1/3 (${name})“ · Nachspiel 2/3 bzw. 1/2`);
-});
-step('v114: Deutschland nennt im Aufbau und im Spiel die Siegschwelle seiner Spielart', () => {
-  G('show')('screen-menu');
-  $('m-new').onclick();
-  const box = $('setup-expciv');
-  const schwelle = modus => {
-    G('setupSetMode')(modus);   // Erweiterung: die Zahl der Reiche statt der Spielart-Knöpfe
-    // Mehrspieler-Erweiterung: wählbar nur auf der Plättchenkarte, in jeder Spielart
-    $('setup-map').value = 'plaettchen'; $('setup-map').onchange();
-    box.checked = true; box.onchange();
-    const sel = $('setup-list').querySelector('[data-civpick]');
-    sel.value = 'deutschland'; sel.onchange();
-    $('setup-list').children[0].querySelector('[data-abilpick]').onclick();
-    const t = $('ov-body').textContent;
-    G('closeModal')();
-    return (t.match(/>(\d+\/\d+) der Bevölkerung zum Sieg/) || [])[1];
-  };
-  const w = ['duell', 'drei', 'vier'].map(schwelle);
-  box.checked = false; box.onchange();
-  if (w.join() !== '3/5,3/7,1/3') throw new Error('Aufbau: ' + w.join());
-  console.log('       Duell 3/5 · drei Reiche 3/7 · vier Reiche 1/3');
 });
 
 step('kein abgefangener Fehler im Zugablauf', () => {

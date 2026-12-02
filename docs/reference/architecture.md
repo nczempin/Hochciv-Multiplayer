@@ -12,8 +12,7 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 | `config.js` | Central settings: port, `BASE_URL` (checked at startup), WebAuthn origin, limits, turn-timer factors |
 | `engine-adapter.js` | Loads the game engine into Node (one sandbox per game version, `GAME_DIRS`) and wraps it: new game, apply/validate actions, KI turns, start-tile placement, Marathon draft, the per-player view of the state, custom-map check |
 | `sessions.js` | In-memory store of live lobbies and games: create, join, spectate, kick, config, rematch reset, public list, cleanup |
-| `sockets/game.js` | Live games over Socket.IO: registers the event handlers per connection; the shutdown conversion to Rundenspiele |
-| `sockets/live/` | The live game by area: `connect.js` (seat or spectator place, reconnects), `lobby.js`, `play.js` (moves, drafts, placement, pause, resign), `chat.js` (handlers); `start.js` (start up to the first turn), `state.js` (state updates, end check), `players.js`, `clock.js` (turn clock), `timers.js` (heartbeat, turn timer), `result.js` (results, MMR, statistics, replay) |
+| `sockets/game.js` | Live games over Socket.IO: lobby, start, moves, placement, draft, chat, turn timer, rematch, reconnects, game end (results, MMR, statistics, replay) |
 | `sockets/async.js` | Socket.IO side of Rundenspiele: open a game, send actions, chat |
 | `sockets/match.js` | Ranked matchmaking queue (in memory) |
 | `async/logic.js` | Rules of the Rundenspiel meta game on a plain object: seats, invitations, pre-phases, KI fill-in, timeouts – no database, no sockets |
@@ -22,9 +21,9 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 | `routes/` | REST API – see [REST API](rest-api.md) |
 | `models/` | Database models – see [Database](database.md) |
 | `elevate.js` | Command-line tool to assign admin roles |
-| `scripts/` | `migrate.js` (database migrations), `dedupe-constraints.js` (database cleanup) |
-| `inject.js` | Adds the multiplayer scripts to a game folder's `index.html` in memory and writes the content hash into every script and stylesheet tag |
-| `entrypoint.sh`, `Dockerfile` | Container start (migrations, start the server) and image build (including the Activity bundle) |
+| `scripts/` | `build-public.js` (game folders → `public/`), `dedupe-constraints.js` (database cleanup) |
+| `inject.js` | Adds the multiplayer scripts to each copy's `index.html` and writes the content hash into every script and stylesheet tag |
+| `entrypoint.sh`, `Dockerfile` | Container start (build `public/`, start the server) and image build (including the Activity bundle) |
 
 ### `utils/`
 
@@ -53,12 +52,8 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 
 | Path | Purpose |
 |---|---|
-| `HochCiv/`, `HochCiv-v113/`, `HochCiv-v112/`, `HochCiv-v108/`, `HochCiv-v107/` | The game (current version, and the old versions for Rundenspiele started on them) |
-| `mp.js` | Multiplayer client injected into the game, first part: helpers (`TX`, `OLD_VERSIONS`), state, socket, HUD, spectators, turn clock, end-of-game summary. The other parts add to the same `MP` and load right after it (`inject.js`) |
-| `client/mp/lobby.js` | The live lobby: players, seats, settings, invites, start |
-| `client/mp/game.js` | The hooks into the game: patched `redraw`/`endTurn`/…, `ACTIONS` (which game functions are sent to the server) |
-| `client/mp/async.js` | Rundenspiele (`ASYNC`) and the map account (`MAPACCOUNT`) |
-| `client/mp/ui.js` | Main menu: login bar, multiplayer hub, legal footer, site settings, language switch |
+| `HochCiv/`, `HochCiv-v112/`, `HochCiv-v110/`, `HochCiv-v108/`, `HochCiv-v107/` | The game (current version, and the old versions for Rundenspiele started on them) |
+| `mp.js` | Multiplayer client injected into the game: hooks the game's actions, lobby, login, Rundenspiele, HUD, spectators, end screen |
 | `client/i18n.js` | English texts of everything the server adds ([Languages](../development/languages.md)) |
 | `client/chat.js` | In-game chat panel |
 | `client/stats.js`, `client/replay.js` | Post-game statistics, replay viewer (`?replay=<id>`) |
@@ -82,14 +77,14 @@ Node.js (Express, Socket.IO, Passport), PostgreSQL through Sequelize. The big pi
 | `client/*.html` (legal) | Impressum, Datenschutzerklärung, Nutzungsbedingungen |
 | `activity/bridge.js`, `activity/build.js` | Discord Activity bridge and its bundler ([Discord Activity](../operations/discord-activity.md)) |
 
-The game folders (`HochCiv*/`) are served as they are – never edit them for the multiplayer (`inject.js`, `mp.js`, `client/`).
+`public/` is generated (gitignored) – never edit it.
 
 ## Request paths
 
 | Path | Served from |
 |---|---|
-| `/` | `HochCiv/` (current game; `index.html` with the injected scripts, `js/mp.js` = `mp.js`; `utils/game-page.js`) |
-| `/v113/`, `/v112/`, `/v108/`, `/v107/` | `HochCiv-<version>/` |
+| `/` | `public/` (current game with the injected scripts) |
+| `/v112/`, `/v110/`, `/v108/`, `/v107/` | `public/<version>/` |
 | `/client/…` | `client/` |
 | `/api/…` | `routes/` |
 | `/socket.io/…` | Socket.IO (also serves its client script) |

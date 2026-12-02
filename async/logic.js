@@ -32,14 +32,11 @@
  * (draft / randomDraft, status 'civdraft'). Games without turnOrder keep the classic rules.
  */
 const appConfig = require('../config');
-const { isTileMap, rankedError } = require('../game-core/ranked');
-const { autoPlaceSeat } = require('../game-core/placement');
 const engine = require('../engine-adapter');
 const { renameInState } = require('../utils/rename');
 const Summary = require('../utils/summary');
 const Scenes = require('../utils/scenes');
 const Resign = require('../utils/resign');
-const { fail } = require('../utils/errors');
 const CivDraft = require('../utils/civdraft');
 const BotFilter = require('../utils/botfilter');
 const Stats = require('../utils/stats');
@@ -54,9 +51,8 @@ const ENG = g => engine.forVersion(engineVersionOf(g));
 const tileOpts = on => on ? { hex: true, shape: 'tri14' } : {};
 
 const MAP_KEYS = ['0', 'plaettchen', 'marathon', 'eigene'];
-/** The map of a Rundenspiel: 'random' (the live lobby's name of the tile map) is the tile map, unknown keys the classic one. */
-const mapKeyOf = key => isTileMap(key) ? 'plaettchen' : MAP_KEYS.includes(key) ? key : '0';
-const { KI_TAKEOVER_LEVEL, MMR_PENALTY } = appConfig;   // client/constants.js
+const KI_TAKEOVER_LEVEL = { ranked: 'schwer', normal: 'mittel' };
+const MMR_PENALTY = 15;
 /** Time per turn a host can pick for a Rundenspiel (days). */
 const TURN_DAYS = [1, 3, 7];
 
@@ -78,7 +74,7 @@ function limitsOf(g, mapKey, customMap) {
     return fn ? fn(mapKey, customMap) : { min: 2, max: 4, marathon: mapKey === 'marathon' };
 }
 const countError = (lim, n) => n < lim.min || n > lim.max
-    ? (lim.min === lim.max ? fail('map_exact_empires', lim.min) : fail('map_empire_range', lim.min, lim.max))
+    ? (lim.min === lim.max ? `Auf dieser Karte spielen genau ${lim.min} Reiche.` : `Auf dieser Karte spielen ${lim.min} bis ${lim.max} Reiche.`)
     : null;
 const shuffle = list => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 /** n nations, as evenly as possible: each nation once before any comes twice. */
@@ -163,10 +159,10 @@ function resolveCiv(g, civ, taken) {
  * Returns { g } or { error }. Fixed maps start right away – the host plays turn 1.
  */
 function create(host, opts) {
-    if (!engine.ensureEngineLoaded()) return fail('engine_not_ready');
+    if (!engine.ensureEngineLoaded()) return { error: 'Die Spiel-Engine ist noch nicht bereit.' };
     const raw = (opts && opts.config) || {};
     const config = {
-        mapKey: mapKeyOf(raw.mapKey),
+        mapKey: MAP_KEYS.includes(raw.mapKey) ? raw.mapKey : '0',
         civMode: CivDraft.CIV_MODES.includes(raw.civMode) ? raw.civMode : 'fixed',
         turnOrder: CivDraft.TURN_ORDERS.includes(raw.turnOrder) ? raw.turnOrder : 'classic',
         events: !!raw.events,
@@ -185,12 +181,12 @@ function create(host, opts) {
     // Ranked: KI on the hardest level (as in live lobbies)
     if (config.ranked) config.difficulty = kiLevels()[kiLevels().length - 1].k;
     if (config.mapKey === 'marathon' && !engine.marathonAvailable())
-        return fail('no_marathon');
+        return { error: 'Diese Hochciv-Version kennt den Marathon noch nicht.' };
     // Custom map (the host's map library, or loaded by its code): its start points take any
     // nation, as many empires as it has start points. Only the checked, clean copy is stored.
     if (config.mapKey === 'eigene') {
         const r = engine.checkCustomMap(raw.customMap);
-        if (r.error) return fail('custom_map', r.error);
+        if (r.error) return { error: 'Eigene Karte: ' + r.error };
         config.customMap = r.map;
     }
     config.expCivs = CivDraft.expCivsOn(config);
@@ -204,12 +200,13 @@ function create(host, opts) {
     if (!Number.isInteger(ki) || ki < 0) ki = 0;
     const lim = limitsOf(null, config.mapKey, config.customMap);
     const cErr = countError(lim, total);
-    if (cErr) return cErr;
-    const rErr = config.ranked && rankedError(config.mapKey, total);
-    if (rErr) return rErr;
+    if (cErr) return { error: cErr };
+    if (config.ranked && config.mapKey !== 'plaettchen') return { error: 'Gewertete Spiele werden auf der Plättchenkarte gespielt.' };
+    if (config.ranked && total > appConfig.MAX_RANKED_EMPIRES)
+        return { error: `Gewertete Spiele haben höchstens ${appConfig.MAX_RANKED_EMPIRES} Reiche.` };
     // the weekly challenge (utils/challenge.js) is played alone; only the server creates it
     const challenge = opts && typeof opts.challenge === 'string' ? opts.challenge : null;
-    if (total - ki < 2 && !challenge) return fail('async_needs_two_humans');
+    if (total - ki < 2 && !challenge) return { error: 'Ein Rundenspiel braucht mindestens zwei Menschen.' };
     // fixedDice: tech availability and events fall the same in every attempt of the week, however
     // it is played (the engine's fixed dice; engines before it ignore the field)
     if (challenge) Object.assign(config, { challenge, isPublic: false, ranked: false, seed: Number.isInteger(opts.seed) ? opts.seed : config.seed });
@@ -248,7 +245,7 @@ function create(host, opts) {
         if (config.turnOrder === 'pick' && pos >= 0 && pos < total) hostSlot = pos;
         if (config.civMode === 'fixed') {
             const civ = resolveCiv(g, opts.civ, []);
-            if (!civ) return fail('unknown_nation');
+            if (!civ) return { error: 'Unbekannte Nation.' };
             g.seats[hostSlot].civ = civ;
             g.seats[hostSlot].ability = isMarathon(g) ? 'basis' : (resolveAbility(civ, opts.ability) || 'basis');
         }
@@ -265,7 +262,7 @@ function create(host, opts) {
         // choose on joining; the KI seats (the last ones) get a nation now
         g.seats = Array.from({ length: total }, (_, slot) => blank(slot));
         const civ = resolveCiv(g, opts.civ, []);
-        if (!civ) return fail('unknown_nation');
+        if (!civ) return { error: 'Unbekannte Nation.' };
         g.seats[0].civ = civ;
         g.seats[0].ability = isMarathon(g) ? 'basis' : (resolveAbility(civ, opts.ability) || 'basis');
         const kiCivs = dealCivs(civs, kiSeats);
@@ -276,7 +273,7 @@ function create(host, opts) {
         // are there (fillBots).
         g.seats = civs.map((civ, slot) => Object.assign(blank(slot), { civ }));
         const civ = resolveCiv(g, opts.civ, []);
-        if (!civ) return fail('unknown_nation');
+        if (!civ) return { error: 'Unbekannte Nation.' };
         hostSlot = civs.indexOf(civ);
         if (!isMarathon(g)) g.seats[hostSlot].ability = resolveAbility(civ, opts.ability) || 'basis';
     }
@@ -331,9 +328,9 @@ function markStarted(g) {
  * With `bot` ({ id, ownerId, friendIds: Set }) also the host's bot filter (utils/botfilter.js).
  */
 function playerBotRoom(g, bot) {
-    if (!g.config.playerBots) return fail('async_no_player_bots');
+    if (!g.config.playerBots) return 'In diesem Rundenspiel sind keine Spieler-Bots erlaubt.';
     const count = g.seats.filter(s => s.botAccount && s.userId && !s.replaced && s.userId !== g.hostUserId).length;
-    if (g.config.playerBotLimit != null && count >= g.config.playerBotLimit) return fail('async_player_bots_full');
+    if (g.config.playerBotLimit != null && count >= g.config.playerBotLimit) return 'In diesem Rundenspiel ist kein Platz mehr für Spieler-Bots.';
     if (!bot || !g.config.playerBotFilter) return null;
     // a bot as host has no friends, its "own" bots are those of its owner
     const botHost = !!g.config.hostBotOwnerId;
@@ -374,9 +371,9 @@ function nextRandomSeat(g) {
  */
 function join(g, user, opts) {
     opts = opts || {};
-    if (g.seats.some(s => s.userId === user.id)) return fail('already_in_game');
-    if (!['setup', 'playing'].includes(g.status)) return fail('game_closed_to_join');
-    if (claimedCount(g) >= g.config.humanCount) return fail('game_full');
+    if (g.seats.some(s => s.userId === user.id)) return 'Du bist schon in diesem Spiel.';
+    if (!['setup', 'playing'].includes(g.status)) return 'Diesem Spiel kann man nicht mehr beitreten.';
+    if (claimedCount(g) >= g.config.humanCount) return 'Das Spiel ist schon voll.';
     if (user.isBot) {
         const why = playerBotRoom(g, user);
         if (why) return why;
@@ -388,13 +385,13 @@ function join(g, user, opts) {
         const free = g.seats.filter(isFree);
         const pos = parseInt(opts.pos, 10);
         seat = g.config.turnOrder === 'pick' && Number.isInteger(pos) ? free.find(s => s.slot === pos) : pick(free);
-        if (!seat && g.config.turnOrder === 'pick' && Number.isInteger(pos)) return fail('position_taken');
+        if (!seat && g.config.turnOrder === 'pick' && Number.isInteger(pos)) return 'Diese Position ist schon vergeben.';
         ability = 'basis';
         if (seat && g.config.civMode === 'fixed') {
             const taken = g.seats.filter(s => s.userId).map(s => s.civ);
             const civ = resolveCiv(g, opts.civ, freeCivs(g) ? [] : taken);
-            if (!civ) return fail('unknown_nation');
-            if (!freeCivs(g) && taken.includes(civ)) return fail('nation_taken');
+            if (!civ) return 'Unbekannte Nation.';
+            if (!freeCivs(g) && taken.includes(civ)) return 'Diese Nation ist schon vergeben.';
             ability = isMarathon(g) ? 'basis' : resolveAbility(civ, opts.ability);
             if (ability) seat.civ = civ;
         }
@@ -406,7 +403,7 @@ function join(g, user, opts) {
         ability = seat && seat.ability;
     } else if (freeCivs(g)) {
         const civ = resolveCiv(g, opts.civ, []);
-        if (!civ) return fail('unknown_nation');
+        if (!civ) return 'Unbekannte Nation.';
         seat = g.seats.find(s => isFree(s) && !s.civ);
         if (seat) seat.civ = civ;
         ability = isMarathon(g) ? 'basis' : resolveAbility(civ, opts.ability);
@@ -414,11 +411,11 @@ function join(g, user, opts) {
         const taken = g.seats.filter(s => !isFree(s)).map(s => s.civ);
         const civ = resolveCiv(g, opts.civ, taken);
         seat = g.seats.find(s => s.civ === civ && isFree(s));
-        if (!seat) return fail('nation_taken');
+        if (!seat) return 'Diese Nation ist schon vergeben.';
         ability = isMarathon(g) ? 'basis' : resolveAbility(civ, opts.ability);
     }
-    if (!seat) return fail('no_seat_left');
-    if (!ability) return fail('unknown_ability');
+    if (!seat) return 'Kein freier Platz mehr.';
+    if (!ability) return 'Unbekannte Fähigkeit.';
 
     Object.assign(seat, { userId: user.id, name: user.username, ability, joinedAt: Date.now(), botAccount: !!user.isBot });
     const inv = g.invites.find(i => i.userId === user.id);
@@ -460,12 +457,12 @@ function dropFreeSeats(g) {
 /** Leaving is free until your seat has had its first turn (or the pre-phase began). */
 function leave(g, userId) {
     const seat = seatOf(g, userId);
-    if (!seat) return fail('not_in_game');
-    if (g.config.challenge) return fail('challenge_resign_only');
-    if (g.config.arena) return fail('arena_resign_only');
-    if (userId === g.hostUserId) return fail('host_cannot_leave');
+    if (!seat) return 'Du bist nicht in diesem Spiel.';
+    if (g.config.challenge) return 'Die Wochen-Challenge kann man nur aufgeben.';
+    if (g.config.arena) return 'Partien der Arena kann man nur aufgeben.';
+    if (userId === g.hostUserId) return 'Der Host kann das Spiel nur abbrechen, nicht verlassen.';
     const free = g.status === 'setup' || (g.status === 'playing' && !seat.started);
-    if (!free) return fail('leave_after_first_turn');
+    if (!free) return 'Nach deinem ersten Zug kannst du das Spiel nicht mehr verlassen.';
 
     Object.assign(seat, { userId: null, name: null, joinedAt: null });
     if (positional(g)) Object.assign(seat, { civ: null, ability: 'basis' });
@@ -484,23 +481,12 @@ function leave(g, userId) {
 
 /** Host cancels: allowed until another human has played a turn / before the pre-phase. */
 function cancel(g, userId) {
-    if (userId !== g.hostUserId) return fail('host_only_cancel');
-    if (g.config.challenge) return fail('challenge_resign_only');
-    if (g.config.arena) return fail('arena_resign_only');
+    if (userId !== g.hostUserId) return 'Nur der Host kann das Spiel abbrechen.';
+    if (g.config.challenge) return 'Die Wochen-Challenge kann man nur aufgeben.';
+    if (g.config.arena) return 'Partien der Arena kann man nur aufgeben.';
     const others = g.seats.filter(s => s.userId && s.userId !== userId);
     const ok = g.status === 'setup' || (g.status === 'playing' && others.every(s => !s.started));
-    if (!ok) return fail('cancel_too_late');
-    g.status = 'cancelled';
-    return null;
-}
-
-/**
- * A weekly challenge attempt before its start (the start tile not placed) cannot be resigned:
- * the challenger starting another attempt cancels it (utils/challenge.js start).
- */
-function dropChallenge(g, userId) {
-    if (!g.config.challenge || userId !== g.hostUserId) return fail('host_only_cancel');
-    if (g.status !== 'placement' && g.status !== 'draft') return fail('cancel_too_late');
+    if (!ok) return 'Das Spiel läuft schon – abbrechen geht nicht mehr.';
     g.status = 'cancelled';
     return null;
 }
@@ -582,9 +568,9 @@ function advanceCivDraft(g) {
 
 /** A human picks a nation (and its ability) in the nation draft. */
 function civDraftPick(g, userId, id, ability) {
-    if (g.status !== 'civdraft') return fail('no_draft');
+    if (g.status !== 'civdraft') return 'Gerade wird nicht gedraftet.';
     const seat = seatOf(g, userId);
-    if (!seat) return fail('not_in_game');
+    if (!seat) return 'Du bist nicht in diesem Spiel.';
     const err = CivDraft.pick(g.pre.civdraft, seat.slot, String(id), ability == null ? null : String(ability), civsOf(g), Math.random);
     if (err) return err;
     advanceCivDraft(g);
@@ -615,8 +601,11 @@ function startPrephase(g) {
         const rnd = ENG(g).getEngine().mapRng(seed + 12345);
         plan.seats.forEach(ps => {
             const seat = g.seats[ps.idx];
-            if (seat.kind === 'ki') autoPlaceSeat(ENG(g).getEngine(), plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup, rnd);
-            else if (seat.kind === 'bot') ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
+            if (seat.kind === 'ki') {
+                const err = typeof ENG(g).getEngine().kiPlaceSeat === 'function'
+                    ? ENG(g).getEngine().kiPlaceSeat(plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup) : 'no ki';
+                if (err) ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
+            } else if (seat.kind === 'bot') ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
         });
         g.pre = { plan: deepCopy(plan) };
         g.status = 'placement';
@@ -634,14 +623,14 @@ function startPrephase(g) {
 
 /** A human places their start tile. */
 function place(g, userId, o, cell) {
-    if (g.status !== 'placement') return fail('no_placement');
+    if (g.status !== 'placement') return 'Gerade wird nicht gelegt.';
     const seat = seatOf(g, userId);
-    if (!seat) return fail('not_in_game');
+    if (!seat) return 'Du bist nicht in diesem Spiel.';
     const ps = g.pre.plan.seats.find(x => x.idx === seat.slot);
-    if (!ps) return fail('no_start_tile');
-    if (ps.cell != null) return fail('start_tile_placed');
+    if (!ps) return 'Kein Startplatz für dich.';
+    if (ps.cell != null) return 'Du hast dein Startplättchen schon gelegt.';
     const err = ENG(g).getEngine().placeSeat(g.pre.plan, ps, +o, +cell);
-    if (err) return fail('rule', err);
+    if (err) return err;
     if (g.pre.plan.seats.every(x => x.cell != null)) finishPlacement(g);
     return null;
 }
@@ -657,26 +646,25 @@ function finishPlacement(g) {
  * order random. Only the server creates it; both bots start by placing their start tiles.
  */
 function createLadderGame(a, b, { ranked = false, turnDays = 1 } = {}) {
-    if (!a.isBot || !b.isBot || a.id === b.id) return fail('arena_needs_two_bots');
-    const made = create(a, {
+    if (!a.isBot || !b.isBot || a.id === b.id) return { error: 'Die Arena braucht zwei verschiedene Spieler-Bots.' };
+    const { g, error } = create(a, {
         arena: true,
         config: { mapKey: 'plaettchen', playerCount: 2, kiCount: 0, civMode: 'random',
             turnOrder: 'random', ranked, isPublic: true, turnDays },
     });
-    if (made.error) return made;
-    const { g } = made;
+    if (error) return { error };
     g.config.arenaLadder = true;
     const joinError = join(g, b, {});
-    if (joinError) return joinError;
-    if (g.status !== 'placement') return fail('arena_needs_tile_map');
+    if (joinError) return { error: joinError };
+    if (g.status !== 'placement') return { error: 'Die Arena braucht eine Plättchenkarte.' };
     return { g };
 }
 
 /** A human picks a Marathon ability. */
 function draftPick(g, userId, id) {
-    if (g.status !== 'draft') return fail('no_draft');
+    if (g.status !== 'draft') return 'Gerade wird nicht gedraftet.';
     const seat = seatOf(g, userId);
-    if (!seat) return fail('not_in_game');
+    if (!seat) return 'Du bist nicht in diesem Spiel.';
     const lobby = lobbyOf(g);
     const err = ENG(g).draftPick(lobby, seat.slot, id);
     if (err) return err;
@@ -713,13 +701,13 @@ function finishAndAdvance(g) {
 
 /** A human acts in their own turn. Returns an error message or null. */
 function action(g, userId, type, params) {
-    if (g.status !== 'playing' || !g.state) return fail('game_not_running');
+    if (g.status !== 'playing' || !g.state) return 'Das Spiel läuft nicht.';
     const S = g.state;
-    if (S.over) return fail('game_over');
+    if (S.over) return 'Das Spiel ist vorbei.';
     const seat = seatOf(g, userId);
-    if (!seat) return fail('not_in_game');
+    if (!seat) return 'Du bist nicht in diesem Spiel.';
     const pi = stateIndex(g, seat.slot);
-    if (g.hold || S.cur !== pi) return fail('not_your_turn');
+    if (g.hold || S.cur !== pi) return 'Du bist nicht am Zug.';
     ENG(g).attachScenes(S, g);
     if (type === 'endTurn') {
         if (typeof ENG(g).getEngine().blockingIssues === 'function') {
@@ -876,7 +864,9 @@ function timeout(g) {
             const seat = g.seats[ps.idx];
             if (ps.cell != null || seat.kind !== 'human') continue;
             takeOver(seat);
-            autoPlaceSeat(ENG(g).getEngine(), plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup, rnd);
+            const err = typeof ENG(g).getEngine().kiPlaceSeat === 'function'
+                ? ENG(g).getEngine().kiPlaceSeat(plan, ps, { civ: seat.civ, ability: seat.ability }, g.config.setup) : 'no ki';
+            if (err) ENG(g).getEngine().botPlaceSeat(plan, ps, rnd);
         }
         if (plan.seats.every(x => x.cell != null)) finishPlacement(g);
     } else if (g.status === 'draft') {
@@ -916,8 +906,8 @@ function timeout(g) {
  */
 function resign(g, userId) {
     const seat = seatOf(g, userId);
-    if (!seat) return fail('not_in_game');
-    if (g.status !== 'playing' || !g.state || g.state.over) return fail('resign_only_while_running');
+    if (!seat) return { error: 'Du bist nicht in diesem Spiel.' };
+    if (g.status !== 'playing' || !g.state || g.state.over) return { error: 'Aufgeben geht nur, solange das Spiel läuft.' };
     const S = g.state, E = ENG(g).getEngine();
     const i = stateIndex(g, seat.slot);
     const penalized = replaceSeat(g, seat);
@@ -934,7 +924,7 @@ function resign(g, userId) {
 // ── Account deletion ─────────────────────────────────────────────────────────
 
 const DELETED_NAME = 'Gelöschter Spieler';
-const IN_PREPHASE = Object.freeze(fail('async_prephase'));
+const IN_PREPHASE = 'Ein Rundenspiel ist gerade in der Startphase (Plättchen legen / Draft). Bitte warte, bis sie abgeschlossen ist.';
 
 /**
  * The player's account is deleted. A running game goes on without them: a seat that has not
@@ -1006,7 +996,7 @@ function summary(g, userId) {
     const S = g.state;
     return {
         id: g.id,
-        engine: engineVersionOf(g),        // the client opens games of an older version in it (/v113/, /v112/, /v108/, /v107/)
+        engine: engineVersionOf(g),        // the client opens games of an older version in it (/v112/, /v110/, /v108/, /v107/)
         joinCode: g.joinCode,
         status: g.status,
         isHost: g.hostUserId === userId,
@@ -1095,7 +1085,7 @@ function view(g, userId) {
 }
 
 module.exports = {
-    create, createLadderGame, join, leave, cancel, dropChallenge, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
+    create, createLadderGame, join, leave, cancel, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
     civDraftPick, waitingOn, summary, view, freeSeats, playerBotRoom, seatOf, stateIndex, isFree, engineVersionOf, ENG, summaryText,
-    MMR_PENALTY, KI_TAKEOVER_LEVEL, TURN_DAYS, mapKeyOf,
+    MMR_PENALTY, TURN_DAYS,
 };

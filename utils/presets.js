@@ -13,13 +13,12 @@
  * stays when the other saves over it. The settings are only stored here – a lobby still checks
  * them when they are applied (sockets/game.js lobby:config, async/logic.js create).
  */
-const config = require('../config');
 const CivDraft = require('./civdraft');
 
 const MAX = 10;
 const NAME_MAX = 40;
 const MAPS = ['0', 'tiles', 'marathon', 'eigene'];
-const TURN_TIMES = config.TURN_TIMES;
+const TURN_TIMES = [0, 60, 120, 180, 300, 600];
 const TURN_DAYS = [1, 3, 7];
 
 const bool = v => (typeof v === 'boolean' ? v : undefined);
@@ -37,8 +36,8 @@ function cleanSettings(s) {
         eventMode: s.eventMode === 'easy' || s.eventMode === 'hard' ? s.eventMode : undefined,
         wonders: bool(s.wonders),
         expCivs: bool(s.expCivs),
-        total: int(s.total, 2, config.MAX_PLAYERS),
-        ki: int(s.ki, 0, config.MAX_PLAYERS - 1),
+        total: int(s.total, 2, 8),
+        ki: int(s.ki, 0, 7),
         randomCivs: bool(s.randomCivs),
         civMode: CivDraft.CIV_MODES.includes(s.civMode) ? s.civMode : undefined,
         turnOrder: CivDraft.TURN_ORDERS.includes(s.turnOrder) ? s.turnOrder : undefined,
@@ -46,7 +45,7 @@ function cleanSettings(s) {
         turnTime: TURN_TIMES.includes(s.turnTime) ? s.turnTime : undefined,
         turnDays: TURN_DAYS.includes(s.turnDays) ? s.turnDays : undefined,
         playerBots: bool(s.playerBots),
-        playerBotLimit: s.playerBotLimit === null ? null : int(s.playerBotLimit, 1, config.MAX_PLAYERS),
+        playerBotLimit: s.playerBotLimit === null ? null : int(s.playerBotLimit, 1, 8),
         isPublic: bool(s.isPublic),
         ranked: bool(s.ranked),
     };

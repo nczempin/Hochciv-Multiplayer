@@ -22,7 +22,7 @@
     'use strict';
     if (window.ENDSCREEN) return;
     const T = (de, ...a) => HC_I18N.t(de, ...a);
-    const esc = MPUtil.esc;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const $ = id => document.getElementById(id);
     const TAB_KEY = 'hochciv.endscreen.tab';
     const TABS = [['graph', '📈', 'Punkteverlauf'], ['demo', '📋', 'Demografie'], ['wonders', '🏛', 'Wunder & Städte'], ['chronicle', '📜', 'Chronik'], ['timelapse', '🎞', 'Zeitraffer']];

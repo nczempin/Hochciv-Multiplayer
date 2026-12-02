@@ -9,11 +9,10 @@ const { User, OAuthProvider } = require('../models');
 const config = require('../config');
 const { isMergeable, mergeInto } = require('./mergeAccounts');
 const { recentlyAuthenticated, secondFactors } = require('./auth');
-const { fail } = require('./errors');
 
 const PROVIDERS = ['google', 'discord'];
 const strategies = new Set();       // providers with a registered strategy
-const TAKEN = Object.freeze(fail('account_linked_elsewhere'));
+const TAKEN = 'Dieses Konto ist bereits mit einem anderen Benutzer verknüpft.';
 
 /** The provider's e-mail address, but only if the provider says it is verified. */
 function verifiedEmail(provider, profile) {

@@ -9,7 +9,7 @@
  */
 
 /** A resign in a ranked game costs as much as the KI takeover of a Rundenspiel (async/logic.js). */
-const { MMR_PENALTY } = require('../config');
+const MMR_PENALTY = 15;
 
 const LOG_TEXT = '%s gibt auf – die KI spielt das Reich weiter.';
 

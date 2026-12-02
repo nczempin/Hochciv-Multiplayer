@@ -4,7 +4,7 @@
 
 ## Startup
 
-`entrypoint.sh` applies the migrations and starts the server, which serves the game straight from the image – it needs no network access. Common startup errors:
+`entrypoint.sh` builds `public/` from the game in the image and starts the server – it needs no network access. Common startup errors:
 
 | Message | Cause and fix |
 |---|---|

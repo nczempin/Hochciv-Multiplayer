@@ -17,7 +17,6 @@ const { badgesOf } = require('../utils/badges');
 const GamePlayers = require('../utils/gameplayers');
 const Facts = require('../utils/facts');
 const CivNames = require('../utils/civnames');
-const { fail } = require('../utils/errors');
 
 const router = express.Router();
 const PAGE = 30;
@@ -48,7 +47,13 @@ Facts.onChange(gameId => {
     GamePlayers.usersOf(gameId).then(forget, () => cache.clear());
 });
 
-const limit = rateLimitLib.perMinute(60);
+const limit = rateLimitLib({
+    windowMs: 60 * 1000,
+    max: 60,
+    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
 
 /** Display name of a civ key ("griechenland" → "Griechenland"), the key if unknown. */
 function civName(key) {
@@ -91,58 +96,63 @@ function gameEntry(g, userId) {
 }
 
 router.get('/:userId', limit, async (req, res) => {
-    const userId = req.params.userId;
-    if (!UUID_RE.test(userId)) return res.status(404).json(fail('player_not_found'));
-    const user = await User.findByPk(userId, {
-        attributes: ['id', 'username', 'mmr', 'gamesPlayed', 'avatarUrl', 'createdAt', 'accountType', 'ownerId', 'botDescription'],
-    });
-    if (!user) return res.status(404).json(fail('player_not_found'));
-    // a bot account shows who runs it (utils/bots.js)
-    const owner = user.accountType === 'bot' && user.ownerId
-        ? await User.findByPk(user.ownerId, { attributes: ['id', 'username'] }) : null;
+    try {
+        const userId = req.params.userId;
+        if (!UUID_RE.test(userId)) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
+        const user = await User.findByPk(userId, {
+            attributes: ['id', 'username', 'mmr', 'gamesPlayed', 'avatarUrl', 'createdAt', 'accountType', 'ownerId', 'botDescription'],
+        });
+        if (!user) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
+        // a bot account shows who runs it (utils/bots.js)
+        const owner = user.accountType === 'bot' && user.ownerId
+            ? await User.findByPk(user.ownerId, { attributes: ['id', 'username'] }) : null;
 
-    const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
-    // the account's matches and numbers from game_players (utils/gameplayers.js)
-    const { list, counts } = await once(`${user.id}:${offset}`, async () => {
-        const [ids, counts] = await Promise.all([GamePlayers.gameIdsOf(user.id, { limit: PAGE, offset }), GamePlayers.countsOf(user.id)]);
-        const rows = ids.length ? GamePlayers.inOrder(ids, await Game.findAll({
-            where: { id: ids },
-            // the statistics themselves are loaded per match when opened
-            attributes: { exclude: ['stats', 'facts'], include: [
-                [sequelize.literal('"stats" IS NOT NULL'), 'hasStats'],
-                [sequelize.literal('EXISTS (SELECT 1 FROM replays r WHERE r."gameId" = "Game"."id")'), 'hasReplay'],
-            ] },
-        })) : [];
-        return { list: rows.map(g => gameEntry(g, user.id)), counts };
-    });
-    const count = counts.total;
-    // the tiles count multiplayer games; single-player games (F28) have their own numbers
-    const { wins, soloGames, soloWins } = counts;
+        const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
+        // the account's matches and numbers from game_players (utils/gameplayers.js)
+        const { list, counts } = await once(`${user.id}:${offset}`, async () => {
+            const [ids, counts] = await Promise.all([GamePlayers.gameIdsOf(user.id, { limit: PAGE, offset }), GamePlayers.countsOf(user.id)]);
+            const rows = ids.length ? GamePlayers.inOrder(ids, await Game.findAll({
+                where: { id: ids },
+                // the statistics themselves are loaded per match when opened
+                attributes: { exclude: ['stats', 'facts'], include: [
+                    [sequelize.literal('"stats" IS NOT NULL'), 'hasStats'],
+                    [sequelize.literal('EXISTS (SELECT 1 FROM replays r WHERE r."gameId" = "Game"."id")'), 'hasReplay'],
+                ] },
+            })) : [];
+            return { list: rows.map(g => gameEntry(g, user.id)), counts };
+        });
+        const count = counts.total;
+        // the tiles count multiplayer games; single-player games (F28) have their own numbers
+        const { wins, soloGames, soloWins } = counts;
 
-    // season tier and badges (F10) – only with the first page
-    // (the season badges follow the closed seasons: their list, read fresh, is part of the key)
-    let extra = {};
-    if (!offset) {
-        const season = await seasons.profileOf(user);
-        const closed = (season.seasons || []).map(s => s.id).join(',');
-        extra = { ...season, ...(await once(`${user.id}:badges:${closed}`, () => badgesOf(user.id))) };
+        // season tier and badges (F10) – only with the first page
+        // (the season badges follow the closed seasons: their list, read fresh, is part of the key)
+        let extra = {};
+        if (!offset) {
+            const season = await seasons.profileOf(user);
+            const closed = (season.seasons || []).map(s => s.id).join(',');
+            extra = { ...season, ...(await once(`${user.id}:badges:${closed}`, () => badgesOf(user.id))) };
+        }
+        res.json({
+            ...extra,
+            id: user.id,
+            username: user.username,
+            mmr: user.mmr,
+            gamesPlayed: user.gamesPlayed,
+            wins,
+            played: count - soloGames,                    // multiplayer games (live, Rundenspiele)
+            solo: { games: soloGames, wins: soloWins },
+            avatarUrl: user.avatarUrl,
+            memberSince: user.createdAt,
+            isBotAccount: user.accountType === 'bot',
+            ...(user.accountType === 'bot' ? { description: user.botDescription } : {}),
+            owner: owner ? { id: owner.id, username: owner.username } : null,
+            games: { total: count, offset, pageSize: PAGE, list },
+        });
+    } catch (err) {
+        console.error('[Profile]', err);
+        res.status(500).json({ error: 'Serverfehler' });
     }
-    res.json({
-        ...extra,
-        id: user.id,
-        username: user.username,
-        mmr: user.mmr,
-        gamesPlayed: user.gamesPlayed,
-        wins,
-        played: count - soloGames,                    // multiplayer games (live, Rundenspiele)
-        solo: { games: soloGames, wins: soloWins },
-        avatarUrl: user.avatarUrl,
-        memberSince: user.createdAt,
-        isBotAccount: user.accountType === 'bot',
-        ...(user.accountType === 'bot' ? { description: user.botDescription } : {}),
-        owner: owner ? { id: owner.id, username: owner.username } : null,
-        games: { total: count, offset, pageSize: PAGE, list },
-    });
 });
 
 module.exports = router;

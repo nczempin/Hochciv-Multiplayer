@@ -265,14 +265,11 @@ function abilInfo(p) { return abilInfos(p)[0] || null; }
 /* Wirkungstext einer Fähigkeit in dieser Partie ({civ, k, e}): im Marathon wirkt Griechenlands
    Günstige Forschung doppelt (v85). Ohne Spielstand oder sonst der Text des Zivilisationsbogens.
    (v85–v96 hatte auch die Freie Forschung hier einen eigenen Marathontext – sie reichte dort nur
-   bis ins Mittelalter; seit v97 gilt sie überall gleich.) Deutschlands Ingenieurskunst (v114) nennt
-   die Siegschwelle mit Theologie und Vereinten Nationen – die der Spielart von S (ohne: vier Reiche;
-   der Aufbau gibt { victoryMode } mit), im Text steht dafür %s. */
+   bis ins Mittelalter; seit v97 gilt sie überall gleich.) */
 function abilEffect(a, S) {
   if (a && S && S.marathon && a.civ === 'griechenland' && a.k === 'basis')
     return T('Techs %s günstiger (je Zeitalter, im Marathon doppelt)',
       GREEK_DISCOUNT.map(n => n * MARATHON_DISCOUNT_FACTOR).join('/'));
-  if (a && a.civ === 'deutschland' && a.k === 'basis') return a.e.replace('%s', victoryLabels(S).beide);
   return a ? a.e : '';
 }
 /* Welche Zivilisationen eine Partie anbietet (v111, Anweisung des Autors): die vier Grundreiche,
@@ -397,7 +394,7 @@ function newGame(cfg) {
       drafted: pc.kind !== 'bot' && Array.isArray(pc.drafted) ? pc.drafted.slice() : null,
       // KI (js/ki.js): spielt nach den Regeln für Menschen, nur die Stufe kommt dazu
       kiLevel: pc.kind === 'ki' ? (pc.kiLevel || KI_DEFAULT_LEVEL) : null,
-      power: 0, techs: {}, avail: {}, rolled: {}, res: { sci: 0, food: 0, coins: 0 },
+      power: 0, techs: {}, avail: {}, res: { sci: 0, food: 0, coins: 0 },
       copies: 0, nuked: false, dead: false,
     })),
   };
@@ -466,29 +463,9 @@ const discountFactor = S => S && S.marathon ? MARATHON_DISCOUNT_FACTOR : 1;
 const methodDiscount = S => S && S.oldTree ? OLD_METHOD_DISCOUNT : METHOD_DISCOUNT;
 // Griechenland hat keinen Würfelbonus mehr – nur Philosophie gibt +1.
 function availBonus(p) { return has(p, 'philosophie') ? 1 : 0; }
-/* Ausgewürfelte Zeitalter (v114): je Reich, welche Zeitalter welches Feldes (im vereinfachten Spiel:
-   Baumes) schon gewürfelt sind – p.rolled['Feld:Zeitalter']. Die Antike ist es immer (Aufbau). Bis
-   v113 ließ es sich an den Technologien ablesen: gewürfelt war ein Zeitalter, sobald das davor eine
-   eigene Technologie hatte. Seit v114 öffnet eine Technologie aus einem noch ungewürfelten Zeitalter
-   alles bis zum nächsten (rollAgesUpTo), dann stimmt das nicht mehr. Ältere Spielstände: migrateState. */
-const rolledKey = (f, age) => f + ':' + age;
-const ageRolled = (p, f, age) => age === 0 || !!(p.rolled && p.rolled[rolledKey(f, age)]);
-/* Nach jeder neuen Technologie – erforscht, geschenkt oder kopiert – jedes noch ungewürfelte
-   Zeitalter ihres Feldes bis zu dem nach ihr auswürfeln, von unten nach oben (v114, Anweisung des
-   Autors; Rückfrage: für jeden Weg, nicht nur fürs Kopieren). Wer der Reihe nach forscht, würfelt so
-   wie bisher genau eines: das nächste, mit der ersten Technologie eines Zeitalters. Kommt sie aus
-   einem Zeitalter, das noch nicht gewürfelt war – kopiert, oder die Große Bibliothek greift ins
-   Mittelalter –, werden die übersprungenen mitgewürfelt: Gewehre kopiert ohne eine Technologie des
-   Mittelalters im Militär öffnet die übrige Industrialisierung und die Moderne. Bis v113 nur das
-   Zeitalter nach ihr; die dazwischen kamen erst mit der ersten Technologie des Zeitalters davor. */
-function rollAgesUpTo(S, pi, f, upto) {
-  const p = S.players[pi];
-  for (let a = 1; a <= Math.min(3, upto); a++) if (!ageRolled(p, f, a)) rollAvailability(S, pi, f, a);
-}
 function rollAvailability(S, pi, field, age) {
   const p = S.players[pi];
   if (age > 3) return;
-  if (age > 0) (p.rolled = p.rolled || {})[rolledKey(field, age)] = true;
   const list = techsIn(field, age, S);
   if (!list.length) return;
   const bonus = availBonus(p);
@@ -557,12 +534,6 @@ function migrateState(S) {
   }
   // Wikinger (v107): Navigation immer verfügbar – auch in Partien, die vorher begonnen haben
   for (const p of S.players || []) if (p.avail) civTechAfterRoll(p, null, 0, S);
-  /* Ausgewürfelte Zeitalter (v114, p.rolled): bis v113 war ein Zeitalter gewürfelt, sobald das davor
-     eine eigene Technologie hatte – genau so wird es hier nachgetragen. */
-  for (const p of S.players || []) if (p.techs && !p.rolled) {
-    p.rolled = {};
-    for (const t of techPool(S)) if (p.techs[t.k] && t.age < 3) p.rolled[rolledKey(techFeld(S, t), t.age + 1)] = true;
-  }
   // Kopieren (v105): je Weg die Runde der letzten Kopie – bis v104 nur das Internet
   for (const p of S.players || []) if (p.internetUsed !== undefined) {
     (p.copied = p.copied || {}).internet = p.internetUsed;
@@ -600,11 +571,6 @@ function doResearch(S, pi, tk) {
   const tech = tk === 'singularitaet' ? SINGULARITY : TECH_BY_KEY[tk];
   if (!tech) return 'Unbekannte Technologie.';
   if (!techActive(S, tech)) return T('Diese Technologie gehört zur Weltwunder-Erweiterung.');
-  /* v114 behoben: Bis v113 ließ sich eine Technologie, die man schon hatte, noch einmal bezahlen. Die
-     Oberfläche bietet nur Erforschbares an, aber die KI bündelt Aktionen eines Planungsschritts
-     (kiPlan) – nach „Freie Forschung: Bewässerung" lief „forscht Bewässerung" hinterher, kostete noch
-     einmal und würfelte das nächste Zeitalter ein zweites Mal aus. */
-  if (p.techs[tech.k]) return T('Schon erforscht.');
   const cost = techCost(S, pi, tech);
   if (!pay(S, pi, 'sci', cost)) return T('Nicht genug Wissenschaft.');
   applyTech(S, pi, tech, T('%s Wissenschaft', cost));
@@ -634,9 +600,10 @@ function applyTech(S, pi, tech, note, opts) {
   // Maximalweite wird der Restbewegung der eigenen Armeen dieser Runde gutgeschrieben.
   const gained = moveAllowance(S, pi) - rangeBefore;
   if (gained > 0) for (const a of armiesOf(S, pi)) a.mp += gained;
-  // Erste Technologie in Zeitalter+Feld → nächstes Zeitalter auswürfeln (vereinfacht: je Baum, v113),
-  // seit v114 dazu jedes übersprungene
-  rollAgesUpTo(S, pi, techFeld(S, tech), tech.age + 1);
+  // Erste Technologie in Zeitalter+Feld → nächstes Zeitalter auswürfeln (vereinfacht: je Baum, v113)
+  const f = techFeld(S, tech);
+  const sameAgeField = techPool(S).filter(t => techFeld(S, t) === f && t.age === tech.age && p.techs[t.k]);
+  if (sameAgeField.length === 1) rollAvailability(S, pi, f, tech.age + 1);
 }
 /* Kostenlose Forschung: Griechenland-Fähigkeiten und die Wunder Bibliothek/Oxford.
    quelle beschreibt, woher der Anspruch kommt (nur für das Protokoll). */
@@ -717,13 +684,12 @@ function useBackPick(S, pi, tk) {
    der KI sehr oft, deshalb ohne Zwischenfeld. */
 /* Deutschlands „Ingenieurskunst" (v111, Anweisung des Autors): die Glieder einer Kette addieren
    sich – jedes erforschte bringt, was sein Text nennt. Mathematik (Wald 1) und Elektrizität (2)
-   geben dem Wald zusammen 3 Wissenschaft, mit Künstlicher Intelligenz 6. Seit v114 ebenso die
-   Militär- und Spezialtechnologien, die dasselbe verbessern (techZahl, victoryOption). Das Reich
-   steht vorneweg wie bei hasLegion: tileYield läuft in der KI sehr oft. */
+   geben dem Wald zusammen 3 Wissenschaft, mit Künstlicher Intelligenz 6. Das Reich steht vorneweg
+   wie bei hasLegion: tileYield läuft in der KI sehr oft. */
 const NO_CHAINS = [];
-const techsAddUp = p => p.civ === 'deutschland' && hasAbil(p, 'deutschland', 'basis');
+const yieldsAddUp = p => p.civ === 'deutschland' && hasAbil(p, 'deutschland', 'basis');
 function yieldBonus(p, on, y = [0, 0, 0]) {
-  const alle = techsAddUp(p);
+  const alle = yieldsAddUp(p);
   for (const chain of YIELD_CHAINS[on] || NO_CHAINS)
     for (let i = chain.length - 1; i >= 0; i--)
       if (has(p, chain[i].k)) { for (let j = 0; j < 3; j++) y[j] += chain[i].y[j]; if (!alle) break; }
@@ -1322,29 +1288,10 @@ function beginTurn(S) {
   p.copies = 0; p.nuked = false; p.backPicks = [];
 }
 
-/* Technologien mit einer Zahl in TECHS (js/data.js: machtPreis, machtVerlust, bewegung, armeeKosten,
-   eroberungsVerlust): ohne eine davon gilt der Grundwert, sonst die beste eigene (`besser`: Math.min
-   oder Math.max). Deutschlands Ingenieurskunst (v114, Anweisung des Autors) addiert stattdessen, was
-   jede gegenüber dem Grundwert bringt: Stahl (4) und Panzer (3) machen Macht für 5 − 1 − 2 = 2
-   Münzen, Panzerschiff (6) und Luftwaffe (9) die Bewegung 3 + 3 + 6 = 12, Demokratie (4) und
-   Nationalismus (2) Armeen für 1 × Anzahl, Rittertum (1) und Militärgericht (0) einen Verlust von −1 –
-   eine eroberte Stadt gewinnt 1 Bevölkerung. Der Machtverlust ist ein Teiler (POWER_DECAY 2 = die
-   Hälfte), dort multipliziert es sich: Eisenverarbeitung (3) und Gewehre (4) lassen 1/(2 · 3/2 · 4/2)
-   = 1/6 verfallen. Die Zahlen nannte der Autor so; die Rechnung trifft sie alle. */
-function techZahl(p, feld, grund, besser) {
-  const add = techsAddUp(p);
-  let v = grund;
-  for (const t of ZAHL_TECHS[feld]) {
-    if (!has(p, t.k)) continue;
-    v = !add ? besser(v, t[feld]) : feld === 'machtVerlust' ? v * t[feld] / grund : v + t[feld] - grund;
-  }
-  return v;
-}
-
 /* ------------------------------------------------------------ Bewegung */
 function moveAllowance(S, pi) {
   const p = S.players[pi];
-  const base = techZahl(p, 'bewegung', MOVE_BASE, Math.max);   // 3, Panzerschiff 6, Luftwaffe 9
+  const base = has(p, 'luftwaffe') ? 9 : has(p, 'panzerschiff') ? 6 : 3;
   // Militärlogistik (Erweiterung): jedes eigene Weltwunder gibt +1 Bewegungsweite
   return base + (has(p, 'militaerlogistik') ? wondersOf(S, pi).length : 0);
 }
@@ -1405,13 +1352,9 @@ function effectiveRoad(S, r, c) {
     for (const [nr, nc] of neighbors(r, c)) lvl = Math.max(lvl, roadLevel(S, nr, nc));
   return lvl;
 }
-/* Kosten eines Schritts: 1, über Straße ½, über Eisenbahn seit v114 (Anweisung des Autors) 1/10 –
-   bis v113 nichts, und auf einem zusammenhängenden Netz kam eine Armee mit übriger Bewegung beliebig
-   weit, auch mit 0 Bewegung. Jetzt bringt ein Bewegungspunkt zehn Felder Eisenbahn. */
-const RAIL_STEP = 0.1;
 function moveCost(S, r1, c1, r2, c2) {
   const lvl = Math.min(effectiveRoad(S, r1, c1), effectiveRoad(S, r2, c2));
-  return lvl >= 2 ? RAIL_STEP : lvl >= 1 ? 0.5 : 1;
+  return lvl >= 2 ? 0 : lvl >= 1 ? 0.5 : 1;
 }
 /* ------------------------------------------------------------ Handelsrouten
    Jede eigene Stadt außer der Hauptstadt, die über einen durchgehenden Weg aus
@@ -1505,23 +1448,20 @@ function moveArmy(S, army, r, c) {
 /* Eine Armee kommt auf (r, c) an. Wer dabei eine Kontrollzone betritt, hält für den Rest
    des Zuges an (v80): die übrige Bewegung verfällt. Bis v79 endete dort nur der Weg – wer
    die Armee danach noch einmal antippte, zog mit der übrigen Bewegung weiter, auf der
-   Eisenbahn (damals Kosten 0) beliebig oft und damit mitten durch die Kontrollzone (gemeldet vom
+   Eisenbahn (Kosten 0) beliebig oft und damit mitten durch die Kontrollzone (gemeldet vom
    Autor). Wer seinen Zug in einer Kontrollzone BEGINNT, darf heraus – `reachable` nimmt das
    Startfeld aus, und beginTurn gibt die volle Bewegung zurück. Rückgabe: true = angehalten.
    Für Menschen, Bots und KI dieselbe Stelle (moveArmy, botStep/botMoveArmy, kiMove). */
 function arriveAt(S, army, r, c, cost) {
-  // gerundet (v114): Eisenbahnschritte zu 1/10 summieren sich sonst zu 2,2999999…
-  army.mp = mpRound(army.mp - (cost || 0));
+  army.mp -= cost || 0;
   army.r = r; army.c = c;
   if (!zocStop(S, army.owner, r, c)) return false;
   army.mp = 0;
-  army.halted = true;        // die übrige Bewegung verfällt, auch auf der Eisenbahn
+  army.halted = true;        // auch die Eisenbahn (Kosten 0) bringt sie nicht weiter
   return true;
 }
-const mpRound = x => Math.round(x * 1e6) / 1e6;
-/* Bewegungsbudget für die Wegsuche: eine angehaltene Armee kommt nirgends mehr hin. Bis v113 nötig,
-   weil die Eisenbahn nichts kostete und mit 0 Bewegung noch befahrbar war; seit v114 kostet sie 1/10,
-   die Regel bleibt (eine angehaltene Armee hat ohnehin 0). */
+/* Bewegungsbudget für die Wegsuche: eine angehaltene Armee kommt nirgends mehr hin – auch
+   nicht über Eisenbahn, die nichts kostet und sonst mit 0 Bewegung noch befahrbar ist. */
 const moveBudget = a => a.halted ? -1 : a.mp;
 
 /* ------------------------------------------------------------ Aktionen */
@@ -1530,16 +1470,13 @@ const moveBudget = a => a.halted ? -1 : a.mp;
    (bis v88 strich sie nur die Münzkosten); Verbundwerkstoffe +1 kostenlos. Alle drei
    zusammen: 3 bezahlte und 1 kostenloser Schritt je Stadt und Runde. Seit v97 (Anweisung des
    Autors) bringt Russlands Fruchtbarkeit einen bezahlten Schritt mehr, wie Keramik – mit
-   beiden Technologien also 4 bezahlte. Venedig (v114, Anweisung des Autors) wächst doppelt so oft
-   (VENICE_GROWTH): 2, mit Keramik 4, mit der Dampfmaschine dazu 6 – und mit Verbundwerkstoffen 2
-   kostenlose statt 1 (Rückfrage: jede Quelle zählt doppelt), zusammen 8. */
+   beiden Technologien also 4 bezahlte. */
 const GROW_EXTRA_PAID = ['keramik', 'dampfmaschine'];   // je +1 bezahlter Schritt
 function growLimits(S, pi) {
   const p = S.players[pi];
-  const f = isVenice(p) ? VENICE_GROWTH : 1;
-  const paid = f * (1 + GROW_EXTRA_PAID.filter(k => has(p, k)).length +   // bezahlte Schritte je Runde
-    (isAbil(p, 'wachstum') ? 1 : 0));                                      // Fruchtbarkeit (v97)
-  const free = f * (has(p, 'verbundwerkstoffe') ? 1 : 0);   // zusätzlich, und nur kostenlos
+  const paid = 1 + GROW_EXTRA_PAID.filter(k => has(p, k)).length +   // bezahlte Schritte je Runde
+    (isAbil(p, 'wachstum') ? 1 : 0);                                  // Fruchtbarkeit (v97)
+  const free = has(p, 'verbundwerkstoffe') ? 1 : 0;   // zusätzlich, und nur kostenlos
   return { max: paid + free, paid, free };
 }
 // Wie viele bezahlte Schritte hat die Stadt diese Runde schon genutzt?
@@ -1562,8 +1499,7 @@ function paidGrowthAvailable(S, pi, city) {
    oder Ereignis) damit für 0; mit den Kolonisten zusammen (Marathon) zählt das Doppelte der
    kleineren Stadt. */
 const GROW_ABIL_FACTOR = { gruenden: 2 };
-// Venedigs „Lagunenrepublik" (v111): Gründen geht nicht, Wachsen kostet nichts (seit v114 doppelt so oft,
-// growLimits), beanspruchen wie Kolonialismus
+// Venedigs „Lagunenrepublik" (v111): Gründen geht nicht, Wachsen kostet nichts, beanspruchen wie Kolonialismus
 const isVenice = p => !!p && p.civ === 'venedig' && hasAbil(p, 'venedig', 'basis');
 function growPrice(S, pi, city) {
   const p = S.players[pi];
@@ -1951,10 +1887,9 @@ function armyCost(S, pi) {
   let n = armiesOf(S, pi).length + 1;
   if (hasAbil(p, 'wikinger', 'basis')) n = Math.max(0, n - 1);   // eine Armee zählt nicht mit
   n = Math.max(0, n - aztecFreeArmies(S, pi));                   // Aztekenreich (v111): je Wunder eine
-  return armyCostPer(p) * n;
+  const mult = has(p, 'nationalismus') ? 2 : has(p, 'demokratie') ? 4 : 5;
+  return mult * n;
 }
-// Münzen je gezählter Armee: 5, mit Demokratie 4, mit Nationalismus 2 – Deutschland mit beiden 1 (v114)
-const armyCostPer = p => techZahl(p, 'armeeKosten', ARMY_COST, Math.min);
 /* Aztekenreich „Blumenkriege" (v111, Anweisung des Autors): je eigenem Weltwunder zählt eine Armee
    nicht für die Baukosten – mit zwei Wundern kosten die ersten beiden Armeen 0, die dritte 5 (ohne
    Demokratie/Nationalismus). Verlorene Wunder zählen nicht mehr. Nur mit Weltwundern wählbar. */
@@ -2012,14 +1947,13 @@ function buildArmy(S, pi, city) {
   usaBonus(S, pi);                       // USA (v111)
   return null;
 }
-// Macht: Preis in Münzen und Verlust zu Zugbeginn (1/…) – die beste eigene Technologie zählt (TECHS),
-// bei Deutschland seit v114 beide (techZahl)
+// Macht: Preis in Münzen und Verlust zu Zugbeginn (1/…) – die beste eigene Technologie zählt (TECHS)
 function powerPrice(S, pi) {
   const p = S.players[pi];
-  const base = techZahl(p, 'machtPreis', POWER_PRICE, Math.min);
+  const base = TECHS.reduce((m, t) => (t.machtPreis && has(p, t.k) ? Math.min(m, t.machtPreis) : m), POWER_PRICE);
   return Math.max(1, base - (hasWonder(S, pi, 'himeji') ? 1 : 0));   // Burg Himeji
 }
-const powerDecay = p => techZahl(p, 'machtVerlust', POWER_DECAY, Math.max);
+const powerDecay = p => TECHS.reduce((d, t) => (t.machtVerlust && has(p, t.k) ? Math.max(d, t.machtVerlust) : d), POWER_DECAY);
 function buyPower(S, pi, n = 1) {
   const price = powerPrice(S, pi) * n;
   if (!pay(S, pi, 'coins', price, payOpts(S, pi))) return T('Zu wenig Münzen.');
@@ -2207,7 +2141,9 @@ function copyTech(S, pi, tk, way) {
   p.techs[tk] = true;
   log(S, 'act', w.coins ? T('%s: %s kopiert (%s, %s Münzen).', civOf(p).n, opt.tech.n, TECH_BY_KEY[w.k].n, w.coins)
     : T('%s: %s kopiert (Internet, gratis).', civOf(p).n, opt.tech.n), 'kopieren');
-  rollAgesUpTo(S, pi, techFeld(S, opt.tech), opt.tech.age + 1);    // v114: auch übersprungene Zeitalter
+  const f = techFeld(S, opt.tech);
+  const same = techPool(S).filter(t => techFeld(S, t) === f && t.age === opt.tech.age && p.techs[t.k]);
+  if (same.length === 1) rollAvailability(S, pi, f, opt.tech.age + 1);
   return null;
 }
 /* Was diesem Reich gerade GRATIS offensteht (v87, Wunsch des Autors: die Zahl an
@@ -2246,14 +2182,6 @@ function nuke(S, pi, r, c) {                // Atomwaffen
 }
 
 /* ------------------------------------------------------------ Kampf */
-/* Gewonnene Belagerungen bis zur Eroberung (v114, Anweisung des Autors): eine Stadt fällt nach
-   SIEGE_HITS in Folge – ein gescheiterter Angriff oder kein Angreifer in Reichweite setzt den Zähler
-   zurück –, die Hauptstadt nach CAPITAL_SIEGE_HITS, auch mit Pausen dazwischen. Gezählt wird je
-   Angreifer (S.sieges['Angreifer|Stadt']), und die Treffer an einer Hauptstadt verfallen nicht,
-   solange sie Hauptstadt ist (Rückfrage beim Autor, beides). Bis v113 auch sie nach zwei in Folge. */
-const siegeHitsNeeded = city => city.cap ? CAPITAL_SIEGE_HITS : SIEGE_HITS;
-// Wie viele gewonnene Belagerungen dem Reich `pi` an dieser Stadt noch fehlen (KI, Bots, Oberfläche)
-const siegeHitsLeft = (S, pi, city) => siegeHitsNeeded(city) - (S.sieges[pi + '|' + city.id] || 0);
 /* Reichweite, mit der eine Armee ihren Machtwert projiziert: 1, mit Raketentechnik 2.
    Gilt für Angriff auf Städte, Verteidigung von Städten und Flankieren gleichermaßen. */
 function projectRange(S, pi) { return has(S.players[pi], 'raketentechnik') ? 2 : 1; }
@@ -2282,11 +2210,10 @@ function attackValue(S, pi, count, pow, armies) {
   }
   return je(base) * (COMBAT.attackStacks ? count : 1);
 }
-/* Verteidigung je Bevölkerung: 1, mit Maschinengewehr MG_DEFENSE mehr (v107: 3, bis v106 2). Mit der
-   Großen Mauer zählt die Gesamtbevölkerung. Die Hauptstadt verteidigt seit v114 (Anweisung des Autors)
-   wie jede andere Stadt – v108–v113 mit 1 mehr je Bevölkerung (CAPITAL_DEFENSE); dafür fällt sie erst
-   nach drei gewonnenen Belagerungen (siegeHitsNeeded). */
-const defensePerPop = (S, city) => 1 + (has(S.players[city.owner], 'maschinengewehr') ? MG_DEFENSE : 0);
+/* Verteidigung je Bevölkerung: 1, in der Hauptstadt CAPITAL_DEFENSE mehr (v108), mit Maschinengewehr
+   MG_DEFENSE mehr (v107: 3, bis v106 2). Mit der Großen Mauer zählt die Gesamtbevölkerung – auch für beide Zuschläge. */
+const defensePerPop = (S, city) => 1 + (city.cap ? CAPITAL_DEFENSE : 0) +
+  (has(S.players[city.owner], 'maschinengewehr') ? MG_DEFENSE : 0);
 // `helpersIn` (Tempo): die Armeen in Reichweite, falls schon gezählt (kiRisk)
 function defenseValue(S, city, pow, helpersIn) {
   const o = S.players[city.owner], oi = city.owner;
@@ -2388,28 +2315,25 @@ function combatPhase(S, pi, rec) {
     p.raidPending = raid.sum;
     if (raid.sum) log(S, 'act', T('%s: Beutezüge ergeben %s (%s) – gutgeschrieben zu Beginn der nächsten Runde.', civOf(p).n, raid.sum, raid.parts.join(', ')));
   }
-  // 1 Städte: Belagerung – erobert nach dem zweiten Treffer in Folge, die Hauptstadt seit v114 nach dem
-  //   dritten, auch mit Pausen: ihre Treffer bleiben, wenn ein Angriff scheitert oder keiner kommt
+  // 1 Städte: Belagerung, nach dem zweiten Treffer in Folge erobert
   for (const city of S.cities.slice()) {
     if (city.owner === pi) continue;
-    const sk = pi + '|' + city.id, need = siegeHitsNeeded(city);
+    const sk = pi + '|' + city.id;
     const atk = attackersOn(S, pi, city);
-    if (!atk.length) { if (!city.cap) delete S.sieges[sk]; continue; }
+    if (!atk.length) { delete S.sieges[sk]; continue; }
     const a = attackValue(S, pi, atk.length, macht[pi], atk), d = defenseValue(S, city, macht[city.owner]);
     const e = rec ? combatEntry(S, {
-      art: 'stadt', pi, gegner: city.owner, r: city.r, c: city.c, a, d, sieg: a > d, noetig: need,
+      art: 'stadt', pi, gegner: city.owner, r: city.r, c: city.c, a, d, sieg: a > d,
       von: atk.map(x => [x.r, x.c]),
     }) : null;
     if (a > d) {
       S.sieges[sk] = (S.sieges[sk] || 0) + 1;
-      log(S, 'fight', T('Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Belagerung %s/%s).', civOf(S.players[city.owner]).n, a, d, S.sieges[sk], need));
+      log(S, 'fight', T('Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Zug %s/2).', civOf(S.players[city.owner]).n, a, d, S.sieges[sk]));
       if (e) e.zug = S.sieges[sk];
-      if (S.sieges[sk] >= need) {
+      if (S.sieges[sk] >= 2) {
         captureCity(S, pi, city);
         if (e) { e.genommen = true; e.zerstoert = !S.cities.includes(city); }
       }
-    } else if (city.cap) {
-      if (S.sieges[sk]) log(S, 'fight', T('Die Hauptstadt hält (Angriff %s ≤ Verteidigung %s), die Belagerung bleibt bei %s/%s.', a, d, S.sieges[sk], need));
     } else {
       if (e) e.gebrochen = !!S.sieges[sk];
       if (S.sieges[sk]) log(S, 'fight', T('Belagerung gebrochen (Angriff %s ≤ Verteidigung %s).', a, d));
@@ -2468,17 +2392,10 @@ function combatEntry(S, e) {
 }
 function captureCity(S, pi, city) {
   const p = S.players[pi], loser = S.players[city.owner];
-  // 2, mit Rittertum 1, mit Militärgericht 0 – Deutschland mit beiden −1: die Stadt wächst (v114)
-  const loss = techZahl(p, 'eroberungsVerlust', CONQUEST_LOSS, Math.min);
+  const loss = has(p, 'militaergericht') ? 0 : has(p, 'rittertum') ? 1 : 2;
   const wasCapital = city.cap;
   city.pop -= loss;
   delete S.sieges[pi + '|' + city.id];
-  /* Eine Hauptstadt wird mit der Eroberung zur gewöhnlichen Stadt (im Marathon geht es weiter). Was
-     andere Reiche an ihr an Treffern gesammelt hatten – seit v114 auch mit Pausen dazwischen –, gilt
-     dann nicht mehr: an einer gewöhnlichen Stadt zählen nur Treffer in Folge. Ebenso, wenn eine Stadt
-     zerstört wird (dann gibt es nichts mehr zu zählen). */
-  if (wasCapital || city.pop <= 0)
-    for (const k of Object.keys(S.sieges)) if (k.endsWith('|' + city.id)) delete S.sieges[k];
   if (city.pop <= 0) {
     S.cities = S.cities.filter(x => x !== city);
     loseCityWonders(S, city);          // zerstört – oder bleibt stehen (Stonehenge)
@@ -2528,7 +2445,7 @@ function victoryMode(S) {
 // Beschriftungen der drei Schwellen („Zähler/Nenner"): für eine Spielart oder einen Spielstand
 function victoryLabels(x) {
   const t = VICTORY_THRESHOLDS[typeof x === 'string' ? x : victoryMode(x)];
-  return { base: t.base.join('/'), theologie: t.theologie.join('/'), un: t.un.join('/'), beide: t.beide.join('/') };
+  return { base: t.base.join('/'), theologie: t.theologie.join('/'), un: t.un.join('/') };
 }
 /* Alle verfügbaren Siegschwellen der Spielart. UN und Theologie senken die Grundschwelle;
    es gilt immer die niedrigste. Alle Schwellen sind „mehr als" – seit v77 auch der
@@ -2542,8 +2459,6 @@ function victoryOption(S, p) {
   const opts = [opt('base')];
   if (has(p, 'un')) opts.push(opt('un'));
   if (has(p, 'theologie')) opts.push(opt('theologie'));
-  // Deutschland (v114): mit beiden zusammen eine eigene, niedrigere Schwelle
-  if (has(p, 'un') && has(p, 'theologie') && techsAddUp(p)) opts.push(opt('beide'));
   return opts.sort((a, b) => a.frac - b.frac)[0];
 }
 /* Reicht die Bevölkerung `mine` von `w` für die Schwelle o (victoryOption)? Ganzzahlig

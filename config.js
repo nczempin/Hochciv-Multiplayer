@@ -22,17 +22,15 @@ if (RAW_BASE_URL) {
 }
 
 module.exports = {
-    // the game and ranking constants the game page shares (WIN_FACTOR, TURN_TIMES, MAX_RANKED_EMPIRES,
-    // MMR_PENALTY, KI_TAKEOVER_LEVEL, BASE_MMR) – client/constants.js
-    ...require('./client/constants'),
     PORT: process.env.PORT || 3000,
     BASE_URL: BASE_URL || 'http://localhost:3000',
     WEBAUTHN,
     JOIN_CODE_LENGTH: 6,
     PASSWORD_LENGTH: 6,        // 6-digit numeric password
     MAX_PLAYERS: 8,              // empires per game (the tile map and custom maps go up to 8)
-    // Ranked games: only on the tile map, with at most MAX_RANKED_EMPIRES empires (client/constants.js;
-    // player feedback: the original map and 4+ empires aren't fair yet)
+    // Ranked games: only on the tile map, with at most this many empires (player feedback:
+    // the original map and 4+ empires aren't fair yet)
+    MAX_RANKED_EMPIRES: 3,
     MAX_SESSIONS: 500,         // in-memory lobbies/games at once
     MAX_NAME_LENGTH: 30,
     MAX_SPECTATORS: 20,        // watching a live game without a seat

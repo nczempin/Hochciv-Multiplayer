@@ -17,7 +17,6 @@ const {
 } = require('obscenity');
 const naughty = require('naughty-words');
 const { BannedWord } = require('../models');
-const { fail } = require('./errors');
 
 // In the German list but no reason to mute someone in a game chat
 const DE_SKIP = new Set([
@@ -103,12 +102,12 @@ async function list() {
     return rows.map(r => ({ id: r.id, word: r.word, kind: r.kind, match: r.match, addedBy: r.addedBy, createdAt: r.createdAt }));
 }
 
-/** Returns null or an error ({ code, error }, translated by the client). */
+/** Returns null or an error (German, translated by the client). */
 async function add({ word, kind, match }, admin) {
     const w = normalize(word).replace(/\s+/g, ' ').trim();
-    if (!w || w.length > MAX_WORD) return fail('word_length', MAX_WORD);
-    if (!KINDS.includes(kind) || !MATCHES.includes(match)) return fail('invalid_input');
-    if (await BannedWord.findOne({ where: { word: w } })) return fail('word_listed');
+    if (!w || w.length > MAX_WORD) return `Ein Wort mit 1 bis ${MAX_WORD} Zeichen.`;
+    if (!KINDS.includes(kind) || !MATCHES.includes(match)) return 'Ungültige Angaben.';
+    if (await BannedWord.findOne({ where: { word: w } })) return 'Das Wort steht schon in der Liste.';
     await BannedWord.create({ word: w, kind, match: kind === 'allow' ? 'word' : match, addedBy: admin.username });
     await reload();
     return null;
@@ -117,7 +116,7 @@ async function add({ word, kind, match }, admin) {
 async function remove(id) {
     const n = await BannedWord.destroy({ where: { id } }).catch(() => 0);
     await reload();
-    return n ? null : fail('entry_not_found');
+    return n ? null : 'Eintrag nicht gefunden.';
 }
 
 module.exports = { check, reload, list, add, remove, normalize, DE_SKIP, DE_EXTRA, DE_ALLOW };

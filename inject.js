@@ -1,47 +1,31 @@
 /**
- * The game page with multiplayer: utils/game-page.js patches each game folder's index.html with
- * it in memory – the game's files stay as they are (CQ-17):
+ * Patches the fetched game in public/ (called by entrypoint.sh and the Dockerfile):
  *   • loads the Socket.IO client from this server (Discord Activities may not use CDNs),
- *   • adds to index.html the multiplayer texts (client/i18n.js), the game log in the player's
- *     language (client/logtext.js), the player profile (client/profile.js), mp.js, the scene
- *     player (client/scenes.js), the in-game chat (client/chat.js), the post-game statistics
- *     (client/stats.js), the player report (client/report.js), the overall statistics
- *     (client/gamestats.js), the replay viewer (client/replay.js), the matchmaking
- *     (client/matchmaking.js), the sound and tab alerts (client/alerts.js), the friends list
- *     (client/friends.js), the leaderboard (client/ranking.js), the weekly challenge
- *     (client/challenge.js), the end of a game in full screen (client/victory.js), the lobby
- *     presets (client/presets.js), pause and "continue as a Rundenspiel" (client/pause.js), the
- *     single-player recorder (client/solo.js), the Discord Activity bridge, the map browser
- *     (client/maps), the mobile layer (client/mobile) and the map effects (client/fx.js),
+ *   • adds the multiplayer texts (client/i18n.js), the game log in the player's language (client/logtext.js), the player profile (client/profile.js), mp.js, the scene player (client/scenes.js), the in-game chat (client/chat.js), the post-game statistics (client/stats.js), the player report (client/report.js), the overall statistics (client/gamestats.js), the replay viewer (client/replay.js), the matchmaking (client/matchmaking.js), the sound and tab alerts (client/alerts.js), the friends list (client/friends.js), the leaderboard (client/ranking.js), the weekly challenge (client/challenge.js), the end of a game in full screen (client/victory.js), the lobby presets (client/presets.js), pause and "continue as a Rundenspiel" (client/pause.js), the single-player recorder (client/solo.js), the Discord Activity bridge, the
+ *     map browser (client/maps), the mobile layer (client/mobile) and the map effects (client/fx.js) to index.html,
+ *   • points mp.js at this server,
  *   • writes a content hash into every script and stylesheet tag (utils/assets.js), so browsers
  *     keep these files until they change.
- * Each step checks on its own, so an already patched page is brought up to date.
+ * Each step checks on its own, so an already patched public/ is brought up to date.
+ *
+ * Usage: node inject.js [publicDir]
  */
+const fs = require('fs');
 const path = require('path');
 const Assets = require('./utils/assets');
 const { OUT_FILE: ACTIVITY_BUNDLE } = require('./activity/build');
 
-// mp.js is served from here at <game>/js/mp.js (utils/game-page.js)
-const MP_FILE = path.join(__dirname, 'mp.js');
+const dir = process.argv[2] || 'public';
+const htmlPath = path.join(dir, 'index.html');
+const jsPath = path.join(dir, 'js', 'mp.js');
 
 const SOCKET_IO = '<script src="/socket.io/socket.io.min.js"></script>';
 // Multiplayer texts in the player's language – before profile.js and mp.js, which use them
-// Shared client helpers (client/util.js: MPUtil.esc, MPUtil.api) – first, every script below uses them
-const UTIL = '<script src="/client/util.js"></script>';
-// The server's error texts by code (client/errors.js, CQ-32) – before client/i18n.js, which translates them
-const ERRORS_JS = '<script src="/client/errors.js"></script>';
 const I18N = '<script src="/client/i18n.js"></script>';
 // The game log in the player's language (after client/i18n.js, before mp.js, which uses it)
 const LOGTEXT_JS = '<script src="/client/logtext.js"></script>';
 const PROFILE = '<script src="/client/profile.js"></script>';
 const MP = '<script src="js/mp.js"></script>';
-// The other parts of the multiplayer client, right after mp.js in this order (CQ-16)
-const MP_LOBBY = '<script src="/client/mp/lobby.js"></script>';
-const MP_GAME = '<script src="/client/mp/game.js"></script>';
-const MP_ASYNC = '<script src="/client/mp/async.js"></script>';
-const MP_UI = '<script src="/client/mp/ui.js"></script>';
-// The game constants of the server (window.MP_CONSTANTS) – before mp.js, which reads them
-const CONSTANTS = '<script src="/client/constants.js"></script>';
 // In-game chat (after mp.js, which it uses)
 const CHAT = '<script src="/client/chat.js"></script>';
 // The popup for the terms of use (after mp.js, whose login and lobby it wraps)
@@ -88,35 +72,29 @@ const MOBILE_JS = '<script src="/client/mobile/mobile.js"></script>';
 // client/chat.js and client/mobile/mobile.js.
 const FX = '<script src="/client/fx.js"></script>';
 
-// The file behind a url of the page in the game folder `dir` – null for what is not ours
-// (Socket.IO serves its own client)
-function fileOf(url, dir) {
+if (fs.existsSync(jsPath)) {
+    let js = fs.readFileSync(jsPath, 'utf8');
+    js = js.replace(/serverUrl:\s*["']http:\/\/localhost:3000["']/g, 'serverUrl: ""');
+    fs.writeFileSync(jsPath, js, 'utf8');
+}
+
+// The file behind a url of index.html – null for what is not ours (Socket.IO serves its own client)
+function fileOf(url) {
     if (url === 'js/activity.js') return ACTIVITY_BUNDLE;           // server.js serves the bundle
-    if (url === 'js/mp.js') return MP_FILE;
     if (url.startsWith('/client/')) return path.join(__dirname, url);
     if (url.startsWith('/')) return null;
     return path.join(dir, url);
 }
 
-/** `html`, the index.html of the game folder `dir`, with the multiplayer scripts and their hashes. */
-function patch(html, dir) {
+if (fs.existsSync(htmlPath)) {
+    let html = fs.readFileSync(htmlPath, 'utf8');
     // without the hashes of an earlier run, so the tags below are found again
     html = html.replace(/(\s(?:src|href)="[^"?#]+\.(?:js|css))\?v=[^"]*"/g, '$1"');
     html = html.replace(/<script\s+src="https:\/\/cdn\.socket\.io\/[^"]*"\s*><\/script>/g, SOCKET_IO);
     if (!html.includes(MAPS_CSS)) html = html.replace('</head>', MAPS_CSS + '\n</head>');
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
-    // The order the scripts load in. A missing tag goes right after the nearest one before it on
-    // the page (or before the nearest one after it), so a partly patched page keeps this order.
-    const ORDER = [SOCKET_IO, UTIL, ERRORS_JS, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, MP_LOBBY, MP_GAME, MP_ASYNC, MP_UI, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
-    ORDER.forEach((tag, i) => {
-        if (html.includes(tag)) return;
-        const prev = ORDER.slice(0, i).reverse().find(t => html.includes(t));
-        const next = ORDER.slice(i + 1).find(t => html.includes(t));
-        html = prev ? html.replace(prev, prev + '\n' + tag)
-            : next ? html.replace(next, tag + '\n' + next)
-            : html.replace('</body>', tag + '\n</body>');
-    });
-    return Assets.versioned(html, url => fileOf(url, dir));
+    const missing = [SOCKET_IO, I18N, LOGTEXT_JS, PROFILE, MP, ALERTS, FRIENDS, RANKING, CHALLENGE, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX].filter(tag => !html.includes(tag));
+    if (missing.length) html = html.replace('</body>', missing.join('\n') + '\n</body>');
+    html = Assets.versioned(html, fileOf);
+    fs.writeFileSync(htmlPath, html, 'utf8');
 }
-
-module.exports = { patch, MP_FILE };

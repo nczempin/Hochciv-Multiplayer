@@ -11,7 +11,6 @@
  */
 const { Op } = require('sequelize');
 const { sequelize, User, Season, SeasonResult } = require('../models');
-const { fail } = require('./errors');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -119,7 +118,7 @@ async function leaderboard({ seasonId, type, me }) {
     type = type === 'bot' ? 'bot' : 'human';
     const cur = await current();
     const season = seasonId && seasonId !== cur.id ? await Season.findByPk(String(seasonId)) : cur;
-    if (!season) return fail('no_such_season');
+    if (!season) return { error: 'Diese Saison gibt es nicht.' };
     const seasons = (await Season.findAll({ order: [['startsAt', 'DESC']] })).map(s => ({ id: s.id, startsAt: s.startsAt, endsAt: s.endsAt, closed: !!s.closedAt }));
     const head = { season: { id: season.id, startsAt: season.startsAt, endsAt: season.endsAt, closed: !!season.closedAt }, seasons, type, placementGames: PLACEMENT_GAMES, tiers: TIERS };
 

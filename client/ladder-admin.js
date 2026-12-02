@@ -92,7 +92,7 @@ window.HC_LADDER_ADMIN = {
                     showSaved(data);
                     refreshStatus();
                 }
-                showMessage(res.ok ? T('Gespeichert.') : HC_I18N.tr(data.error ? data : 'Fehler'), !res.ok);
+                showMessage(res.ok ? T('Gespeichert.') : HC_I18N.tr(data.error || 'Fehler'), !res.ok);
             } catch (_) {
                 showMessage(T('Netzwerkfehler.'), true);
             }

@@ -16,7 +16,7 @@
     if (window.PAUSE) return;
     const $ = id => document.getElementById(id);
     const tx = (de, ...a) => HC_I18N.t(de, ...a);
-    const esc = MPUtil.esc;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     const PAUSE = {
         attach: function (socket) {
@@ -58,7 +58,7 @@
         },
 
         toggle: function (pause) {
-            MP.socket.emit('game:pause', { pause }, res => { if (res && res.error) toast(TXS(res)); });
+            MP.socket.emit('game:pause', { pause }, res => { if (res && res.error) toast(TXS(res.error)); });
         },
 
         /** The host's buttons in the game menu (☰), before `before`. */
@@ -89,7 +89,7 @@
                 const btn = $('mp-to-async-go');
                 btn.disabled = true;
                 MP.socket.emit('game:toAsync', { turnDays: +$('mp-to-async-days').value }, res => {
-                    if (res && res.error) { btn.disabled = false; toast(TXS(res)); }
+                    if (res && res.error) { btn.disabled = false; toast(TXS(res.error)); }
                 });
             };
         },

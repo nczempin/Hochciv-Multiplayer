@@ -114,8 +114,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         await sleep(500);
         const sent2 = await a.evaluate(() => window.__sent.slice());
         ok(sent2.length === 1 && sent2[0] === 'endTurn', 'taps while waiting send no second endTurn', sent2.join());
-        // the server's answer may take longer than the wait above: the turn moves on first
-        await a.waitForFunction(r => S.round > r || !MP.isMyTurn(), r2, { timeout: 30000 });
         await myTurn();
         const r3 = await a.evaluate(() => S.round);
         ok(r3 === r2 + 1, 'the next turn is played, not skipped', `${r2} → ${r3}`);

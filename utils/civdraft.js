@@ -16,7 +16,6 @@
  *   random       the positions are dealt at random
  * With pick/random the seats are arranged in position order and the engine runs with seatOrder.
  */
-const { fail } = require('./errors');
 
 const CIV_MODES = ['fixed', 'random', 'draft', 'randomDraft'];
 const TURN_ORDERS = ['classic', 'pick', 'random'];
@@ -103,16 +102,16 @@ const done = D => !D || D.at >= D.order.length;
 
 /** Seat `seat` picks pool entry `id` (draft: plus an ability of that nation; none = random). */
 function pick(D, seat, id, ability, civs, rnd) {
-    if (done(D)) return fail('draft_over');
-    if (current(D) !== seat) return fail('not_your_pick');
+    if (done(D)) return 'Der Draft ist vorbei.';
+    if (current(D) !== seat) return 'Du bist nicht dran.';
     const e = D.pool.find(x => x.id === id);
-    if (!e || e.left < 1) return fail('nation_gone');
+    if (!e || e.left < 1) return 'Diese Nation ist nicht mehr zu haben.';
     let ab = e.ability;
     if (D.mode === 'draft' && !D.noAbility) {
         const def = civs.find(c => c.k === e.civ);
         if (ability == null || ability === 'random') ab = randomAbility(civs, e.civ, rnd);
         else if (def && def.abilities.some(a => a.k === ability)) ab = ability;
-        else return fail('ability_not_of_nation');
+        else return 'Diese Fähigkeit gibt es bei dieser Nation nicht.';
     }
     e.left--;
     D.picks[seat] = { civ: e.civ, ability: ab || 'basis' };

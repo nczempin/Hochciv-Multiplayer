@@ -15,7 +15,6 @@
  * scripts, curl) and pass – a browser always sends one with these requests.
  */
 const config = require('../config');
-const { fail } = require('./errors');
 
 const DISCORD_ACTIVITY = /^https:\/\/[a-z0-9-]+\.discordsays\.com$/i;
 const EXTRA = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -35,7 +34,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 function checkOrigin(req, res, next) {
     if (SAFE.has(req.method) || allowedOrigin(req.get('origin'), req.get('host'))) return next();
     console.warn(`[Security] Refused ${req.method} ${req.originalUrl} from origin ${req.get('origin')}`);
-    res.status(403).json(fail('foreign_origin'));
+    res.status(403).json({ error: 'Anfrage von einer fremden Seite abgelehnt.' });
 }
 
 /** Socket.IO `allowRequest`: the handshake must come from an allowed page too. */

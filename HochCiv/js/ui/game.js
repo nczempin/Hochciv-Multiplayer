@@ -152,15 +152,6 @@ function tapHex(r, c) {
   if (ui.mode === 'found') foundSheet(r, c); else openTile(r, c);
 }
 function mp(a) { return T('Bewegung %s', LANG === 'de' ? String(a.mp).replace('.', ',') : String(a.mp)); }
-/* Was andere Reiche an einer eigenen Stadt an gewonnenen Belagerungen haben (v114): an der
-   Hauptstadt bleiben sie stehen, bis zu drei, auch über Pausen – das gehört ins Blatt. Ohne
-   laufende Belagerung nichts; den Angreifer nennt es nur, wenn mehr als ein Gegner am Tisch sitzt. */
-function belagertVon(city) {
-  const viele = S.players.filter((p, i) => i !== city.owner && !p.dead && p.kind !== 'barbar').length > 1;
-  return S.players.map((p, e) => [e, S.sieges[e + '|' + city.id] || 0]).filter(([e, n]) => e !== city.owner && n > 0)
-    .map(([e, n]) => ' · ' + (viele ? T('Belagerung %s/%s (%s)', n, siegeHitsNeeded(city), civOf(S.players[e]).n)
-      : T('Belagerung %s/%s', n, siegeHitsNeeded(city)))).join('');
-}
 const Y_ICON = ['🔬', '🌾', '🪙'];
 const fmtY = y => y.map((n, i) => n + Y_ICON[i]).join(' ');
 /* Kosten am Knopf (v82, Wunsch des Autors). Ab Werk steht dort, was TATSÄCHLICH abgeht:
@@ -269,8 +260,7 @@ function openTile(r, c) {
     const owner = civOf(S.players[city.owner]);
     const wl = (S.wonders || []).filter(w => w.cityId === city.id);
     head = `<h3>${owner.n}${city.cap ? ' · ' + T('Hauptstadt') : ''}</h3>
-      <p class="sub">${T('Bevölkerung %s · Verteidigung %s', city.pop, defenseValue(S, city))}` +
-      (city.owner === pi ? belagertVon(city) : '') + `</p>` +
+      <p class="sub">${T('Bevölkerung %s · Verteidigung %s', city.pop, defenseValue(S, city))}</p>` +
       (wl.length ? `<div class="wlist">${wl.map(w =>
         `<span class="wtag">◈ ${WONDER_BY_KEY[w.k].n} (${T('Stufe %s', w.lvl)})</span>`).join('')}</div>` : '');
     if (city.owner === pi) {
@@ -311,7 +301,7 @@ function openTile(r, c) {
       const atk = attackersOn(S, pi, city);           // die Armeen selbst: Legion (v111) je Armee
       const sk = S.sieges[pi + '|' + city.id] || 0;
       rows.push(`<p class="sub">${T('Deine Armeen in Reichweite: %s · Angriffswert %s', atk.length, attackValue(S, pi, atk.length, null, atk))}
-        ${sk ? ' · ' + T('Belagerung %s/%s', sk, siegeHitsNeeded(city)) : ''}</p>`);
+        ${sk ? ' · ' + T('Belagerung %s/2', sk) : ''}</p>`);
     }
   } else if (army) {
     const owner = civOf(S.players[army.owner]);
@@ -356,7 +346,7 @@ function openTile(r, c) {
     } else ziele.forEach(z => {
       btn(z === 2 ? 'Eisenbahn bauen' : 'Straße bauen',
         // die Zuschläge aus der Regel (seit v96 Eisenbahn +4, bis v95 +2)
-        z === 2 ? T('Bewegung 1/10 Punkt · Handelsroute +%s', TRADE_RAIL_BONUS) : T('Bewegung ½ Punkt · Handelsroute +%s', TRADE_ROAD_BONUS),
+        z === 2 ? T('Bewegung kostenlos · Handelsroute +%s', TRADE_RAIL_BONUS) : T('Bewegung ½ Punkt · Handelsroute +%s', TRADE_ROAD_BONUS),
         costText({ coins: roadPrice(S, pi, r, c, z) }, roadPrice(S, pi, r, c, z) + '🪙'),
         () => doRoad(r, c, z), available(S, pi, 'coins') < roadPrice(S, pi, r, c, z));
     });

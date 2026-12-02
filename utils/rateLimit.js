@@ -6,7 +6,6 @@
  * Use it exactly like express-rate-limit: `require('../utils/rateLimit')({ windowMs, max, … })`.
  */
 const { rateLimit, MemoryStore } = require('express-rate-limit');
-const { fail } = require('./errors');
 
 const stores = [];
 
@@ -22,18 +21,5 @@ async function resetAll() {
     return stores.length;
 }
 
-/** The answer of a full limiter, unless a route has its own. */
-const TOO_MANY = fail('too_many_requests');
-
-/**
- * The usual limiter of a route file (CQ-06 of the code quality review): `max` requests per minute
- * (per IP unless `options.keyGenerator` says otherwise), the standard message and headers. Every
- * call has its own counters; `options` override the defaults.
- */
-function perMinute(max, options = {}) {
-    return limiter({ windowMs: 60 * 1000, max, message: TOO_MANY, standardHeaders: true, legacyHeaders: false, ...options });
-}
-
 module.exports = limiter;
-module.exports.perMinute = perMinute;
 module.exports.resetAll = resetAll;

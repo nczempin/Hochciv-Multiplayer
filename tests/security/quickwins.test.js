@@ -38,16 +38,16 @@ const ok = (cond, name, info) => {
 function sessionsUnit() {
     const sessions = require('../../sessions');
     for (const bad of [undefined, null, '', '   ', 42, {}]) {
-        ok(sessions.createSession({ mapKey: '0' }, { name: 'H', clientId: bad }).code === 'invalid_client_id', `R-13: createSession refuses clientId ${JSON.stringify(bad)}`);
+        ok(sessions.createSession({ mapKey: '0' }, { name: 'H', clientId: bad }) === 'Ungültige Client-ID.', `R-13: createSession refuses clientId ${JSON.stringify(bad)}`);
     }
     const r = sessions.createSession({ mapKey: '0' }, { name: 'H', clientId: 'qw-host' });
     ok(r && r.joinCode, 'R-13: a valid clientId still creates a session');
-    ok(sessions.joinSession(r.joinCode, r.password, { name: 'B' }).code === 'invalid_client_id', 'R-13: joinSession without clientId is refused');
-    ok(sessions.addSpectator(r.joinCode, r.password, { name: 'W', clientId: 7 }).code === 'invalid_client_id', 'R-13: addSpectator with a number as clientId is refused');
+    ok(sessions.joinSession(r.joinCode, r.password, { name: 'B' }) === 'Ungültige Client-ID.', 'R-13: joinSession without clientId is refused');
+    ok(sessions.addSpectator(r.joinCode, r.password, { name: 'W', clientId: 7 }) === 'Ungültige Client-ID.', 'R-13: addSpectator with a number as clientId is refused');
     ok(!sessions.getSession(r.sessionId).players.some(p => p.clientId === 'undefined'), 'R-13: no seat with clientId "undefined"');
     let threw = null, res;
     try { res = sessions.joinSession(12345, r.password, { name: 'B', clientId: 'qw-b' }); } catch (e) { threw = e.message; }
-    ok(!threw && res && res.code === 'invalid_join_code', 'R-25: joinSession with a non-string join code answers instead of throwing', threw || JSON.stringify(res));
+    ok(!threw && res === 'Ungültiger Beitrittscode.', 'R-25: joinSession with a non-string join code answers instead of throwing', threw || JSON.stringify(res));
     const j = sessions.joinSession(r.joinCode.toLowerCase(), r.password, { name: 'B', clientId: 'qw-b' });
     ok(j && j.playerIndex === 1, 'R-25: a valid join code still works');
     ok(typeof sessions.getSessionByCode === 'undefined', 'R-25: the unused getSessionByCode is gone');

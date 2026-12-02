@@ -66,7 +66,7 @@ function unit() {
     ok(g.config.arena === true && g.config.arenaLadder === true && g.config.mapKey === 'plaettchen' && g.config.isPublic
         && g.config.ranked === true && g.config.turnDays === 3 && g.config.noKi, 'public, on the tile map, without KI, rated as asked');
     ok(L.createLadderGame(bot(1), bot(2)).g.config.ranked === false, 'unrated unless asked');
-    ok(L.leave(g, 'b2').error && L.cancel(g, 'b1').error && g.status === 'placement',
+    ok(typeof L.leave(g, 'b2') === 'string' && typeof L.cancel(g, 'b1') === 'string' && g.status === 'placement',
         'a ladder game can be neither left nor cancelled');
     const own = L.create({ id: 'h1', username: 'Human' }, { arena: 'yes', config: { mapKey: 'plaettchen', playerCount: 2, arena: true, arenaLadder: true } }).g;
     ok(!own.config.arena && !own.config.arenaLadder, 'a game is a ladder game only through createLadderGame');
@@ -191,17 +191,6 @@ async function server() {
         ok(in1.status === 200 && in1.data.arenaLadderOptIn === true
             && (await S.o1('GET', '/api/bots')).data.bots.find(b => b.id === A.id).arenaLadderOptIn === true, 'the owner opts the bot in');
         ok((await optIn(S.admin, Bb, true)).status === 200, 'an admin may opt a bot in too');
-        // the bot's own program: its own switch, not /api/bots
-        const self = (who, on) => who('POST', '/api/auth/bot/arena', { arenaLadderOptIn: on });
-        ok((await self(guest, true)).status === 403 && (await self(S.o1, true)).status === 403
-            && (await self(C.session, 'yes')).status === 400, 'only a bot switches itself, with true or false');
-        const selfIn = await self(C.session, true);
-        ok(selfIn.status === 200 && selfIn.data.arenaLadderOptIn === true
-            && (await C.session('GET', '/api/auth/me')).data.arenaLadderOptIn === true
-            && (await S.o3('GET', '/api/bots')).data.bots.find(b => b.id === C.id).arenaLadderOptIn === true,
-            'a bot opts itself in, its owner sees it');
-        ok((await self(C.session, false)).status === 200
-            && (await C.session('GET', '/api/auth/me')).data.arenaLadderOptIn === false, 'and out again');
 
         // The admin's settings
         const first = await S.admin('GET', '/api/admin/ladder');

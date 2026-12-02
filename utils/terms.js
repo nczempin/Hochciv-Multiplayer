@@ -11,11 +11,10 @@
  * TERMS_CHECK=off (docker-compose.local.yml, for the browser tests) turns all of it off.
  */
 const { User } = require('../models');
-const { fail } = require('./errors');
 
 const VERSION = '2026-11-05';
 const CHECK = process.env.TERMS_CHECK !== 'off';
-const NEEDED = Object.freeze(fail('terms_needed'));
+const NEEDED = 'Bitte stimme zuerst den Nutzungsbedingungen zu.';
 
 const accepted = user => !CHECK || !!user && (user.accountType === 'bot' || user.termsVersion === VERSION);
 

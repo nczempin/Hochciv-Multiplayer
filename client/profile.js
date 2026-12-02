@@ -12,7 +12,8 @@
     'use strict';
     if (window.PROFILE) return;
 
-    const esc = MPUtil.esc;
+    const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     // texts in the player's language (client/i18n.js)
     const tx = (de, ...args) => HC_I18N.t(de, ...args);
     // nation name in the player's language: the server sends German (civ) and English (civEn)
@@ -201,8 +202,12 @@
         load(userId);
     }
 
-    const api = (userId, offset) => MPUtil.api(`/api/profile/${encodeURIComponent(userId)}${offset ? `?offset=${offset}` : ''}`,
-        { error: 'Profil konnte nicht geladen werden.' });
+    async function api(userId, offset) {
+        const res = await fetch(`/api/profile/${encodeURIComponent(userId)}${offset ? `?offset=${offset}` : ''}`, { cache: 'no-cache' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error ? HC_I18N.tr(data.error) : tx('Profil konnte nicht geladen werden.'));
+        return data;
+    }
 
     async function load(userId) {
         const body = overlay.querySelector('#hcp-body');

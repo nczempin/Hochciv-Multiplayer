@@ -69,14 +69,8 @@ function makeUser(role) {
         ok(Array.isArray(org) && org[0] && org[0].role === 'Viewer', 'an admin is a Grafana Viewer', JSON.stringify(org));
         const dash = await ctx.request.get(BASE + '/admin/grafana/api/dashboards/uid/hochciv-overview');
         ok(dash.status() === 200, 'dashboard hochciv-overview is provisioned', String(dash.status()));
-        // a scrape during a restart of the server (an earlier test) says 0 until the next one (15 s)
-        let up = [];
-        for (let n = 0; n < 9; n++) {
-            const q = await ctx.request.get(BASE + '/admin/grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=up');
-            up = q.status() === 200 ? (await q.json()).data.result : [];
-            if (up.length >= 3 && up.every(r => r.value[1] === '1')) break;
-            await new Promise(r => setTimeout(r, 5000));
-        }
+        const q = await ctx.request.get(BASE + '/admin/grafana/api/datasources/proxy/uid/prometheus/api/v1/query?query=up');
+        const up = q.status() === 200 ? (await q.json()).data.result : [];
         ok(up.length >= 3 && up.every(r => r.value[1] === '1'), 'Prometheus: every target is up',
             up.map(r => `${r.metric.job}=${r.value[1]}`).join(' '));
 

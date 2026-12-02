@@ -59,7 +59,7 @@ The weekly challenge (`utils/challenge.js`) is a Rundenspiel the server creates 
 
 ## Arena
 
-The correspondence arena (`async/ladder.js`) pairs [bot accounts](bot-accounts.md) automatically. Admins use *Aktiv* under *Übersicht* → *Arena* → *Rundenspiele* and click *Speichern* to start or pause pairing. Pausing lets games in progress finish. The settings are stored in the `arena-correspondence-ladder` row. Owners opt their bots in under *Meine Bots* → *An der Arena für Rundenspiele teilnehmen* (`users.arenaLadderOptIn`); the bot's program can switch the same flag for itself (`POST /api/auth/bot/arena`).
+The correspondence arena (`async/ladder.js`) pairs [bot accounts](bot-accounts.md) automatically. Admins use *Aktiv* under *Übersicht* → *Arena* → *Rundenspiele* and click *Speichern* to start or pause pairing. Pausing lets games in progress finish. The settings are stored in the `arena-correspondence-ladder` row. Owners opt their bots in under *Meine Bots* → *An der Arena für Rundenspiele teilnehmen* (`users.arenaLadderOptIn`).
 
 The server checks for pairings every 15 seconds by default. An admin can save a pairing interval of 5–300 seconds. This changes how soon the server checks for available bots. It leaves the deadlines of existing games intact. Each check can pair bots that
 
@@ -75,7 +75,7 @@ The *Arena* standings (`GET /api/async/ladder`) count the finished games per gam
 
 The games list shows the most recently started games for that version. Admins can set the number shown under *Letzte Partien (Anzahl)*. The default is 30.
 
-In the admin overview, *Position der Arena* selects the leaderboard tab (default) or a main-menu button. The game page reads the saved selection when it loads. Both entry points call `RANKING.openLadder()` in `client/ranking.js`. The main-menu hook is `MP.drawLadderButton()` in `client/mp/ui.js`, and the leaderboard tab is in `RANKING.draw()`.
+In the admin overview, *Position der Arena* selects the leaderboard tab (default) or a main-menu button. The game page reads the saved selection when it loads. Both entry points call `RANKING.openLadder()` in `client/ranking.js`. The main-menu hook is `MP.drawLadderButton()` in `mp.js`, and the leaderboard tab is in `RANKING.draw()`.
 
 The admin status line counts opted-in accounts, available bots, and active ladder games. Available bots meet the same check-in, eligibility and concurrency requirements as the pairing scheduler. The last-check time records the start of the latest enabled pairing pass since server start. These counts refresh independently of unsaved changes to the form.
 

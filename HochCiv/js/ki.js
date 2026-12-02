@@ -170,7 +170,8 @@ function kiArmyCostNth(S, pi, k) {
   let n = armiesOf(S, pi).length + k;
   if (hasAbil(p, 'wikinger', 'basis')) n = Math.max(0, n - 1);
   n = Math.max(0, n - aztecFreeArmies(S, pi));      // Aztekenreich (v111), wie armyCost
-  return armyCostPer(p) * n;                         // Deutschland mit beiden: 1 je Armee (v114)
+  const mult = has(p, 'nationalismus') ? 2 : has(p, 'demokratie') ? 4 : 5;
+  return mult * n;
 }
 /* Was ein GEGNER im nächsten Zug höchstens in Münzen (also in Macht und Armeen) stecken
    kann – wie kiCoinBudget, aber mit dem, was er in diesem Zug erst freischalten kann:
@@ -565,10 +566,6 @@ function kiRingLand(S, pi, city) {
   }
   return out;
 }
-/* Nähme der nächste gewonnene Kampf von `e` diese Stadt? An einer gewöhnlichen Stadt, sobald sein
-   letzter gesessen hat (Zähler 1 von 2), an der Hauptstadt seit v114 nach dem zweiten von drei. Bis
-   v113 hieß das überall „Zähler mindestens 1" – so steht es in den Kommentaren unten noch oft. */
-const kiSiegeOneLeft = (S, e, city) => siegeHitsLeft(S, e, city) <= 1;
 function kiContext(S, pi) {
   const p = S.players[pi];
   const K = { pi, lvl: KI_PARAMS[kiLevelOf(p)], w: KI_W };
@@ -578,13 +575,8 @@ function kiContext(S, pi) {
   K.info = new Map();
   K.budget = new Map();
   for (const e of K.enemies) { K.info.set(e, kiEnemyInfo(S, e, pi)); K.budget.set(e, kiCoinBudget(S, e)); }
-  /* Ernstfall: eine eigene Stadt wird schon belagert, und der nächste Treffer nähme sie – an einer
-     gewöhnlichen Stadt saß der erste (dann stehen seine Armeen auch noch da), an der Hauptstadt seit
-     v114 der zweite von drei. Deren Treffer bleiben, auch wenn er abzieht; Ernstfall ist dort nur,
-     solange er Armeen in Reichweite hat – sonst stünde die KI nach zwei Treffern für den Rest der
-     Partie im Ernstfall. Was er heranführen könnte, rechnet kiRisk ohnehin. */
-  K.besieged = citiesOf(S, pi).filter(c => K.enemies.some(e => kiSiegeOneLeft(S, e, c) &&
-    (!c.cap || attackersOn(S, e, c).length > 0)));
+  // Ernstfall: eine eigene Stadt wird schon belagert (der erste Treffer saß)
+  K.besieged = citiesOf(S, pi).filter(c => K.enemies.some(e => (S.sieges[e + '|' + c.id] || 0) >= 1));
   K.emergency = K.besieged.length > 0;
   // Wert des Spiels: groß gegen alles andere, aber endlich – eine sichere Stadt ist nicht
   // unendlich viel Macht wert
@@ -710,12 +702,11 @@ function kiCityValue(S, pi, city, K) {
    Münzbudget in Macht) – beide mit so vielen Angreifern, wie Felder an der Stadt frei sind
    (kiAttackSlots). Liegt die eigene Verteidigung dazwischen, sinkt die Gefahr mit jedem
    Punkt.
-   · Wäre der nächste Treffer die Eroberung (kiSiegeOneLeft: Zähler 1 von 2, an der Hauptstadt
-     seit v114 2 von 3), ist es der Ernstfall, siehe kiSiegeChance.
-   · Sonst wäre es erst ein Treffer; gefährlich wird er, wenn man im eigenen Zug
+   · Läuft schon eine Belagerung (Zähler 1), wäre der nächste Treffer die Eroberung: der
+     Ernstfall, siehe kiSiegeChance.
+   · Sonst wäre es erst der erste Treffer; gefährlich wird er, wenn man im eigenen Zug
      danach nicht genug nachlegen kann (kiDefensePotential gegen seinen zweiten Angriff).
-     Kann man es, bleibt nur eine kleine Rest-Gefahr (KI_W.preFloor). Fehlen ihm an der
-     Hauptstadt noch alle drei (v114), muss er eine Antwort mehr überstehen: pNoResp zählt zweimal. */
+     Kann man es, bleibt nur eine kleine Rest-Gefahr (KI_W.preFloor). */
 const kiSig = x => 1 / (1 + Math.exp(-x));
 function kiAttackMin(S, info, city, slIn) {
   const e = info.e;
@@ -771,7 +762,7 @@ function kiRisk(S, pi, K, myBudget) {
     for (const e of K.enemies) {
       const info = K.info.get(e);
       if (!info || S.players[e].dead) continue;
-      const left = siegeHitsLeft(S, e, city), siege = left <= 1;
+      const siege = (S.sieges[e + '|' + city.id] || 0) >= 1;
       // Plätze an der Stadt einmal je Stadt und Gegner – Wellen und Mindestangriff fragten
       // bis v83 jeder für sich dasselbe (v84, Tempo)
       const sl = kiAttackSlots(S, e, kiHits(S, info, city), occ);
@@ -792,8 +783,7 @@ function kiRisk(S, pi, K, myBudget) {
         if (!land) land = kiRingLand(S, pi, city);
         const resp = kiDefensePotential(S, pi, city, myBudget, kiRingRoom(S, pi, city, e, occ, land) - w.n1, defPre);
         const pNoResp = w.a2 <= resp ? K.w.preFloor : kiSig((w.a2 - resp) / Math.max(1.5, 0.12 * w.a2) - 0.5);
-        // Fehlen danach noch zwei (Hauptstadt ohne Treffer, v114): eine Welle mehr gegen die Antwort
-        pc = pNow * pNoResp ** (left - 1) * (city.cap ? 0.8 : 0.5);
+        pc = pNow * pNoResp * (city.cap ? 0.8 : 0.5);
       }
       if (!pc) continue;
       pCity = 1 - (1 - pCity) * (1 - pc);
@@ -807,12 +797,11 @@ function kiRisk(S, pi, K, myBudget) {
   }
   return { cities: risk, pCap: Math.min(1, pCap * K.lvl.defend) };
 }
-/* Angriff: Städte, an denen nach dem Kampf dieses Zuges der eigene Belagerungszähler läuft. Wie
-   viel das wert ist, hängt daran, ob der nächste Treffer im nächsten Zug kommt – gegen die beste
-   Antwort des Gegners (kiDefensePotential) und mit dem, was man selbst im nächsten Zug aufbringen
-   kann. Eroberungen selbst sieht die Bewertung direkt: die Stadt gehört dann einem, oder das Spiel
-   ist gewonnen. Seit v114 fällt die Hauptstadt erst mit dem dritten Treffer: Fehlen noch zwei, zählt
-   die Chance zweimal (pCap²) – ein Treffer an ihr ist ein Schritt, kein Sieg im nächsten Zug. */
+/* Angriff: Städte, an denen nach dem Kampf dieses Zuges der eigene Belagerungszähler auf 1
+   steht. Wie viel das wert ist, hängt daran, ob der zweite Treffer im nächsten Zug kommt –
+   gegen die beste Antwort des Gegners (kiDefensePotential) und mit dem, was man selbst im
+   nächsten Zug aufbringen kann. Eroberungen selbst sieht die Bewertung direkt: die Stadt
+   gehört dann einem, oder das Spiel ist gewonnen. */
 /* Anteil am Militärsieg, den die nächste eroberte Hauptstadt bringt: 1 im normalen Spiel,
    im Marathon (zwei Hauptstädte, v84) die Hälfte – oder alles, wenn schon eine genommen ist. */
 const kiCapitalShare = (S, p) => Math.min(1, (capitalsTaken(p) + 1) / capitalsToWin(S));
@@ -838,7 +827,7 @@ function kiOffense(S, pi, K, myBudget) {
     }
     const pCap = aMax <= 0 ? 0 : kiSig((aMax - dMax) / Math.max(1.5, 0.12 * Math.max(aMax, dMax)) + 0.3);
     const value = city.cap && owner.kind !== 'barbar' ? K.vGame * kiCapitalShare(S, me) : kiCityValue(S, pi, city, K) * 0.8;
-    v += pCap ** siegeHitsLeft(S, pi, city) * value * K.lvl.strike;
+    v += pCap * value * K.lvl.strike;
   }
   return v;
 }
@@ -1507,7 +1496,7 @@ function kiDefensePlan(S, pi, city, K, memo) {
   for (const e of K.enemies) {
     const info = K.info.get(e);
     if (!info) continue;
-    const siege = kiSiegeOneLeft(S, e, city);          // v114: an der Hauptstadt 2 von 3
+    const siege = (S.sieges[e + '|' + city.id] || 0) >= 1;
     if (siege) belagert = true;
     worst = Math.max(worst, kiAttackPotential(S, info, city, siege && kiDetermined(S, info, city)));
   }

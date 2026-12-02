@@ -16,20 +16,21 @@
  */
 const crypto = require('crypto');
 const config = require('../config');
-const { can } = require('./roles');
-const { fail } = require('./errors');
+
+const BOT_CREATOR_ROLES = ['botcreator', 'admin', 'superadmin'];
+const isAdminRole = role => role === 'admin' || role === 'superadmin';
 
 const isBot = user => !!user && user.accountType === 'bot';
 
 /** May this account create and own bots? */
 function canCreateBots(user) {
-    return !!user && !isBot(user) && can(user, 'bots.create');
+    return !!user && !isBot(user) && BOT_CREATOR_ROLES.includes(user.role);
 }
 
 /** How many bots `user` may own (Infinity for admins). */
 function botLimitOf(user) {
     if (!canCreateBots(user)) return 0;
-    if (can(user, 'admin.manage')) return Infinity;
+    if (isAdminRole(user.role)) return Infinity;
     return Number.isInteger(user.botLimit) ? user.botLimit : config.BOTS_PER_OWNER;
 }
 
@@ -45,14 +46,15 @@ function newToken() {
  * null if the bot may play now, else why not. `owner` is the bot's owner (or null if it has
  * none any more).
  */
+const SUSPENDED = 'Dieser Bot ist wegen zu vieler Anfragen für eine Stunde gesperrt.';
 function botBlockedReason(bot, owner) {
-    if (bot.isBanned) return fail('bot_banned');
+    if (bot.isBanned) return 'Dieser Bot ist gesperrt.';
     // too many requests (utils/account-limits.js): an hour
-    if (bot.suspendedUntil && new Date(bot.suspendedUntil).getTime() > Date.now()) return fail('suspended');
-    if (!owner) return fail('bot_no_owner');
-    if (owner.isBanned) return fail('bot_owner_banned');
-    if (!canCreateBots(owner)) return fail('bot_owner_no_bots');
+    if (bot.suspendedUntil && new Date(bot.suspendedUntil).getTime() > Date.now()) return SUSPENDED;
+    if (!owner) return 'Dieser Bot hat keinen Besitzer.';
+    if (owner.isBanned) return 'Der Besitzer dieses Bots ist gesperrt.';
+    if (!canCreateBots(owner)) return 'Der Besitzer dieses Bots darf keine Bots mehr betreiben.';
     return null;
 }
 
-module.exports = { isBot, canCreateBots, botLimitOf, hashToken, newToken, botBlockedReason };
+module.exports = { isBot, canCreateBots, botLimitOf, hashToken, newToken, botBlockedReason, BOT_CREATOR_ROLES };

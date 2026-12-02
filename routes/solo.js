@@ -11,7 +11,6 @@ const express = require('express');
 const rateLimitLib = require('../utils/rateLimit');
 const { isAuthenticated, noBots } = require('../utils/auth');
 const solo = require('../utils/solo');
-const { fail } = require('../utils/errors');
 
 const router = express.Router();
 
@@ -19,7 +18,7 @@ const limit = rateLimitLib({
     windowMs: 60 * 60 * 1000,
     max: 30,
     keyGenerator: req => (req.user ? 'u:' + req.user.id : rateLimitLib.ipKeyGenerator(req.ip)),
-    message: fail('too_many_solo_saves'),
+    message: { error: 'Zu viele Einzelspiele auf einmal. Bitte versuche es später erneut.' },
     standardHeaders: true,
     legacyHeaders: false,
 });
@@ -30,15 +29,20 @@ const daily = rateLimitLib({
     max: 150,
     skipFailedRequests: true,
     keyGenerator: req => (req.user ? 'u:' + req.user.id : rateLimitLib.ipKeyGenerator(req.ip)),
-    message: fail('solo_daily_limit'),
+    message: { error: 'Für heute sind genug Einzelspiele gespeichert. Morgen geht es weiter.' },
     standardHeaders: true,
     legacyHeaders: false,
 });
 
 router.post('/games', isAuthenticated, noBots, limit, daily, async (req, res) => {
-    const r = await solo.store(req.user, req.body);
-    if (r.error) return res.status(r.limit ? 429 : 400).json({ code: r.code, error: r.error, args: r.args });
-    res.json(r);
+    try {
+        const r = await solo.store(req.user, req.body);
+        if (r.error) return res.status(r.limit ? 429 : 400).json({ error: r.error });
+        res.json(r);
+    } catch (err) {
+        console.error('[Solo]', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
 });
 
 module.exports = router;

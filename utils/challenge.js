@@ -21,7 +21,6 @@
 const crypto = require('crypto');
 const { ChallengeResult, Game } = require('../models');
 const engine = require('../engine-adapter');
-const { fail } = require('./errors');
 
 const DAY = 86400000;
 /** The first week on the week's own tile map; the weeks before keep the original map ('0'). */
@@ -114,10 +113,10 @@ async function ranked(weekId, bounds) {
 async function info(user, weekId) {
     const now = weekOf(new Date());
     const week = weekId && WEEK_RE.test(weekId) ? weekId : now.id;
-    if (week > now.id) return fail('week_not_started');
+    if (week > now.id) return { error: 'Diese Woche hat noch nicht begonnen.' };
     const bounds = boundsOf(week);
     const first = await firstWeek(now);
-    if (!bounds || week < first) return fail('no_such_week');
+    if (!bounds || week < first) return { error: 'Diese Woche gibt es nicht.' };
     const rows = await ranked(week, bounds);
     const playing = await ChallengeResult.count({ where: { weekId: week, finished: false } });
     let me = null;
@@ -151,23 +150,19 @@ const starting = new Set();             // userId: one start at a time (a double
 
 /** Start an attempt at this week (or `weekId`); a running attempt (of any week) is resigned, a loss. */
 async function start(user, weekId) {
-    if (user.accountType === 'bot') return fail('challenge_no_bots');
+    if (user.accountType === 'bot') return { error: 'Die Wochen-Challenge ist für Spieler, nicht für Bots.' };
     const now = weekOf(new Date());
     const week = weekId || now.id;
-    if (week > now.id) return fail('week_not_started');
-    if (!boundsOf(week) || week < await firstWeek(now)) return fail('no_such_week');
-    if (starting.has(user.id)) return fail('challenge_starting');
+    if (week > now.id) return { error: 'Diese Woche hat noch nicht begonnen.' };
+    if (!boundsOf(week) || week < await firstWeek(now)) return { error: 'Diese Woche gibt es nicht.' };
+    if (starting.has(user.id)) return { error: 'Die Challenge startet gerade schon.' };
     starting.add(user.id);
     try {
         const service = require('../async/service');
         for (const had of await ChallengeResult.findAll({ where: { userId: user.id, finished: false } })) {
-            // the result comes with the game's end (recordResult); an attempt whose start tile is not
-            // placed yet is cancelled, a game that is gone is closed: both a loss without points
+            // the result comes with the game's end (recordResult); a game that is gone is closed here
             const r = had.asyncId ? await service.resign(user, had.asyncId) : { error: true };
-            if (r && r.error) {
-                if (had.asyncId) await service.dropChallenge(user, had.asyncId);
-                await had.update({ finished: true, won: false, points: 0, finishedAt: new Date() });
-            }
+            if (r && r.error) await had.update({ finished: true, finishedAt: new Date() });
         }
         const s = setupOf(week);
         const row = await ChallengeResult.create({ weekId: week, userId: user.id, username: user.username });
@@ -229,13 +224,13 @@ async function compare(user, weekId, gameId) {
     const now = weekOf(new Date());
     const week = weekId && WEEK_RE.test(weekId) ? weekId : now.id;
     const bounds = boundsOf(week);
-    if (!bounds || week > now.id) return fail('no_such_week');
+    if (!bounds || week > now.id) return { error: 'Diese Woche gibt es nicht.' };
     const rows = await ranked(week, bounds);
     let mine = null;
     if (gameId) {
-        if (!/^[0-9a-f-]{36}$/i.test(gameId)) return fail('attempt_not_found');
+        if (!/^[0-9a-f-]{36}$/i.test(gameId)) return { error: 'Diesen Versuch gibt es nicht.' };
         mine = await ChallengeResult.findOne({ where: { weekId: week, gameId, finished: true } });
-        if (!mine) return fail('attempt_not_found');
+        if (!mine) return { error: 'Diesen Versuch gibt es nicht.' };
     } else if (user) {
         const done = (await ChallengeResult.findAll({ where: { weekId: week, userId: user.id, finished: true } })).sort(better);
         mine = rows.find(r => r.userId === user.id) || done[0] || null;

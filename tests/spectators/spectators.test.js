@@ -159,12 +159,12 @@ function limits() {
         const w = sessions.addSpectator(r.joinCode, r.password, { name: 'W' + i, clientId: 'w' + i });
         s.spectators.find(x => x.clientId === 'w' + i).connected = w.spectator;
     }
-    ok(sessions.addSpectator(r.joinCode, r.password, { name: 'W20', clientId: 'w20' }).error === 'Es schauen schon zu viele zu.', 'limit: the 21st spectator is refused');
+    ok(sessions.addSpectator(r.joinCode, r.password, { name: 'W20', clientId: 'w20' }) === 'Es schauen schon zu viele zu.', 'limit: the 21st spectator is refused');
     ok(sessions.addSpectator(r.joinCode, r.password, { name: 'W3', clientId: 'w3' }).spectator === true, 'limit: a spectator who comes back still gets in');
     s.spectators[0].connected = false;
     ok(sessions.addSpectator(r.joinCode, r.password, { name: 'W21', clientId: 'w21' }).spectator === true && s.spectators.length === 20, 'limit: one who left makes room');
     ok(sessions.addSpectator(r.joinCode, r.password, { name: 'Host', clientId: 'host' }).spectator === false, 'a player of the session stays a player');
-    ok(sessions.addSpectator(r.joinCode, '000000', { name: 'X', clientId: 'x' }).code === 'lobby_password_wrong', 'wrong password refused');
+    ok(sessions.addSpectator(r.joinCode, '000000', { name: 'X', clientId: 'x' }) === 'Falsches Passwort.', 'wrong password refused');
     sessions.joinSession(r.joinCode, r.password, { name: 'Seat', clientId: 'w5' });
     ok(!s.spectators.some(w => w.clientId === 'w5') && s.players.some(p => p.clientId === 'w5'), 'a spectator who takes a free seat stops watching');
     sessions.removeSession(r.sessionId);
@@ -183,11 +183,9 @@ function ended() {
     ok(w.ended && w.gameId === 'g-1' && w.replay === true, 'ended: a finished session gives its replay', JSON.stringify(w));
     ok(sessions.addSpectator(r.joinCode, r.password, { name: 'Host', clientId: 'host' }).spectator === false, 'ended: a player of the session stays a player');
     sessions.removeSession(r.sessionId);
-    const kept = sessions._endedCodes.get(s.joinCode);
-    ok(kept && Object.keys(kept).sort().join() === 'at,gameRecord,password', 'ended: the code keeps only password, match and time (CQ-33)', kept && Object.keys(kept).join());
     w = sessions.addSpectator(r.joinCode, r.password, { name: 'W', clientId: 'w' });
     ok(w.ended && w.gameId === 'g-1' && w.replay === true, 'ended: the code still leads to the replay after the session is gone', JSON.stringify(w));
-    ok(sessions.addSpectator(r.joinCode, '000000', { name: 'X', clientId: 'x' }).code === 'lobby_password_wrong', 'ended: wrong password refused');
+    ok(sessions.addSpectator(r.joinCode, '000000', { name: 'X', clientId: 'x' }) === 'Falsches Passwort.', 'ended: wrong password refused');
 
     // stored only after the session went
     const r2 = sessions.createSession({ mapKey: '0' }, { name: 'End2', clientId: 'host2' });
@@ -202,7 +200,7 @@ function ended() {
     // a lobby closed before it ended is not remembered
     const r3 = sessions.createSession({ mapKey: '0' }, { name: 'Lobby', clientId: 'host3' });
     sessions.removeSession(r3.sessionId);
-    ok(sessions.addSpectator(r3.joinCode, r3.password, { name: 'W', clientId: 'w' }).code === 'invalid_join_code', 'ended: a closed lobby stays an invalid code');
+    ok(sessions.addSpectator(r3.joinCode, r3.password, { name: 'W', clientId: 'w' }) === 'Ungültiger Beitrittscode.', 'ended: a closed lobby stays an invalid code');
     sessions._endedCodes.clear();
 }
 

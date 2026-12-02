@@ -10,7 +10,7 @@
 const http = require('http');
 
 const PREFIX = '/admin/grafana';
-const { can } = require('./roles');
+const ADMIN_ROLES = ['admin', 'superadmin', 'reviewadmin'];
 // headers that only concern this hop
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host']);
 
@@ -25,7 +25,7 @@ const enabled = () => !!target();
 const grafanaCookies = cookie => (cookie || '').split(';').map(c => c.trim()).filter(c => c.startsWith('grafana_')).join('; ');
 
 function proxy(req, res) {
-    if (!req.isAuthenticated || !req.isAuthenticated() || !can(req.user, 'admin.view')) {
+    if (!req.isAuthenticated || !req.isAuthenticated() || !ADMIN_ROLES.includes(req.user.role)) {
         res.status(403).send('Nur für Administratoren');
         return;
     }
@@ -40,7 +40,7 @@ function proxy(req, res) {
     if (cookies) headers.cookie = cookies;
     headers['x-webauth-user'] = req.user.username;
     // the super admin may edit dashboards, everybody else looks (the review admin as well)
-    headers['x-webauth-role'] = can(req.user, 'admin.super') ? 'Admin' : 'Viewer';
+    headers['x-webauth-role'] = req.user.role === 'superadmin' ? 'Admin' : 'Viewer';
     headers['x-forwarded-for'] = req.ip;
 
     const up = http.request({

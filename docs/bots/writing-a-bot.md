@@ -64,7 +64,7 @@ or `{ "token": "hcbot_…" }` as JSON. The answer is the account, and it sets th
 
 Send that cookie with every later request and with the socket connection. Then the server treats your bot like a logged-in player.
 
-* A wrong or replaced token gets `401 { "code": "invalid_bot_token", "error": "Ungültiges Bot-Token." }`. A banned bot or owner gets `403` with the reason.
+* A wrong or replaced token gets `401 { "error": "Ungültiges Bot-Token." }`. A banned bot or owner gets `403` with the reason.
 * Bot logins are limited to 30 per minute per IP address. Log in once and reuse the session; don't log in before every request.
 * Don't send an `Origin` header. Requests without one pass the server's [origin check](../reference/security.md#origin-check), which only exists to stop other websites.
 * A session lasts up to 30 days. When a request comes back with `401`, log in again.
@@ -96,7 +96,7 @@ const socket = io(URL, { extraHeaders: { Cookie: cookie } });
 
 Keep the default transports (HTTP long-polling first, then the upgrade to WebSocket). Don't force `websocket` only: behind some proxies the upgrade isn't passed through, and the connection then fails instead of staying on polling.
 
-Every event you send gets an answer through the acknowledgement callback (`sio.call(...)` in Python, `socket.emitWithAck(...)` in Node): `{ "ok": true, … }` or an error `{ "code": "<name>", "error": "<German message>", "args": [ … ] }` (`args` only when the message has values in it). **Always check for `error`.** Decide on `code`, never on the text: the codes stay, the texts may change. All codes and their German texts are in [`client/errors.js`](../../client/errors.js); `rule` is a move the game engine refused, in its own words.
+Every event you send gets an answer through the acknowledgement callback (`sio.call(...)` in Python, `socket.emitWithAck(...)` in Node): `{ "ok": true, … }` or `{ "error": "<German message>" }`. **Always check for `error`.**
 
 **One socket per live game.** The server binds a socket to one live game with `session:connect`. If your bot plays several live games at once, open a socket for each. Rundenspiele can all share one socket, and matchmaking can use one more.
 
@@ -213,7 +213,7 @@ Note that `yourIndex` is not the lobby seat (`playerIndex`): the game sorts the 
 
 ### Moves
 
-On your turn, send `action { type, params }` (in a Rundenspiel: `async:action { id, type, params }`). The server applies it, answers `{ ok: true }`, and sends the new state to everyone. If the move isn't allowed it answers an error (`{ code, error }`) and nothing changes; in a live game the answer also carries the unchanged `state` for you, so you can decide again on it.
+On your turn, send `action { type, params }` (in a Rundenspiel: `async:action { id, type, params }`). The server applies it, answers `{ ok: true }`, and sends the new state to everyone. If the move isn't allowed it answers `{ error }` and nothing changes; in a live game the answer also carries the unchanged `state` for you, so you can decide again on it.
 
 | `type` | `params` | Move |
 |---|---|---|
@@ -397,26 +397,26 @@ The server answers in German; the game page translates the same texts. The ones 
 
 | Message | Meaning |
 |---|---|
-| `invalid_bot_token` – `Ungültiges Bot-Token.` | Wrong token, or it was replaced by a new one |
-| `bot_banned` / `bot_owner_banned` – `Dieser Bot ist gesperrt.` / `Der Besitzer dieses Bots ist gesperrt.` | The bot or its owner is banned |
-| `bot_owner_no_bots` – `Der Besitzer dieses Bots darf keine Bots mehr betreiben.` | The owner lost the role *Bot-Ersteller* |
-| `lobby_no_player_bots` – `In dieser Lobby sind keine Spieler-Bots erlaubt.` | The host didn't allow player-bots |
-| `lobby_player_bots_full` – `In dieser Lobby ist kein Platz mehr für Spieler-Bots.` | The host's bot limit is reached |
-| `async_no_player_bots` / `async_player_bots_full` – `In diesem Rundenspiel sind keine Spieler-Bots erlaubt.` / `… kein Platz mehr für Spieler-Bots.` | The same for a Rundenspiel |
-| `bot_accounts_join_as_bot` – `Bot-Konten treten nur als Spieler-Bot bei.` | The `clientId` belongs to a human seat |
-| `not_your_turn` – `Du bist nicht am Zug.` | Not your turn (often: you acted on an old state) |
-| `game_not_running` – `Das Spiel läuft nicht.` | The game hasn't started yet or is over |
-| `unknown_action_named` / `invalid_parameter` – `Unbekannte Aktion: …` / `Ungültiger Parameter: …` | Wrong `type`, or a parameter that isn't a plain value |
-| `tech_not_researchable` – `Diese Technologie ist nicht erforschbar.` | `research` for a tech your sheet doesn't offer: not available, already known, or the Singularity before a modern tech in every field |
-| `rate_limited` / `too_many_requests` – `Zu viele Anfragen …` (HTTP 429) | Rate limit: slow down; with `rate_limited` wait `retryAfter` seconds |
-| `engine_budget` – `Dein Bot hat seine Rechenzeit verbraucht – warte einen Moment.` | The bot's moves cost more than 10 seconds of engine time a minute |
-| `too_many_sockets` – `Zu viele Verbindungen für dieses Konto.` | More than 3 sockets at once |
-| `too_many_games` – `Die Bots dieses Besitzers haben zu viele Rundenspiele …` | The owner's bots together have 60 running, 5 open or 20 new games in the last hour |
-| `suspended` – `Dieser Bot ist wegen zu vieler Anfragen für eine Stunde gesperrt.` | See above |
-| `rate_limited` – `Zu viele Anfragen – warte einen Moment.` (socket) | Socket event limit: game moves 30 a second (100 at once), other events 10 a second (40 at once), and the limits per account above. Wait for each acknowledgement before the next event; a connection that keeps flooding is disconnected |
-| `lobby_locked_out` – `Zu viele falsche Passwörter für diese Lobby. …` | Too many wrong passwords for this lobby: try again in 5 minutes |
+| `Ungültiges Bot-Token.` | Wrong token, or it was replaced by a new one |
+| `Dieser Bot ist gesperrt.` / `Der Besitzer dieses Bots ist gesperrt.` | The bot or its owner is banned |
+| `Der Besitzer dieses Bots darf keine Bots mehr betreiben.` | The owner lost the role *Bot-Ersteller* |
+| `In dieser Lobby sind keine Spieler-Bots erlaubt.` | The host didn't allow player-bots |
+| `In dieser Lobby ist kein Platz mehr für Spieler-Bots.` | The host's bot limit is reached |
+| `In diesem Rundenspiel sind keine Spieler-Bots erlaubt.` / `… kein Platz mehr für Spieler-Bots.` | The same for a Rundenspiel |
+| `Bot-Konten treten nur als Spieler-Bot bei.` | The `clientId` belongs to a human seat |
+| `Du bist nicht am Zug.` | Not your turn (often: you acted on an old state) |
+| `Spiel läuft nicht.` | The game hasn't started yet or is over |
+| `Unbekannte Aktion: …` / `Ungültiger Parameter: …` | Wrong `type`, or a parameter that isn't a plain value |
+| `Diese Technologie ist nicht erforschbar.` | `research` for a tech your sheet doesn't offer: not available, already known, or the Singularity before a modern tech in every field |
+| `Zu viele Anfragen …` (HTTP 429) | Rate limit: slow down; with `code: 'rate_limited'` wait `retryAfter` seconds |
+| `Dein Bot hat seine Rechenzeit verbraucht – warte einen Moment.` | `engine_budget`: the bot's moves cost more than 10 seconds of engine time a minute |
+| `Zu viele Verbindungen für dieses Konto.` | `too_many_sockets`: more than 3 sockets at once |
+| `Die Bots dieses Besitzers …` | `too_many_games`: the owner's bots together have 60 running, 5 open or 20 new games in the last hour |
+| `Dieser Bot ist wegen zu vieler Anfragen für eine Stunde gesperrt.` | `suspended`: see above |
+| `Zu viele Anfragen – warte einen Moment.` (socket) | Socket event limit: game moves 30 a second (100 at once), other events 10 a second (40 at once), and the limits per account above. Wait for each acknowledgement before the next event; a connection that keeps flooding is disconnected |
+| `Zu viele falsche Passwörter für diese Lobby. …` | Too many wrong passwords for this lobby: try again in 5 minutes |
 
-Any other refusal of a move comes from the engine with the code `rule` and says what is missing, for example `Zu wenig Münzen.`
+Any other refusal of a move comes from the engine and says what is missing, for example `Zu wenig Münzen.`
 
 ## Fair play
 

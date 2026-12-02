@@ -50,11 +50,11 @@ ok(CD.modesOf({ civMode: 'nonsense', turnOrder: 'x' }).civMode === 'fixed', 'unk
     const D = CD.newDraft({ mode: 'draft', n: 4, civs: CIVS, uniqueCivs: true, rnd });
     ok(JSON.stringify(D.order) === '[3,2,1,0]', 'reverse turn order: the last to move picks first');
     ok(D.pool.length === 4 && D.pool.every(e => e.left === 1 && e.ability === null), 'fixed map: every nation once, no ability yet');
-    ok(CD.pick(D, 0, 'england', null, CIVS, rnd).code === 'not_your_pick', 'only the seat whose pick it is');
-    ok(CD.pick(D, 3, 'england', 'quatsch', CIVS, rnd).code === 'ability_not_of_nation', 'an ability of another nation is refused');
+    ok(CD.pick(D, 0, 'england', null, CIVS, rnd) === 'Du bist nicht dran.', 'only the seat whose pick it is');
+    ok(CD.pick(D, 3, 'england', 'quatsch', CIVS, rnd) === 'Diese Fähigkeit gibt es bei dieser Nation nicht.', 'an ability of another nation is refused');
     const ab = CIVS.find(c => c.k === 'england').abilities[1].k;
     ok(CD.pick(D, 3, 'england', ab, CIVS, rnd) === null && D.picks[3].civ === 'england' && D.picks[3].ability === ab, 'a pick with nation and ability');
-    ok(CD.pick(D, 2, 'england', null, CIVS, rnd).code === 'nation_gone', 'a taken nation is gone');
+    ok(CD.pick(D, 2, 'england', null, CIVS, rnd) === 'Diese Nation ist nicht mehr zu haben.', 'a taken nation is gone');
     CD.pick(D, 2, 'russland', null, CIVS, rnd);
     ok(D.picks[2].ability && CIVS.find(c => c.k === 'russland').abilities.some(a => a.k === D.picks[2].ability), 'no ability given: a random one of that nation');
     // seat 1 is KI: settle picks for it, then stops at the human seat 0 (still two abilities to choose)
@@ -65,7 +65,7 @@ ok(CD.modesOf({ civMode: 'nonsense', turnOrder: 'x' }).civMode === 'fixed', 'unk
     ok(CD.current(D) === 0, 'in a draft the last one still picks the ability');
     CD.pick(D, 0, D.pool.find(e => e.left).id, null, CIVS, rnd);
     ok(CD.done(D) && new Set(Object.values(D.picks).map(p => p.civ)).size === 4, 'done: four different nations');
-    ok(CD.pick(D, 0, 'england', null, CIVS, rnd).code === 'draft_over', 'no pick after the end');
+    ok(CD.pick(D, 0, 'england', null, CIVS, rnd) === 'Der Draft ist vorbei.', 'no pick after the end');
 }
 
 // ── 4. Draft on a free map: each nation at most ⌈empires/4⌉ times ───────────────

@@ -332,7 +332,7 @@ const STATS = {
         try {
             const res = await fetch(`/api/games/${encodeURIComponent(gameId)}`);
             const data = await res.json();
-            if (!res.ok) throw new Error(data.error ? TXS(data) : TX('Fehler'));
+            if (!res.ok) throw new Error(data.error ? TXS(data.error) : TX('Fehler'));
             if (data.names) this.names = data.names;
             this.render(el, data.stats);
         } catch (e) {

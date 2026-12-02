@@ -156,7 +156,7 @@ function instrumentGame({ io, sessions, sequelize }) {
     });
     new client.Gauge({
         name: 'hochciv_live_sessions', help: 'Live lobbies and games in memory', registers: [register],
-        collect() { this.set(sessions.getAllSessions().length); },
+        collect() { this.set(sessions.getAllSessions().size || 0); },
     });
     // read at most once a minute: Prometheus asks every 15 seconds
     let last = null, at = 0;

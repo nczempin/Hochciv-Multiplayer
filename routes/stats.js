@@ -15,11 +15,16 @@
 const express = require('express');
 const rateLimitLib = require('../utils/rateLimit');
 const GameStats = require('../utils/gamestats');
-const { fail } = require('../utils/errors');
 
 const router = express.Router();
 
-const limit = rateLimitLib.perMinute(60);
+const limit = rateLimitLib({
+    windowMs: 60 * 1000,
+    max: 60,
+    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
 
 /** The filters from the query string, each limited to its known values. */
 function query(q) {
@@ -34,16 +39,26 @@ function query(q) {
 }
 
 router.get('/', limit, async (req, res) => {
-    res.set('Cache-Control', 'public, max-age=60');
-    res.json(await GameStats.overall(query(req.query), false));
+    try {
+        res.set('Cache-Control', 'public, max-age=60');
+        res.json(await GameStats.overall(query(req.query), false));
+    } catch (err) {
+        console.error('[Stats] Overall', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
 });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 router.get('/player/:userId', limit, async (req, res) => {
-    const userId = String(req.params.userId);
-    if (!UUID_RE.test(userId)) return res.status(404).json(fail('player_not_found'));
-    res.set('Cache-Control', 'private, max-age=60');
-    res.json(await GameStats.overall(Object.assign(query(req.query), { user: userId }), false));
+    try {
+        const userId = String(req.params.userId);
+        if (!UUID_RE.test(userId)) return res.status(404).json({ error: 'Spieler nicht gefunden.' });
+        res.set('Cache-Control', 'private, max-age=60');
+        res.json(await GameStats.overall(Object.assign(query(req.query), { user: userId }), false));
+    } catch (err) {
+        console.error('[Stats] Player', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
 });
 
 module.exports = router;

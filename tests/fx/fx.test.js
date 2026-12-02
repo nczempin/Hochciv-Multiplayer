@@ -223,13 +223,7 @@ const ok = (cond, name, info) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${nam
       };
       const H = sea[0] ? sea[0][2] : 40;
       const at = (sx, sy) => sea.reduce((a, [x, y]) => a + diff(x + sx * H, y + sy * H * 0.86), 0) / (sea.length || 1);
-      // one field off: only where that is no sea field itself (zoomed in, the sea fields lie side by side)
-      const isSea = (x, y) => sea.some(([X, Y]) => Math.hypot(X - x, Y - y) < H * 0.4);
-      const off = (sx, sy) => {
-        const pts = sea.map(([x, y]) => [x + sx * H, y + sy * H * 0.86]).filter(([x, y]) => !isSea(x, y));
-        return pts.length ? pts.reduce((a, [x, y]) => a + diff(x, y), 0) / pts.length : 0;
-      };
-      const moved = [[1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, -1], [-0.5, -1]].map(([x, y]) => off(x, y));
+      const moved = [[1, 0], [-1, 0], [0.5, 1], [-0.5, 1], [0.5, -1], [-0.5, -1]].map(([x, y]) => at(x, y));
       return { here: at(0, 0), moved: Math.max(...moved), tinted: sea.filter(([x, y]) => diff(x, y) > 25).length / (sea.length || 1) };
     }, { before, during, sea });
     ok(sea.length > 5 && score.here > score.moved * 1.2, `${vw}x${vh}${wheel ? ' zoomed' : ''}${tag}: the storm surge lies on the sea fields`, `${score.here.toFixed(0)} here, ${score.moved.toFixed(0)} one field off`);

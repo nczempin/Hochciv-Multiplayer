@@ -43,7 +43,7 @@ for (const [label, eng] of versions) {
         ok(err && S.roads[`${cap.r},${cap.c}`] === undefined, `${label}: road target ${JSON.stringify(target)} is refused`, err);
     }
     const noRail = eng.applyAction(S, pi, 'buildRoad', { r: cap.r, c: cap.c, target: 2 });
-    ok(/Eisenbahn/.test(noRail && noRail.error || ''), `${label}: a railway without Eisenbahn is still refused`, JSON.stringify(noRail));
+    ok(/Eisenbahn/.test(noRail || ''), `${label}: a railway without Eisenbahn is still refused`, noRail);
     p.techs.rad = true;
     const road = eng.applyAction(S, pi, 'buildRoad', { r: cap.r, c: cap.c, target: 1 });
     ok(!road && S.roads[`${cap.r},${cap.c}`] === 1, `${label}: a road with Rad is built`, road);
@@ -99,16 +99,16 @@ const lobby = (cfg, players) => {
 };
 let s = lobby({ mapKey: 'random', playerCount: 2, kiCount: 1, ranked: true, civMode: 'fixed' }, [{ civ: 'england', ability: 'basis' }]);
 let err = game.startGame(io, s);
-ok(/mindestens 2 Spieler/.test(err && err.error || ''), 'ranked: one human against the KI does not start', JSON.stringify(err));
+ok(/mindestens 2 Spieler/.test(err || ''), 'ranked: one human against the KI does not start', err);
 sessions.removeSession(s.id);
 
 s = lobby({ mapKey: 'random', playerCount: 2, kiCount: 0, civMode: 'fixed' }, [{ civ: 'england', ability: 'siedler' }, { civ: 'russland', ability: 'basis' }]);
 err = game.startGame(io, s);
-ok(/gehört nicht/.test(err && err.error || '') && s.status === 'lobby', 'start: England with Siedlertrecks does not start', JSON.stringify(err));
+ok(/gehört nicht/.test(err || '') && s.status === 'lobby', 'start: England with Siedlertrecks does not start', err);
 s.players[0].ability = 'basis';
 s.players[1].civ = 'atlantis';
 err = game.startGame(io, s);
-ok(/Unbekannte Nation/.test(err && err.error || '') && s.status === 'lobby', 'start: a made-up nation does not start', JSON.stringify(err));
+ok(/Unbekannte Nation/.test(err || '') && s.status === 'lobby', 'start: a made-up nation does not start', err);
 s.players[1].civ = 'russland';
 s.players[1].ability = 'siedler';
 err = game.startGame(io, s);

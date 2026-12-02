@@ -20,7 +20,6 @@
  * (config.playerBotFilter) and checks it when a bot joins or is invited (async/logic.js
  * playerBotRoom).
  */
-const { fail } = require('./errors');
 const MAX_IDS = 100;
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,12 +55,12 @@ function reason(session, bot) {
 function check(f, owner, bot) {
     if (!f) return null;
     const id = String(bot.id || '').toLowerCase();
-    if (f.block.includes(id)) return fail('bot_excluded');
+    if (f.block.includes(id)) return 'Dieser Bot ist in dieser Lobby ausgeschlossen.';
     if (!f.only) return null;
     if (f.allow.includes(id)) return null;
     if (f.own && owner && bot.ownerId === owner) return null;
     if (f.friends && bot.friend) return null;
-    return fail('bot_not_admitted');
+    return 'Dieser Bot ist in dieser Lobby nicht zugelassen.';
 }
 
 /** The bot seats (not the host) the filter doesn't let in. */

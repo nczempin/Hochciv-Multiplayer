@@ -242,7 +242,7 @@ async function server() {
         const moves = (s, n, id) => Array.from({ length: n }, () => s.emit('async:action', { id: id || crypto.randomUUID(), type: 'endTurn' }));
         const limited = r => r.filter(x => x && x.code === 'rate_limited').length;
         const both = await Promise.all([...moves(s1, 20, game), ...moves(s2, 20, game)]);
-        ok(limited(both) >= 5 && both.find(x => x && x.code === 'rate_limited').retryAfter >= 1,
+        ok(limited(both) >= 5 && both.find(x => x.code).retryAfter >= 1,
             'one game takes 30 moves at once from all players together (20 each is within each account\'s limit)', `${limited(both)} of 40 refused`);
         await reset();
         const s3 = await socket(S.p1);          // a fresh socket: each socket also has its own limit (40 events at once)
