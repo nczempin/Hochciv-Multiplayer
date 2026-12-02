@@ -18,14 +18,16 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY --from=activity /build/node_modules/.cache/hochciv-activity ./node_modules/.cache/hochciv-activity
 
-# Copy application files – including the game itself (HochCiv/, and HochCiv-v113/, HochCiv-v112/, HochCiv-v108/ and HochCiv-v107/
+# Copy application files – including the game itself (HochCiv/, and HochCiv-v112/, HochCiv-v110/, HochCiv-v108/ and HochCiv-v107/
 # for Rundenspiele started on those versions). Nothing is downloaded, neither at build time nor at start.
 COPY . .
 
-# The game is served straight from its folders (utils/game-page.js) – nothing is built into the
-# image. The server runs as `node` and may write nothing in /app – its own code and the game stay
-# root's, so a bug in it can't be turned into a changed server.
-RUN chmod +x entrypoint.sh
+# public/ = the game + mp.js (scripts/build-public.js); entrypoint.sh rebuilds it at start.
+# The server runs as `node` and may only write public/ – its own code stays root's, so a bug in it
+# can't be turned into a changed server.
+RUN chmod +x entrypoint.sh \
+    && node scripts/build-public.js \
+    && chown -R node:node /app/public
 
 USER node
 EXPOSE 3000

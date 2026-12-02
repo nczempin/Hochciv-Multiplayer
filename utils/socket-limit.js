@@ -10,8 +10,7 @@
  *
  *   server.js:  io.on('connection', socket => SocketLimit.attach(socket));
  */
-const { fail } = require('./errors');
-const MESSAGE = Object.freeze(fail('rate_limited'));
+const MESSAGE = 'Zu viele Anfragen – warte einen Moment.';
 
 // burst = bucket size, rate = tokens per second
 const LIMITS = {
@@ -48,7 +47,7 @@ function attach(socket) {
         strikes.n = Math.max(0, strikes.n - (now - strikes.at) / 1000 * STRIKE_DECAY) + 1;
         strikes.at = now;
         const ack = packet[packet.length - 1];
-        if (typeof ack === 'function') ack({ ...MESSAGE, retryAfter: 1 });
+        if (typeof ack === 'function') ack({ error: MESSAGE, code: 'rate_limited', retryAfter: 1 });
         if (strikes.n >= MAX_STRIKES) {
             console.warn(`[SocketLimit] ${socket.id} disconnected: too many events (last: ${String(event).slice(0, 40)})`);
             socket.disconnect(true);

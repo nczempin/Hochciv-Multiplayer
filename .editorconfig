@@ -1,5 +1,0 @@
-# Every source file is UTF-8 (CQ-30 of the code quality review: engine-adapter.js had CP1252 bytes)
-root = true
-
-[*]
-charset = utf-8

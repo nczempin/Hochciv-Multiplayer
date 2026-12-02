@@ -4,7 +4,6 @@
  * actions, start-tile placement and draft picks here. Login required (passport session).
  */
 const service = require('../async/service');
-const { fail } = require('../utils/errors');
 
 module.exports = function registerAsyncHandlers(io) {
     service.init(io);
@@ -18,18 +17,18 @@ module.exports = function registerAsyncHandlers(io) {
          */
         const on = (event, handler) => socket.on(event, (data, ack) => {
             const reply = typeof ack === 'function' ? ack : () => { };
-            if (!user()) return reply(fail('please_log_in'));
+            if (!user()) return reply({ error: 'Bitte anmelden.' });
             const payload = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
-            if (payload.id !== undefined && typeof payload.id !== 'string') return reply(fail('invalid_game'));
+            if (payload.id !== undefined && typeof payload.id !== 'string') return reply({ error: 'Ungültiges Spiel.' });
             Promise.resolve()
                 .then(() => handler(payload))
                 .then(r => reply(r || { ok: true }))
-                .catch(err => { console.error(`[Async Socket] ${event}`, err); reply(fail('server_error')); });
+                .catch(err => { console.error(`[Async Socket] ${event}`, err); reply({ error: 'Serverfehler' }); });
         });
 
         on('async:open', async (data) => {
             const id = data.id;
-            const r = await service.open(user(), id).catch(err => { console.error('[Async Socket] async:open', err); return fail('server_error'); });
+            const r = await service.open(user(), id).catch(err => ({ error: String(err.message || err) }));
             if (r.error) return r;
             if (socket.data.asyncId && socket.data.asyncId !== id) socket.leave(service.room(socket.data.asyncId));
             socket.data.userId = user().id;

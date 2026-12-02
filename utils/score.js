@@ -4,9 +4,9 @@
  *
  * These points go into the match history and into the MMR calculation (utils/mmr.js). The game's
  * own tiebreak between several victory claims is not affected – that stays inside the engine.
- * mp.js shows the same number on the end screen (MP.WIN_FACTOR, both from client/constants.js).
+ * mp.js shows the same number on the end screen (MP.WIN_FACTOR – keep both in step).
  */
-const { WIN_FACTOR } = require('../config');
+const WIN_FACTOR = 2;
 
 /** `score` is what victoryScore returned (or null). */
 function finalPoints(score, isWinner) {

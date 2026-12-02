@@ -24,7 +24,7 @@ const REPLAY = {
         try {
             const res = await fetch(`/api/games/${encodeURIComponent(id)}/replay`);
             doc = await res.json();
-            if (!res.ok) throw new Error(doc.error ? TXS(doc) : TX('Fehler'));
+            if (!res.ok) throw new Error(doc.error ? TXS(doc.error) : TX('Fehler'));
             const m = await fetch(`/api/games/${encodeURIComponent(id)}`);
             if (m.ok) meta = await m.json();
         } catch (e) {

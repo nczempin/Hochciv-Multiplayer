@@ -22,7 +22,6 @@
  * The buckets live in this process (one instance); see docs/reference/security.md (Limits).
  */
 const { Op } = require('sequelize');
-const { fail } = require('./errors');
 
 const per = (n, seconds) => n / seconds;
 const LIMITS = {
@@ -45,6 +44,12 @@ const SCALE = process.env.ACCOUNT_LIMITS_SCALE !== undefined && process.env.ACCO
     ? Math.max(0, Number(process.env.ACCOUNT_LIMITS_SCALE) || 0) : 1;
 const OFF = SCALE === 0;          // buckets of accounts gone quiet are forgotten
 
+const MESSAGES = {
+    rate_limited: 'Zu viele Anfragen – warte einen Moment.',
+    engine_budget: 'Dein Bot hat seine Rechenzeit verbraucht – warte einen Moment.',
+    too_many_sockets: 'Zu viele Verbindungen für dieses Konto.',
+    suspended: 'Dieser Bot ist wegen zu vieler Anfragen für eine Stunde gesperrt.',
+};
 
 const isBot = u => !!u && u.accountType === 'bot';
 const typeOf = u => (isBot(u) ? 'bot' : 'human');
@@ -69,7 +74,7 @@ function bucketOf(key, spec) {
     return b;
 }
 
-const refusal = (code, retryAfterMs) => ({ ...fail(code), retryAfter: Math.max(1, Math.ceil(retryAfterMs / 1000)) });
+const refusal = (code, retryAfterMs) => ({ error: MESSAGES[code], code, retryAfter: Math.max(1, Math.ceil(retryAfterMs / 1000)) });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** null while `user` (a bot) is not suspended, else the end of the suspension (ms). */
@@ -217,14 +222,14 @@ async function gamesAllowed(user, { create = false } = {}) {
         ? (await User.findAll({ where: { ownerId: user.ownerId, accountType: 'bot' }, attributes: ['id'], raw: true })).map(b => b.id)
         : [user.id];
     if (!bots.includes(user.id)) bots.push(user.id);
-    const no = () => fail('too_many_games', max(GAMES.active), max(GAMES.lobbies), max(GAMES.perHour));
+    const no = error => ({ error, code: 'too_many_games' });
     const active = await AsyncGame.count({ where: { status: ACTIVE, participantIds: { [Op.overlap]: bots } } });
-    if (active >= max(GAMES.active)) return no();
+    if (active >= max(GAMES.active)) return no(`Die Bots dieses Besitzers spielen schon ${max(GAMES.active)} Rundenspiele.`);
     if (!create) return null;
     const open = await AsyncGame.count({ where: { status: 'setup', hostUserId: bots } });
-    if (open >= max(GAMES.lobbies)) return no();
+    if (open >= max(GAMES.lobbies)) return no(`Die Bots dieses Besitzers haben schon ${max(GAMES.lobbies)} offene Rundenspiele.`);
     const lastHour = await AsyncGame.count({ where: { hostUserId: bots, createdAt: { [Op.gt]: new Date(Date.now() - 3600 * 1000) } } });
-    if (lastHour >= max(GAMES.perHour)) return no();
+    if (lastHour >= max(GAMES.perHour)) return no(`Die Bots dieses Besitzers haben in der letzten Stunde schon ${max(GAMES.perHour)} Rundenspiele eröffnet.`);
     return null;
 }
 
@@ -265,5 +270,5 @@ function resetAll() {
 
 module.exports = {
     take, refund, spend, attach, asyncRoutes, gamesAllowed, init, resetAll, suspendedUntil,
-    LIMITS, SOCKETS, GAMES, SUSPEND_STRIKES, SCALE,
+    LIMITS, SOCKETS, GAMES, MESSAGES, SUSPEND_STRIKES, SCALE,
 };

@@ -12,7 +12,6 @@
  *                   footers (mp.js, client/index.html); stored as https://discord.gg/<code>
  */
 const { Setting } = require('../models');
-const { fail } = require('./errors');
 
 /** A Discord invite in any of its usual spellings → https://discord.gg/<code>, or null. */
 function discordInvite(v) {
@@ -25,7 +24,7 @@ const RULES = {
     discordInvite,
 };
 const ERRORS = {
-    discordInvite: 'invalid_discord_invite',
+    discordInvite: 'Kein gültiger Discord-Einladungslink (z. B. https://discord.gg/abc123).',
 };
 
 let cache = null;
@@ -41,9 +40,9 @@ async function get(key) {
     return c.has(key) ? c.get(key) : null;
 }
 
-/** @returns {{ value: string|null } | { code: string, error: string }} */
+/** @returns {{ value: string|null } | { error: string }} */
 async function set(key, value, by) {
-    if (!RULES[key]) return fail('unknown_setting');
+    if (!RULES[key]) return { error: 'Unbekannte Einstellung.' };
     const c = await load();
     if (value == null || String(value).trim() === '') {
         await Setting.destroy({ where: { key } });
@@ -51,7 +50,7 @@ async function set(key, value, by) {
         return { value: null };
     }
     const clean = RULES[key](value);
-    if (clean == null) return fail(ERRORS[key] || 'invalid_value');
+    if (clean == null) return { error: ERRORS[key] || 'Ungültiger Wert.' };
     await Setting.upsert({ key, value: clean, updatedBy: by || null });
     c.set(key, clean);
     return { value: clean };

@@ -2,8 +2,6 @@ const crypto = require('crypto');
 const config = require('./config');
 const CivDraft = require('./utils/civdraft');
 const BotFilter = require('./utils/botfilter');
-const JoinCode = require('./utils/joinCode');
-const { fail } = require('./utils/errors');
 
 // ─── In-memory session store ─────────────────────────────────────────────────
 
@@ -15,7 +13,14 @@ function generateId() {
 }
 
 function generateJoinCode() {
-    return JoinCode.joinCode(config.JOIN_CODE_LENGTH, code => codeIndex.has(code) || endedCodes.has(code));
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O/1/I confusion
+    let code;
+    do {
+        code = '';
+        for (let i = 0; i < config.JOIN_CODE_LENGTH; i++)
+            code += chars[crypto.randomInt(chars.length)];
+    } while (codeIndex.has(code) || endedCodes.has(code));
+    return code;
 }
 
 /*
@@ -26,7 +31,7 @@ function generateJoinCode() {
  */
 const endedCodes = new Map();
 const ENDED_KEEP_MS = 60 * 60 * 1000;
-const GAME_ENDED = fail('game_ended').error;
+const GAME_ENDED = 'Das Spiel ist schon zu Ende.';
 
 /** The match was stored after its session had already gone: keep it for the code (#208). */
 function noteGameRecord(session) {
@@ -60,33 +65,10 @@ const HOST_CONFIG_KEYS = new Set([
     'playerCount', 'kiCount', 'noKi', 'civMode', 'randomCivs', 'turnOrder', 'turnTime',
     'playerBots', 'playerBotLimit', 'playerBotFilter', 'isPublic',
 ]);
-/**
- * The host's settings (creating a session, lobby:config): only the host's keys, each value
- * checked in one place. A new object – the payload stays as it came. The custom map is checked
- * by the engine (sockets/game.js), the rest when the game starts.
- */
 function cleanHostConfig(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
     for (const k of Object.keys(raw)) if (HOST_CONFIG_KEYS.has(k)) out[k] = raw[k];
-    // Empires in all / KI seats: whole numbers in range
-    const int = (v, lo, hi) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : undefined;
-    if (out.playerCount !== undefined) out.playerCount = int(out.playerCount, 2, 8);
-    if (out.kiCount !== undefined) out.kiCount = int(out.kiCount, 0, 7);
-    if (out.randomCivs !== undefined) out.randomCivs = !!out.randomCivs;
-    // F34: nation mode and turn order; randomCivs stays in step for older readers
-    if (out.civMode !== undefined) {
-        if (!CivDraft.CIV_MODES.includes(out.civMode)) delete out.civMode;
-        else out.randomCivs = out.civMode === 'random';
-    } else if (out.randomCivs !== undefined) {
-        out.civMode = out.randomCivs ? 'random' : 'fixed';
-    }
-    if (out.turnOrder !== undefined && !CivDraft.TURN_ORDERS.includes(out.turnOrder)) delete out.turnOrder;
-    if (out.turnTime !== undefined) out.turnTime = config.TURN_TIMES.includes(out.turnTime) ? out.turnTime : 0;
-    // player-bots (playerBotPolicy): on/off, at most so many (null = no limit)
-    if (out.playerBots !== undefined) out.playerBots = out.playerBots === true;
-    if (out.playerBotLimit !== undefined) out.playerBotLimit = int(out.playerBotLimit, 1, 8) || null;
-    for (const k of ['isPublic', 'hexTiles', 'expCivs']) if (out[k] !== undefined) out[k] = out[k] === true;
     // which bots may join (utils/botfilter.js): only a clean copy, null = every bot
     if ('playerBotFilter' in out) out.playerBotFilter = BotFilter.clean(out.playerBotFilter);
     return out;
@@ -104,29 +86,11 @@ function generatePassword() {
  * else is refused here as well (not only in routes/api.js) – String(undefined) would make
  * "undefined" a seat key anyone could send.
  */
-const INVALID_CLIENT = Object.freeze(fail('invalid_client_id'));
+const INVALID_CLIENT = 'Ungültige Client-ID.';
 function clientIdOf(info) {
     const id = info && info.clientId;
     return typeof id === 'string' && id.trim() ? id.slice(0, 100) : null;
 }
-
-/** A human seat – the host's or a joined player's; info: { civ, ability, bot fields (botSeat) }. */
-function humanSeat(index, name, clientId, info) {
-    return {
-        index,
-        name,
-        clientId,
-        civ: cleanKey(info.civ, 'griechenland'),
-        ability: cleanKey(info.ability, 'basis'),
-        kind: 'human',
-        connected: false,
-        socketId: null,
-        ...botSeat(info),
-    };
-}
-
-/** A join code as typed (any case; '' for none) – the key of codeIndex and endedCodes. */
-const codeOf = joinCode => String(joinCode || '').toUpperCase();
 
 /**
  * Create a new multiplayer session.
@@ -135,7 +99,7 @@ const codeOf = joinCode => String(joinCode || '').toUpperCase();
  * @returns {object} { sessionId, joinCode, password }
  */
 function createSession(gameConfig, hostInfo) {
-    if (sessions.size >= config.MAX_SESSIONS) return fail('server_full');
+    if (sessions.size >= config.MAX_SESSIONS) return 'Der Server ist voll. Bitte versuche es später erneut.';
     const hostClientId = clientIdOf(hostInfo);
     if (!hostClientId) return INVALID_CLIENT;
     const sessionId = generateId();
@@ -153,7 +117,19 @@ function createSession(gameConfig, hostInfo) {
         lastActivity: Date.now(),
         emptySince: null,
         hostIndex: 0,
-        players: [humanSeat(0, cleanName(hostInfo.name, 'Host'), hostClientId, hostInfo)],
+        players: [
+            {
+                index: 0,
+                name: cleanName(hostInfo.name, 'Host'),
+                clientId: hostClientId,
+                civ: cleanKey(hostInfo.civ, 'griechenland'),
+                ability: cleanKey(hostInfo.ability, 'basis'),
+                kind: 'human',
+                connected: false,
+                socketId: null,
+                ...botSeat(hostInfo),
+            },
+        ],
         state: null,                  // filled when game starts
         spectators: [],               // { clientId, name, socketId, connected } – see addSpectator
     };
@@ -180,10 +156,10 @@ function createSession(gameConfig, hostInfo) {
 function joinSession(joinCode, password, playerInfo, opts) {
     const clientId = clientIdOf(playerInfo);
     if (!clientId) return INVALID_CLIENT;
-    const sessionId = codeIndex.get(codeOf(joinCode));
-    if (!sessionId) return fail('invalid_join_code');
+    const sessionId = codeIndex.get(String(joinCode || '').toUpperCase());
+    if (!sessionId) return 'Ungültiger Beitrittscode.';
     const session = sessions.get(sessionId);
-    if (!session) return fail('session_not_found');
+    if (!session) return 'Sitzung nicht gefunden.';
     const pwError = checkPassword(session, password, clientId, opts);
     if (pwError) return pwError;
 
@@ -197,12 +173,12 @@ function joinSession(joinCode, password, playerInfo, opts) {
     // kicked by the host: not again into this lobby, neither from the same tab nor the same account (R-23)
     if (isBanned(session, clientId, playerInfo.userId)) return BANNED;
     // a seat is found by the secret clientId (sessionStorage of the tab), never by the name
-    if (session.status !== 'lobby') return fail('game_started_rejoin_tab');
-    if (session.players.length >= humanSeats(session)) return fail('session_full');
+    if (session.status !== 'lobby') return 'Das Spiel hat schon begonnen. Zurück auf deinen Platz kommst du nur im selben Browser-Tab, in dem du beigetreten bist.';
+    if (session.players.length >= humanSeats(session)) return 'Sitzung ist voll.';
     if (playerInfo.botUserId) {
         const policy = playerBotPolicy(session);
-        if (!policy.allowed) return fail('lobby_no_player_bots');
-        if (policy.free <= 0) return fail('lobby_player_bots_full');
+        if (!policy.allowed) return 'In dieser Lobby sind keine Spieler-Bots erlaubt.';
+        if (policy.free <= 0) return 'In dieser Lobby ist kein Platz mehr für Spieler-Bots.';
         const refused = BotFilter.reason(session, { id: playerInfo.botUserId, ownerId: playerInfo.botOwnerId, friend: !!playerInfo.botFriend });
         if (refused) return refused;
     }
@@ -211,15 +187,23 @@ function joinSession(joinCode, password, playerInfo, opts) {
     let fallbackName = cleanName(playerInfo.name, `Spieler ${playerIndex + 1}`);
 
     // Safety check for duplicate names upon initial join to prevent reconnect mixing
-    // (counts up until the name is free: Anna, Anna (2), Anna (3), …)
-    const baseName = fallbackName;
-    for (let n = 2; session.players.some(p => p.name === fallbackName); n++) {
-        fallbackName = `${baseName} (${n})`;
+    if (session.players.some(p => p.name === fallbackName)) {
+        fallbackName = fallbackName + " (2)";
     }
 
     // a spectator who takes a free seat stops watching
     if (session.spectators) session.spectators = session.spectators.filter(w => w.clientId !== clientId);
-    session.players.push(humanSeat(playerIndex, fallbackName, clientId, playerInfo));
+    session.players.push({
+        index: playerIndex,
+        name: fallbackName,
+        clientId,
+        civ: cleanKey(playerInfo.civ, 'griechenland'),
+        ability: cleanKey(playerInfo.ability, 'basis'),
+        kind: 'human',
+        connected: false,
+        socketId: null,
+        ...botSeat(playerInfo),
+    });
 
     return { sessionId, playerIndex };
 }
@@ -233,17 +217,17 @@ function joinSession(joinCode, password, playerInfo, opts) {
 function addSpectator(joinCode, password, info, opts) {
     const clientId = clientIdOf(info);
     if (!clientId) return INVALID_CLIENT;
-    const code = codeOf(joinCode);
+    const code = String(joinCode || '').toUpperCase();
     const sessionId = codeIndex.get(code);
     if (!sessionId) {
         // ended and gone (#208): the replay, with the same password check as a session
         const gone = endedCodes.get(code);
-        if (!gone) return fail('invalid_join_code');
+        if (!gone) return 'Ungültiger Beitrittscode.';
         const pwError = checkPassword(gone, password, clientId, opts);
         return pwError || endedInfo(gone.gameRecord);
     }
     const session = sessions.get(sessionId);
-    if (!session) return fail('session_not_found');
+    if (!session) return 'Sitzung nicht gefunden.';
     const pwError = checkPassword(session, password, clientId, opts);
     if (pwError) return pwError;
     if (session.players.some(p => p.clientId === clientId)) return { sessionId, spectator: false };
@@ -252,7 +236,7 @@ function addSpectator(joinCode, password, info, opts) {
     if (!session.spectators) session.spectators = [];
     if (session.spectators.some(w => w.clientId === clientId)) return { sessionId, spectator: true };
     // room for a new one: forget spectators who are gone
-    if (spectatorCount(session) >= config.MAX_SPECTATORS) return fail('too_many_spectators');
+    if (spectatorCount(session) >= config.MAX_SPECTATORS) return 'Es schauen schon zu viele zu.';
     session.spectators = session.spectators.filter(w => w.connected);
     session.spectators.push({ clientId, name: cleanName(info.name, 'Zuschauer'), socketId: null, connected: false });
     return { sessionId, spectator: true };
@@ -308,7 +292,10 @@ function removeSession(sessionId) {
         codeIndex.delete(session.joinCode);
         sessions.delete(sessionId);
         if (session.status === 'finished') {
-            endedCodes.set(session.joinCode, { password: session.password, gameRecord: session.gameRecord || null, at: Date.now() });
+            endedCodes.set(session.joinCode, {
+                password: session.password, players: [], spectators: [],
+                gameRecord: session.gameRecord || null, at: Date.now(),
+            });
         }
     }
 }
@@ -368,15 +355,15 @@ _cleanupTimer.unref();   // don't prevent Node from exiting
 const PASSWORD_MAX_FAILS = 10;
 const PASSWORD_WINDOW_MS = 10 * 60 * 1000;
 const PASSWORD_LOCK_MS = 5 * 60 * 1000;
-const WRONG_PASSWORD = Object.freeze(fail('lobby_password_wrong'));
-const PASSWORD_LOCKED = Object.freeze(fail('lobby_locked_out'));
+const WRONG_PASSWORD = 'Falsches Passwort.';
+const PASSWORD_LOCKED = 'Zu viele falsche Passwörter für diese Lobby. Versuche es in ein paar Minuten erneut.';
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 function passwordMatches(session, password) {
     return typeof password === 'string' && crypto.timingSafeEqual(sha(password), sha(session.password));
 }
-/** null if `password` opens `session` (a live session or an ended code of endedCodes, which has no seats), else the error. */
+/** null if `password` opens `session`, else the error. */
 function checkPassword(session, password, clientId, opts = {}) {
-    const known = !!opts.trusted || (typeof clientId === 'string' && ((session.players || []).some(p => p.clientId === clientId)
+    const known = !!opts.trusted || (typeof clientId === 'string' && (session.players.some(p => p.clientId === clientId)
         || (session.spectators || []).some(w => w.clientId === clientId)));
     const now = Date.now();
     const g = session.passwordGuard || (session.passwordGuard = { fails: 0, since: now, lockedUntil: 0 });
@@ -394,7 +381,7 @@ function checkPassword(session, password, clientId, opts = {}) {
  * kicked player could rejoin at once with code and password. A guest in a new tab gets past it
  * (a new clientId); the host can kick again. Lasts as long as the session.
  */
-const BANNED = Object.freeze(fail('kicked_from_lobby'));
+const BANNED = 'Der Host hat dich aus dieser Lobby entfernt.';
 function banFromSession(session, player) {
     if (!player || player.kind !== 'human') return;
     const b = session.banned || (session.banned = { clientIds: [], userIds: [] });
@@ -453,7 +440,7 @@ function updatePlayer(sessionId, playerIndex, updates) {
         player.ability = ability;
     }
     // Turn position (F34, turn order 'pick'): 0-based, null = none; the socket checks it is free
-    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < config.MAX_PLAYERS ? updates.pos : null;
+    if (updates && updates.pos !== undefined) player.pos = Number.isInteger(updates.pos) && updates.pos >= 0 && updates.pos < 8 ? updates.pos : null;
     return true;
 }
 
@@ -465,8 +452,8 @@ function updatePlayer(sessionId, playerIndex, updates) {
  */
 function resetForRematch(sessionId) {
     const session = sessions.get(sessionId);
-    if (!session) return fail('session_not_found');
-    if (session.status !== 'finished') return fail('game_not_over');
+    if (!session) return 'Sitzung nicht gefunden.';
+    if (session.status !== 'finished') return 'Die Partie ist noch nicht vorbei.';
     const host = session.players[session.hostIndex];
     session.players = session.players.filter(p => p.kind === 'human' && p.connected);
     session.players.forEach((p, i) => {
@@ -491,8 +478,9 @@ function resetForRematch(sessionId) {
     return session;
 }
 
+/** Public lobbies to join, and public games that are running (to watch: status ≠ 'lobby'). */
 /**
- * The public lobbies to join and the running games to watch (status ≠ 'lobby'). For a bot account asking (`forBot` = { id, ownerId,
+ * The public lobbies and running games. For a bot account asking (`forBot` = { id, ownerId,
  * friendIds }: the accounts it is friends with) each lobby also says whether the host's bot filter
  * lets this bot in (playerBotsForYou; utils/botfilter.js).
  */
@@ -518,10 +506,10 @@ function getPublicSessions(forBot) {
  * @returns {object|string} summary or error string
  */
 function previewSession(joinCode, password) {
-    const sessionId = codeIndex.get(codeOf(joinCode));
-    if (!sessionId) return fail('invalid_join_code');
+    const sessionId = codeIndex.get(String(joinCode).toUpperCase());
+    if (!sessionId) return 'Ungültiger Beitrittscode.';
     const s = sessions.get(sessionId);
-    if (!s) return fail('session_not_found');
+    if (!s) return 'Sitzung nicht gefunden.';
     const pwError = checkPassword(s, password, null);
     if (pwError) return pwError;
     const { password: _pw, id: _id, ...summary } = sessionSummary(s);
@@ -533,7 +521,6 @@ function previewSession(joinCode, password) {
 function sessionSummary(s) {
     const bots = playerBotPolicy(s);
     const cfg = s.gameConfig;
-    const modes = CivDraft.modesOf(cfg);
     // empires in all as the lobby shows them (mp.js lobbyCounts); a new lobby has none set yet
     const empires = Math.min(config.MAX_PLAYERS, Number.isInteger(cfg.playerCount) ? cfg.playerCount
         : cfg.noKi ? s.players.length : Math.max(4, s.players.length));
@@ -545,7 +532,7 @@ function sessionSummary(s) {
         hostName: s.players[s.hostIndex] ? s.players[s.hostIndex].name : 'Host',
         playersCount: s.players.length,
         maxPlayers: humanSeats(s),
-        mapKey: cfg.mapKey || '0',
+        mapKey: s.gameConfig.mapKey || '0',
         round: s.state ? s.state.round : null,
         spectators: spectatorCount(s),
         // player-bots: allowed at all, and how many more may join (null = no limit)
@@ -559,8 +546,8 @@ function sessionSummary(s) {
         kiCount: Math.max(0, Math.min(empires - 1, Number.isInteger(cfg.kiCount) ? cfg.kiCount : 0)),
         difficulty: cfg.difficulty || null,
         randomCivs: !!cfg.randomCivs,
-        civMode: modes.civMode,
-        turnOrder: modes.turnOrder,
+        civMode: CivDraft.modesOf(cfg).civMode,
+        turnOrder: CivDraft.modesOf(cfg).turnOrder,
         events: !!cfg.events,
         eventMode: cfg.eventMode === 'easy' ? 'easy' : 'hard',
         wonders: !!cfg.wonders,
@@ -594,8 +581,9 @@ function activityOf(userId) {
 
 /** A live lobby by code, for invitations from it (utils/friends.js). */
 function lobbyByCode(joinCode) {
-    const id = codeIndex.get(codeOf(joinCode));
-    return (id && sessions.get(id)) || null;
+    const id = codeIndex.get(String(joinCode || '').toUpperCase());
+    const s = id ? sessions.get(id) : null;
+    return s || null;
 }
 
 function recordActivity(sessionId) {
@@ -632,7 +620,7 @@ module.exports = {
     resetForRematch,
     getPublicSessions,
     recordActivity,
-    getAllSessions: () => [...sessions.values()],      // a copy: the Map stays in here
+    getAllSessions: () => sessions,
     GAME_ENDED,
     noteGameRecord,
     _endedCodes: endedCodes,      // for tests

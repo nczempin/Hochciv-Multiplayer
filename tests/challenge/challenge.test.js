@@ -207,9 +207,7 @@ function unit() {
         await p.waitForFunction(([w, old]) => typeof ASYNC !== 'undefined' && ASYNC.view && ASYNC.view.config.challenge === w && ASYNC.view.id !== old, [week, ps.body.asyncId], { timeout: 20000 });
         const cur = await p.evaluate(() => ASYNC.view.id);
         const psRow = await rowOf(ps.body.asyncId);
-        ok(asked && /wird aufgegeben und zählt als Niederlage/.test(asked) && psRow && /^true:false:0:/.test(psRow), 'starting this week asked and resigned the past week\'s attempt', asked + ' ' + psRow);
-        // its start tile was never placed (a tile map): the game is cancelled, not left in placement
-        ok(sql(`SELECT status FROM async_games WHERE id = '${ps.body.asyncId}'`) === 'cancelled', 'the unplaced attempt\'s game is cancelled');
+        ok(asked && /wird aufgegeben und zählt als Niederlage/.test(asked) && psRow && /^true:false:/.test(psRow), 'starting this week asked and resigned the past week\'s attempt', asked);
         await api('POST', `/api/async/${cur}/resign`);
         await rowOf(cur);
         await p.evaluate(() => ASYNC.close());

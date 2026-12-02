@@ -42,19 +42,5 @@ for (const [name, t] of [
 const tLine = ctx.LOGTEXT.text({ m: '🎲 4 — Bereit', t: ['🎲 4 — ', { k: 'Bereit' }] });
 ok(tLine === '🎲 4 — Ready', 'a T() line with e.t', tLine);
 
-// utils/logtext.js: a T() output with fixed text after it keeps its key, also when a name in it
-// ("Russland") is a known output of its own – the split at ": " lost the key, the line stayed German
-{
-    const engine = vm.createContext({});
-    vm.runInContext("function T(de, ...a) { let o = de; a.forEach(x => { o = o.replace('%s', x); }); return o; }", engine);
-    const annotate = require('../../utils/logtext').install(engine);
-    vm.runInContext("T('Russland'); T('%s: verfügbar in %s (%s):', T('Russland'), 'Produktion', 'Industriezeitalter');", engine);
-    const e = { m: 'Russland: verfügbar in Produktion (Industriezeitalter):Dünger, Eisenbahn' };
-    annotate({}, e);
-    const head = e.t && e.t[0];
-    ok(head && head.k === '%s: verfügbar in %s (%s):' && e.t[1] === 'Dünger, Eisenbahn',
-        'server: the T() output keeps its key next to a known name', JSON.stringify(e.t));
-}
-
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);

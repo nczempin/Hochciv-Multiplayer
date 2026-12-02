@@ -21,12 +21,11 @@ const { Op } = require('sequelize');
 const { Report, User } = require('../models');
 const { renameInState } = require('./rename');
 const profanity = require('./profanity');
-const { fail } = require('./errors');
 
 const KEEP_YEARS = Number(process.env.REPORT_KEEP_YEARS) || 3;    // reports without an account
 const MUTE_MS = Number(process.env.CHAT_MUTE_MS) || 5 * 60 * 1000;  // first strike
 const AUTO_REPORTER = 'Wortfilter';
-const GUEST_TEXT = Object.freeze(fail('guests_emojis_only'));
+const GUEST_TEXT = 'Gäste können nur Emojis senden. Melde dich an, um zu schreiben.';
 const MAX_REASON = 300;
 const MAX_BLOCKED = 200;
 const RATE_COUNT = 10;                     // reports …
@@ -41,14 +40,14 @@ const recent = new Map();                  // reporter key → timestamps of the
  */
 async function report({ source, sourceId, history, msgId, reporter, reason }) {
     const msg = (history || []).find(m => m && m.id === msgId);
-    if (!msg || (msg.kind !== 'text' && msg.kind !== 'emote')) return fail('message_not_found');
-    if (msg.slot === reporter.slot && msg.name === reporter.name) return fail('cannot_report_own_message');
+    if (!msg || (msg.kind !== 'text' && msg.kind !== 'emote')) return { error: 'Nachricht nicht gefunden.' };
+    if (msg.slot === reporter.slot && msg.name === reporter.name) return { error: 'Eigene Nachrichten kannst du nicht melden.' };
 
     const key = reporter.id || `${source}:${sourceId}:${reporter.name}`;
     const where = { kind: 'chat', source, sourceId, 'message.id': msgId };
     if (reporter.id) where.reporterId = reporter.id; else where.reporterName = reporter.name;
-    if (await Report.count({ where })) return fail('message_reported');
-    if (rateLimited(key)) return fail('too_many_reports');
+    if (await Report.count({ where })) return { error: 'Du hast diese Nachricht schon gemeldet.' };
+    if (rateLimited(key)) return { error: 'Zu viele Meldungen – versuche es später noch einmal.' };
 
     const text = typeof reason === 'string' ? reason.replace(/\s+/g, ' ').trim().slice(0, MAX_REASON) : '';
     await Report.create({
@@ -77,11 +76,11 @@ function rateLimited(key) {
  * logged-in user. Returns { ok } or { error }.
  */
 async function reportMap({ map, reporter, reason }) {
-    if (!map) return fail('map_unpublished');
-    if (map.ownerId === reporter.id) return fail('cannot_report_own_map');
+    if (!map) return { error: 'Diese Karte ist nicht mehr veröffentlicht.' };
+    if (map.ownerId === reporter.id) return { error: 'Deine eigene Karte kannst du nicht melden.' };
     if (await Report.count({ where: { kind: 'map', sourceId: map.id, reporterId: reporter.id, status: 'open' } }))
-        return fail('map_reported');
-    if (rateLimited(reporter.id)) return fail('too_many_reports');
+        return { error: 'Du hast diese Karte schon gemeldet.' };
+    if (rateLimited(reporter.id)) return { error: 'Zu viele Meldungen – versuche es später noch einmal.' };
     const text = typeof reason === 'string' ? reason.replace(/\s+/g, ' ').trim().slice(0, MAX_REASON) : '';
     await Report.create({
         kind: 'map', source: 'map', sourceId: map.id,
@@ -118,7 +117,11 @@ async function moderate({ source, sourceId, history, msg, sender, mute }) {
         context: (history || []).filter(m => m && m.kind !== 'ping').concat(msg),
     });
     console.log(`[Reports] Word filter: message of ${sender.name} blocked (${source} ${sourceId}, strike ${strikes}).`);
-    return { ...fail(next.game ? 'language_muted_game' : 'language_muted'), mute: next };
+    return {
+        error: next.game ? 'Unangemessene Sprache: nicht gesendet. Du kannst in diesem Spiel keine Texte mehr schreiben.'
+            : 'Unangemessene Sprache: nicht gesendet. Du kannst 5 Minuten lang keine Texte schreiben.',
+        mute: next,
+    };
 }
 
 // forget idle reporters now and then
@@ -138,14 +141,14 @@ const publicBlocks = user => accountBlocks(user).map(b => ({ key: blockKey(b), i
 
 /** Block an account. Guests can't be blocked. Returns { list } or { error }. */
 async function block(user, { id }) {
-    if (typeof id !== 'string' || !id) return fail('cannot_block_guests');
+    if (typeof id !== 'string' || !id) return { error: 'Gäste kannst du nicht blockieren.' };
     const other = await User.findByPk(id, { attributes: ['id', 'username'] }).catch(() => null);
-    if (!other) return fail('player_not_found');
-    if (id === user.id) return fail('cannot_block_self');
+    if (!other) return { error: 'Spieler nicht gefunden.' };
+    if (id === user.id) return { error: 'Du kannst dich nicht selbst blockieren.' };
     const list = accountBlocks(user);
     const entry = { id, name: other.username, at: new Date().toISOString() };
     if (list.some(b => blockKey(b) === blockKey(entry))) return { list: publicBlocks(user) };
-    if (list.length >= MAX_BLOCKED) return fail('too_many_blocked');
+    if (list.length >= MAX_BLOCKED) return { error: 'Du hast schon zu viele Spieler blockiert.' };
     user.blockedPlayers = list.concat(entry);
     await user.save();
     return { list: publicBlocks(user) };
@@ -185,9 +188,9 @@ async function list({ status = 'open', offset = 0, limit = 50 } = {}) {
 
 /** Close or reopen a report, with an optional note. Returns null or an error. */
 async function update(id, { status, note }, admin) {
-    if (!STATUSES.includes(status)) return fail('invalid_status');
+    if (!STATUSES.includes(status)) return 'Ungültiger Status';
     const r = await Report.findByPk(id).catch(() => null);
-    if (!r) return fail('report_not_found');
+    if (!r) return 'Meldung nicht gefunden';
     r.status = status;
     if (typeof note === 'string') r.note = note.trim().slice(0, 1000) || null;
     r.handledBy = status === 'open' ? null : admin.username;

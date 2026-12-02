@@ -75,7 +75,7 @@ function makeUser(role) {
             '/api/admin/words', '/api/admin/lobbies', '/api/admin/games?offset=0', '/api/admin/stats', '/api/admin/running', '/api/admin/oauth']) {
             ok(await get(r, p) === 200, `review admin reads ${p}`);
         }
-        const listed = (await (await r.request.get(BASE + '/api/admin/users?q=' + target.name)).json()).users;
+        const listed = await (await r.request.get(BASE + '/api/admin/users')).json();
         const row = listed.find(u => u.id === target.id);
         ok(row && row.email === target.name[0] + '***@example.com', 'review admin sees e-mails only masked', row && row.email);
         ok(!listed.some(u => u.email && /^[^@]{2,}@/.test(u.email) && !u.email.includes('***')), 'review admin sees no full e-mail address');
@@ -120,17 +120,6 @@ function makeUser(role) {
         ok(await setRole(s, target.id, 'reviewadmin') === 200, 'a superadmin hands out the review admin role');
         ok(sql(`select role from users where id = '${target.id}'`) === 'reviewadmin', 'role stored');
         ok(await setRole(s, target.id, 'user') === 200, 'and takes it back');
-
-        // ── the user list in pages, searched on the server (CQ-31) ─────────────────────
-        const users = async (ctx, q, offset = 0) => (await ctx.request.get(BASE + `/api/admin/users?offset=${offset}&q=${encodeURIComponent(q)}`)).json();
-        const page = await users(s, '');
-        ok(page.pageSize === 50 && page.users.length === Math.min(50, page.total) && page.total >= 4, 'the list comes in pages of 50', `${page.users.length} of ${page.total}`);
-        const next = await users(s, '', 1);
-        ok(next.users[0] && next.users[0].id === page.users[1].id, 'offset gives the next rows');
-        const byMail = await users(s, target.name + '@example');
-        ok(byMail.total === 1 && byMail.users[0].id === target.id, 'a superadmin finds a user by e-mail', JSON.stringify(byMail.total));
-        ok((await users(r, target.name + '@example')).total === 0, 'a review admin can not search the hidden e-mail addresses');
-        ok((await users(r, target.name)).total === 1, 'a review admin finds a user by name');
 
         // ── OAuth secrets never leave the server ────────────────────────────────────────
         for (const [who, ctx] of [['superadmin', s], ['review admin', r]]) {
@@ -181,13 +170,6 @@ function makeUser(role) {
         await ap.waitForSelector('#table-admin-users tbody tr td b');
         ok(!(await ap.isVisible('#admin-readonly-note')), 'a normal admin sees no read-only note');
         ok(await ap.$$eval('#tab-admin-users select', els => els.length) > 0, 'a normal admin still gets the role select');
-        // the search asks the server (CQ-31)
-        await ap.fill('#admin-users-q', target.name);
-        const found = await ap.waitForFunction(n => {
-            const rows = document.querySelectorAll('#table-admin-users tbody tr');
-            return rows.length === 1 && rows[0].textContent.includes(n) && document.getElementById('admin-users-total').textContent === '(1)';
-        }, target.name, { timeout: 5000 }).then(() => true, () => false);
-        ok(found, 'the page searches the user list on the server');
     } finally {
         for (const [provider, sec, tok] of oauthBefore) {
             sql(`update oauth_providers set "clientSecret" = ${lit(sec)}, "botToken" = ${lit(tok)} where provider = ${lit(provider)}`);

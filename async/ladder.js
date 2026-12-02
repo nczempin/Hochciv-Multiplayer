@@ -24,7 +24,6 @@ const { AsyncGame, Setting, User, sequelize } = require('../models');
 const { version } = require('../engine-adapter');
 const { botBlockedReason } = require('../utils/bots');
 const serverState = require('../utils/serverState');
-const { fail } = require('../utils/errors');
 
 const key = 'arena-correspondence-ladder';
 const defaults = { enabled: false, turnDays: 3, avoidRematches: true, sameOwnerRanked: false,
@@ -61,7 +60,7 @@ async function configure(body, by) {
             || pairingIntervalSeconds < 5 || pairingIntervalSeconds > 300))
         || (placement !== undefined && !['leaderboard', 'main-menu'].includes(placement))
         || (recentGamesLimit !== undefined && (!Number.isSafeInteger(recentGamesLimit) || recentGamesLimit < 1))) {
-        return fail('invalid_value');
+        return { error: 'Ungültiger Wert.' };
     }
     const saved = await settings();
     const options = { enabled, turnDays, avoidRematches, sameOwnerRanked,

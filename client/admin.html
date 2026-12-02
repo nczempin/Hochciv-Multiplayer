@@ -268,7 +268,6 @@
                             <tbody></tbody>
                         </table>
                     </div>
-                    <button id="btn-admin-users-more" class="btn" style="display:none; margin-top:12px;">Weitere laden</button>
                 </div>
             </section>
 
@@ -444,8 +443,6 @@
         </form>
     </div>
 
-    <script src="util.js"></script>
-    <script src="errors.js"></script>
     <script src="i18n.js"></script>
     <script src="profile.js"></script>
     <script src="gamestats.js"></script>
@@ -453,7 +450,8 @@
         // client/stats.js (the chart of a match) uses these helpers of the game page (mp.js)
         const TX = (de, ...args) => HC_I18N.t(de, ...args);
         const TXS = msg => HC_I18N.tr(msg);
-        const escHtml = MPUtil.esc;
+        const escHtml = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     </script>
     <script src="stats.js"></script>
     <script src="account-common.js"></script>

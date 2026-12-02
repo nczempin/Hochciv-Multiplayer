@@ -12,16 +12,27 @@ const rateLimitLib = require('../utils/rateLimit');
 const seasons = require('../utils/seasons');
 
 const router = express.Router();
-router.use(rateLimitLib.perMinute(60));
+router.use(rateLimitLib({
+    windowMs: 60 * 1000,
+    max: 60,
+    message: { error: 'Zu viele Anfragen. Bitte versuche es später erneut.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+}));
 
 router.get('/leaderboard', async (req, res) => {
-    const r = await seasons.leaderboard({
-        seasonId: typeof req.query.season === 'string' ? req.query.season.slice(0, 16) : null,
-        type: req.query.type,
-        me: req.user || null,
-    });
-    if (r.error) return res.status(404).json(r);
-    res.json(r);
+    try {
+        const r = await seasons.leaderboard({
+            seasonId: typeof req.query.season === 'string' ? req.query.season.slice(0, 16) : null,
+            type: req.query.type,
+            me: req.user || null,
+        });
+        if (r.error) return res.status(404).json(r);
+        res.json(r);
+    } catch (err) {
+        console.error('[Seasons]', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
 });
 
 module.exports = router;

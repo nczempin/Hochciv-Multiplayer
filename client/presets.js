@@ -16,7 +16,8 @@
     'use strict';
     if (window.PRESETS) return;
 
-    const esc = MPUtil.esc;
+    const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const tx = (de, ...args) => HC_I18N.t(de, ...args);
     const base = () => (typeof MP !== 'undefined' && MP.serverUrl) || '';
 
@@ -43,7 +44,7 @@
                 headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ list }),
             });
             const d = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d) : tx('Speichern fehlgeschlagen'));
+            if (!r.ok) throw new Error(d.error ? HC_I18N.tr(d.error) : tx('Speichern fehlgeschlagen'));
             this.list = d.list;
         },
 
@@ -103,7 +104,7 @@
             c.kiCount = cnt.ki;
             c.noKi = false;
             MP.socket.emit('lobby:config', c, res => {
-                if (res && res.error) toast(TXS(res));
+                if (res && res.error) toast(TXS(res.error));
                 else toast(tx('Vorlage geladen.'));
             });
         },

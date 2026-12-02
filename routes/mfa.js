@@ -6,7 +6,6 @@ const qrcode = require('qrcode');
 const { generateRegistrationOptions, verifyRegistrationResponse } = require('@simplewebauthn/server');
 const { isAuthenticated, noBots, requireRecentAuth, str } = require('../utils/auth');
 const { rp } = require('../utils/webauthn');
-const { fail } = require('../utils/errors');
 
 router.use(isAuthenticated, noBots);
 // Adding or removing a factor changes how the account logs in: needs a recent login/re-confirmation
@@ -27,7 +26,7 @@ router.post('/setup-totp', async (req, res) => {
         res.json({ qrCodeUrl, secret });
     } catch (err) {
         console.error(err);
-        res.status(500).json(fail('mfa_setup_failed'));
+        res.status(500).json({ error: 'Fehler beim Setup' });
     }
 });
 
@@ -37,12 +36,12 @@ router.post('/verify-totp', async (req, res) => {
         const secret = req.session.pendingTotpSecret;
 
         if (!secret || !token) {
-            return res.status(400).json(fail('mfa_no_setup'));
+            return res.status(400).json({ error: 'Kein Setup im Gange oder Token fehlt' });
         }
 
         const isValid = totp.checkToken(token, secret);
         if (!isValid) {
-            return res.status(400).json(fail('invalid_code'));
+            return res.status(400).json({ error: 'Ungültiger Code' });
         }
 
         const user = await User.findByPk(req.user.id);
@@ -60,7 +59,7 @@ router.post('/verify-totp', async (req, res) => {
         res.json({ ok: true });
     } catch (err) {
         console.error(err);
-        res.status(500).json(fail('error'));
+        res.status(500).json({ error: 'Fehler' });
     }
 });
 
@@ -84,7 +83,7 @@ router.delete('/totp{/:id}', async (req, res) => {
         res.json({ ok: true });
     } catch (err) {
         console.error(err);
-        res.status(500).json(fail('error'));
+        res.status(500).json({ error: 'Fehler' });
     }
 });
 
@@ -92,14 +91,14 @@ router.post('/toggle-email-otp', async (req, res) => {
     try {
         const user = await User.findByPk(req.user.id);
         if (req.body.enabled && (!user.email || user.email.endsWith('@oauth.local'))) {
-            return res.status(400).json(fail('email_needed'));
+            return res.status(400).json({ error: 'Hinterlege zuerst eine E-Mail-Adresse.' });
         }
         user.emailOtpEnabled = !!req.body.enabled;
         await user.save();
         res.json({ ok: true });
     } catch (err) {
         console.error(err);
-        res.status(500).json(fail('error'));
+        res.status(500).json({ error: 'Fehler' });
     }
 });
 
@@ -123,7 +122,7 @@ router.get('/tokens', async (req, res) => {
         
         res.json(tokens);
     } catch(err) {
-        res.status(500).json(fail('error'));
+        res.status(500).json({error: 'Fehler'});
     }
 });
 
@@ -157,7 +156,7 @@ router.post('/passkey/generate-registration', async (req, res) => {
         res.json(options);
     } catch (err) {
         console.error(err);
-        res.status(500).json(fail('passkey_options_failed'));
+        res.status(500).json({ error: 'Fehler beim Generieren der Passkey-Optionen' });
     }
 });
 
@@ -167,7 +166,7 @@ router.post('/passkey/verify-registration', async (req, res) => {
         const user = await User.findByPk(req.user.id);
 
         if (!user.currentChallenge) {
-            return res.status(400).json(fail('no_passkey_challenge'));
+            return res.status(400).json({ error: 'Keine aktive Challenge' });
         }
         const challenge = user.currentChallenge;
         user.currentChallenge = null;           // one attempt per challenge
@@ -195,11 +194,11 @@ router.post('/passkey/verify-registration', async (req, res) => {
 
             res.json({ ok: true });
         } else {
-            res.status(400).json(fail('passkey_verification_failed'));
+            res.status(400).json({ error: 'Passkey-Verifizierung fehlgeschlagen' });
         }
     } catch (err) {
         console.error(err);
-        res.status(500).json(fail('passkey_verification_error'));
+        res.status(500).json({ error: 'Fehler bei der Passkey-Verifizierung' });
     }
 });
 
@@ -208,8 +207,7 @@ router.delete('/passkey/:id', async (req, res) => {
         await Passkey.destroy({ where: { id: req.params.id, UserId: req.user.id } });
         res.json({ ok: true });
     } catch (err) {
-        console.error('[MFA] Deleting a passkey failed:', err);
-        res.status(500).json(fail('delete_failed'));
+        res.status(500).json({ error: 'Fehler beim Löschen' });
     }
 });
 

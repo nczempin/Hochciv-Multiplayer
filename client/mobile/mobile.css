@@ -85,7 +85,7 @@ html.w-narrow .logline{padding:4px 0}
 /* Technologiebogen: eine Spalte je Reiter */
 .m-tabs{display:none}
 /* Tech tree: the yield strip ("Grasland ×4 · Meer ×2 · … · Summe", the game's narrow layout
-   below 720 px – also on an upright phone; on the kept versions that turn the page (v107, v108) the
+   below 720 px – also on an upright phone; on the kept versions that turn the page (v102–v110) the
    page is wide there, but the media query measures the unturned width). Its entries keep their width instead of being squeezed into each
    other (the strip scrolls sideways if needed), and the strip stays at the top while the techs
    scroll. With field tabs (w-narrow) the tab bar sits right below it (--m-yield-h, mobile.js). */

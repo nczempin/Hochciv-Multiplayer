@@ -114,10 +114,7 @@ async function until(fn, ms = 20000, step = 200) {
         execFileSync('docker', ['restart', '-t', '60', CONTAINER]);
         const stopMs = Date.now() - t0;
         const logs = execFileSync('docker', ['logs', '--since', '3m', CONTAINER]).toString();
-        // games of earlier tests may still run: which of ours was converted is checked below
-        // and the logs may hold an earlier restart: the last one is ours
-        const conv = [...logs.matchAll(/\[Shutdown\] (\d+) of (\d+) live games converted/g)].pop();
-        ok(/\[Shutdown\] SIGTERM/.test(logs) && conv && +conv[1] >= 1 && +conv[2] >= 2 && +conv[1] < +conv[2],
+        ok(/\[Shutdown\] SIGTERM/.test(logs) && /\[Shutdown\] 1 of 2 live games converted/.test(logs),
             'shutdown: live games converted, the one without an account not', (logs.match(/\[Shutdown\][^\n]*/g) || []).join(' | '));
         ok(stopMs < 30000, 'shutdown: quick', `${stopMs} ms`);
         const rows = JSON.parse(sql(`SELECT coalesce(json_agg(json_build_object('id', id, 'host', "hostUserId", 'round', round, 'live', data->'config'->>'fromLive', 'seats', data->'seats')), '[]') FROM async_games WHERE data->'config'->>'fromLive' IN ('${cred1.code}', '${cred2.code}')`));
