@@ -27,7 +27,7 @@ const DEFAULT_SCHEDULE = {
     active: null,
     sequence: 1,
     waiting: null,
-    options: { ...T.DEFAULT_SCHEDULE_OPTIONS },
+    options: { ...T.DEFAULT_SCHEDULE_OPTIONS, kiOpponents: T.cloneKiOpponents() },
 };
 
 let timer = null;
@@ -39,14 +39,20 @@ function eventKey(id) {
     return EVENT_PREFIX + id;
 }
 
+function normalizeScheduleOptions(options) {
+    const merged = { ...T.DEFAULT_SCHEDULE_OPTIONS, ...(options || {}) };
+    merged.kiOpponents = T.cloneKiOpponents(merged.kiOpponents);
+    return merged;
+}
+
 async function readSchedule(transaction) {
     const row = await Setting.findByPk(SCHEDULE_KEY, { transaction });
-    if (!row || !row.value) return { ...DEFAULT_SCHEDULE, options: { ...T.DEFAULT_SCHEDULE_OPTIONS } };
+    if (!row || !row.value) return { ...DEFAULT_SCHEDULE, options: normalizeScheduleOptions() };
     const parsed = JSON.parse(row.value);
     return {
         ...DEFAULT_SCHEDULE,
         ...parsed,
-        options: { ...T.DEFAULT_SCHEDULE_OPTIONS, ...(parsed.options || {}) },
+        options: normalizeScheduleOptions(parsed.options),
     };
 }
 
@@ -61,7 +67,7 @@ async function changeSchedule(update, by) {
         const schedule = {
             ...DEFAULT_SCHEDULE,
             ...current,
-            options: { ...T.DEFAULT_SCHEDULE_OPTIONS, ...(current.options || {}) },
+            options: normalizeScheduleOptions(current.options),
         };
         const result = await update(schedule, transaction);
         await row.update({ value: JSON.stringify(schedule), updatedBy: by || row.updatedBy }, { transaction });
@@ -135,12 +141,25 @@ async function hydrateEvent(event) {
  * Organizer control: start, save, or drain the repeating schedule.
  */
 async function configure(action, options, by) {
+    if (options && options.kiOpponents !== undefined) {
+        const kiCheck = T.validateKiOpponents(options.kiOpponents);
+        if (!kiCheck.ok) {
+            throw new Error(kiCheck.error);
+        }
+    }
     return changeSchedule(schedule => {
         if (action === 'drain') {
             schedule.enabled = false;
             schedule.waiting = null;
         } else {
-            schedule.options = { ...schedule.options, ...options };
+            const nextKi = options && options.kiOpponents !== undefined
+                ? T.cloneKiOpponents(options.kiOpponents)
+                : schedule.options.kiOpponents;
+            schedule.options = {
+                ...schedule.options,
+                ...(options || {}),
+                kiOpponents: nextKi,
+            };
             if (action === 'start') {
                 schedule.enabled = true;
                 schedule.waiting = null;
@@ -209,6 +228,20 @@ async function getEvent(id) {
 function lobbyConfigFor(event, fixture) {
     const isNationsLeague = event.mode === 'nations-league';
     const selfPlay = Boolean(fixture.selfPlay || isNationsLeague || T.isSelfPlayFixture(fixture));
+    const kiOpponents = event.kiOpponents ? T.cloneKiOpponents(event.kiOpponents) : null;
+    const kiSeats = [];
+    for (const [seat, name] of [[0, fixture.a], [1, fixture.b]]) {
+        const kiLevel = T.parseKiIdentity(name);
+        if (kiLevel) {
+            kiSeats.push({
+                seat,
+                id: name,
+                level: kiLevel,
+                label: T.kiLabel(kiLevel),
+                ranked: Boolean(kiOpponents && kiOpponents[kiLevel] && kiOpponents[kiLevel].ranked),
+            });
+        }
+    }
     const base = {
         isPublic: true,
         isArenaTournament: true,
@@ -220,16 +253,27 @@ function lobbyConfigFor(event, fixture) {
         mapKey: event.mapKey || 'random',
         wonders: Boolean(event.wonders),
         expCivs: Boolean(event.expCivs),
-        // Server-side enforcement: nations-league / self-play fixtures are always unranked.
-        ranked: selfPlay ? false : Boolean(fixture.ranked),
+        // Server-side enforcement: nations-league / self-play fixtures are always unranked,
+        // and KI fixtures respect both tournament ranked and the KI level's ranked flag.
+        ranked: selfPlay ? false : T.isFixtureRanked({
+            tournamentRanked: Boolean(event.ranked),
+            seatA: fixture.a,
+            seatB: fixture.b,
+            entryA: fixture.entryA,
+            entryB: fixture.entryB,
+            kiOpponents,
+            mode: event.mode,
+            selfPlay,
+        }) && Boolean(fixture.ranked !== false),
         turnSeconds: event.turnSeconds,
         seed: fixture.seed,
         maxPlayers: 2,
         playerBots: 'allow',
         allowedBotNames: isNationsLeague
             ? [event.botUsername].filter(Boolean)
-            : [fixture.a, fixture.b],
+            : [fixture.a, fixture.b].filter(name => !T.isKiIdentity(name)),
     };
+    if (kiSeats.length) base.kiOpponents = kiSeats;
     if (fixture.pairId) base.pairId = fixture.pairId;
     if (fixture.dealId) base.dealId = fixture.dealId;
     if (fixture.botProfile || event.botProfile) base.botProfile = fixture.botProfile || event.botProfile;
@@ -420,7 +464,8 @@ async function tick() {
             }
 
             const bots = await optedInBots(transaction);
-            if (bots.length < 2) {
+            const enabledKi = T.enabledKiLevels(schedule.options.kiOpponents);
+            if (bots.length === 0 || (bots.length + enabledKi.length) < 2) {
                 schedule.waiting = 'bots';
                 return;
             }

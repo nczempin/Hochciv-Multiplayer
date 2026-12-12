@@ -13,8 +13,8 @@
  *   GET  /api/tournaments/opt-in           – returns { optedIn } for the authenticated bot account
  *
  * Organizer endpoints (admin, superadmin, tournamentdirector; reviewadmin read-only):
- *   GET  /api/tournaments/schedule         – schedule status & configuration
- *   POST /api/tournaments/schedule         – start, save, or drain the repeating schedule
+ *   GET  /api/tournaments/schedule         – schedule status & configuration (incl. kiOpponents)
+ *   POST /api/tournaments/schedule         – start, save, or drain the repeating schedule (incl. kiOpponents)
  *   POST /api/tournaments/nations-league   – create & start an unranked nations league (#26)
  *   POST /api/tournaments/:id/resume       – resume an unfinished nations league with profile check (#26)
  */
@@ -54,6 +54,11 @@ router.get('/schedule', requireOrganizer, async (_req, res) => {
 router.post('/schedule', requireOrganizer, async (req, res) => {
     const validated = T.validateScheduleRequest(req.body);
     if (!validated.ok) return res.status(400).json({ error: validated.error });
+    if (req.body && req.body.kiOpponents !== undefined) {
+        const kiCheck = T.validateKiOpponents(req.body.kiOpponents);
+        if (!kiCheck.ok) return res.status(400).json({ error: kiCheck.error });
+        validated.options.kiOpponents = kiCheck.value;
+    }
     try {
         await scheduler.configure(validated.action, validated.options, req.user.username);
         const s = await scheduler.status();
