@@ -23,6 +23,7 @@ const { Op } = require('sequelize');
 const { AsyncGame, Setting, User, sequelize } = require('../models');
 const { version } = require('../engine-adapter');
 const { botBlockedReason } = require('../utils/bots');
+const { rateArenaGames, DEFAULT_ANCHOR_ID, DEFAULT_ANCHOR_RATING } = require('../utils/arena-rating');
 const serverState = require('../utils/serverState');
 const { fail } = require('../utils/errors');
 
@@ -76,12 +77,15 @@ async function configure(body, by) {
 
 const ofVersion = rules => sequelize.where(sequelize.literal("data->>'engine'"), rules);
 
-/** The booked ladder games of one game version, oldest first: who played whom (selectMatchups). */
-async function bookedGames(rules) {
+/** The booked ladder games of one game version, oldest first: who played whom (selectMatchups) and rating inputs. */
+async function bookedGames(rules, includeSeats = false) {
+    const attributes = ['status', 'participantIds',
+        [sequelize.literal("jsonb_build_object('gameId', data->'result'->'gameId', 'winners', data->'result'->'winners')"), 'result']];
+    if (includeSeats) attributes.push([sequelize.literal("data->'seats'"), 'seats']);
     return AsyncGame.findAll({
         where: { arenaLadder: true, status: 'finished', [Op.and]: [ofVersion(rules),
             sequelize.literal("data->'result'->>'gameId' IS NOT NULL")] },
-        attributes: ['status', 'participantIds', [sequelize.literal("jsonb_build_object('gameId', data->'result'->'gameId')"), 'result']],
+        attributes,
         order: [['createdAt', 'ASC'], ['id', 'ASC']], raw: true,
     });
 }
@@ -213,7 +217,7 @@ function start() {
 }
 
 /** The standings over the games of one game version: every bot that played, the best score rate first. */
-function standingsOf(field) {
+function standingsOf(field, options) {
     const scores = new Map();
     for (const game of field) for (const { userId, name } of game.seats) {
         if (!userId) continue;
@@ -228,8 +232,16 @@ function standingsOf(field) {
         if (draw) score.draws++;
         else if (win) score.wins++;
     }
-    return rank([...scores.values()]);
+    const rows = rank([...scores.values()]);
+    if (options && options.includeRatings) {
+        const byName = new Map(rateArenaGames(field, options).standings.map(r => [r.name, r.rating]));
+        return rows.map(r => ({ ...r, arenaRating: byName.get(r.name) ?? null }));
+    }
+    return rows;
 }
+
+/** Dedicated Bradley-Terry arena ratings for a set of games (never modifies User.mmr). */
+const ratingsOf = (field, options) => rateArenaGames(field, options);
 
 /** One winner wins, more than one is a draw (for the bots that played to the end). */
 const outcome = (winners, name) => ({ draw: winners.length !== 1, win: winners.length === 1 && winners.includes(name) });
@@ -302,4 +314,26 @@ async function report(requestedVersion) {
     return { version: rules, editions: cache.editions, standings, games };
 }
 
-module.exports = { settings, configure, status, seen, start, tick, report, enter, book, changed, selectMatchups, standingsOf };
+/** Dedicated Bradley-Terry arena ratings report for a game version (separate from User.mmr). */
+async function ratingsReport(requestedVersion, options = {}) {
+    if (!reportCache || Date.now() - reportCache.at > REPORT_CACHE_MS) {
+        const at = Date.now();
+        const rows = await sequelize.query('SELECT DISTINCT version FROM arena_standings', { type: sequelize.QueryTypes.SELECT });
+        reportCache = { at, editions: [...new Set([version(), ...rows.map(r => r.version)])].sort(newestFirst), byVersion: new Map() };
+    }
+    const rules = reportCache.editions.includes(requestedVersion) ? requestedVersion : version();
+    const games = await bookedGames(rules, true);
+    const rated = rateArenaGames(games, options);
+    return {
+        version: rules,
+        editions: reportCache.editions,
+        anchorId: options.anchorId ?? DEFAULT_ANCHOR_ID,
+        anchorRating: options.anchorRating ?? DEFAULT_ANCHOR_RATING,
+        anchoredTo: rated.anchoredTo,
+        converged: rated.converged,
+        iterations: rated.iterations,
+        standings: rated.standings,
+    };
+}
+
+module.exports = { settings, configure, status, seen, start, tick, report, ratingsReport, enter, book, changed, selectMatchups, standingsOf, ratingsOf };
