@@ -164,7 +164,10 @@ function resolveCiv(g, civ, taken) {
  * Returns { g } or { error }. Fixed maps start right away – the host plays turn 1.
  */
 function create(host, opts) {
-    if (!engine.ensureEngineLoaded()) return fail('engine_not_ready');
+    const pinnedVersion = opts && opts.arena === true && typeof opts.engineVersion === 'string'
+        ? opts.engineVersion : null;
+    const eng = pinnedVersion ? engine.forVersion(pinnedVersion) : engine;
+    if (!eng.ensureEngineLoaded()) return fail('engine_not_ready');
     const raw = (opts && opts.config) || {};
     const config = {
         mapKey: mapKeyOf(raw.mapKey),
@@ -176,21 +179,22 @@ function create(host, opts) {
         hexTiles: raw.hexTiles === true && raw.mapKey === 'plaettchen',
         expCivs: raw.expCivs === true,        // experimental nations (v111) – checked below with the map
         // older clients still send a bot difficulty – kiLevelFor maps it
-        difficulty: engine.kiLevelFor(raw.difficulty),
+        difficulty: eng.kiLevelFor(raw.difficulty),
         ranked: !!raw.ranked,
         isPublic: !!raw.isPublic,
         // time per turn in days (F19); setup keeps 7 days to find players
         turnDays: TURN_DAYS.includes(raw.turnDays) ? raw.turnDays : 7,
         seed: Math.floor(Math.random() * 2 ** 31),
     };
+    const engVersion = eng.version();
     // Ranked: KI on the hardest level (as in live lobbies)
-    if (config.ranked) config.difficulty = kiLevels()[kiLevels().length - 1].k;
-    if (config.mapKey === 'marathon' && !engine.marathonAvailable())
+    if (config.ranked) config.difficulty = eng.engineConst('KI_LEVELS')[eng.engineConst('KI_LEVELS').length - 1].k;
+    if (config.mapKey === 'marathon' && !eng.marathonAvailable())
         return fail('no_marathon');
     // Custom map (the host's map library, or loaded by its code): its start points take any
     // nation, as many empires as it has start points. Only the checked, clean copy is stored.
     if (config.mapKey === 'eigene') {
-        const r = engine.checkCustomMap(raw.customMap);
+        const r = eng.checkCustomMap(raw.customMap);
         if (r.error) return fail('custom_map', r.error);
         config.customMap = r.map;
     }
@@ -203,7 +207,7 @@ function create(host, opts) {
         ki = total - h;
     }
     if (!Number.isInteger(ki) || ki < 0) ki = 0;
-    const lim = limitsOf(null, config.mapKey, config.customMap);
+    const lim = limitsOf({ engine: engVersion }, config.mapKey, config.customMap);
     const cErr = countError(lim, total);
     if (cErr) return cErr;
     const rErr = config.ranked && rankedError(config.mapKey, total);
@@ -231,7 +235,7 @@ function create(host, opts) {
     if (host.isBot) config.hostBotOwnerId = host.ownerId || null;
 
     const g = {
-        engine: engine.version(),           // played with this engine version to the end
+        engine: engVersion,                 // played with this engine version to the end
         hostUserId: host.id, status: 'setup', config,
         seats: [], invites: [], pre: null, hold: false, state: null, result: null,
     };
@@ -653,23 +657,47 @@ function finishPlacement(g) {
     startGame(g);
 }
 
+const LADDER_MAP_KEYS = ['plaettchen', '0'];
+const ladderEngineVersions = () => [engine.version(), ...engine.OLD_VERSIONS];
+
 /**
- * A game of the bot ladder (async/ladder.js): two bot accounts on the tile map, nations and turn
- * order random. Only the server creates it; both bots start by placing their start tiles.
+ * A game of the bot ladder (async/ladder.js): two bot accounts on the configured map and rule
+ * variants, nations and turn order random. Only the server creates it.
  */
-function createLadderGame(a, b, { ranked = false, turnDays = 1 } = {}) {
+function createLadderGame(a, b, { ranked = false, turnDays = 1, mapKey = 'plaettchen',
+    wonders = false, events = false, marathon = false, hexTiles = false, engineVersion = null } = {}) {
     if (!a.isBot || !b.isBot || a.id === b.id) return fail('arena_needs_two_bots');
+    if (!LADDER_MAP_KEYS.includes(mapKey)) return { error: 'Ungültige Karte für die Arena.' };
+    if (engineVersion !== null && !ladderEngineVersions().includes(engineVersion))
+        return { error: 'Unbekannte Engine-Version für die Arena.' };
+    const effectiveMapKey = marathon ? 'marathon' : mapKey;
+    const effectiveRanked = effectiveMapKey === 'plaettchen' ? !!ranked : false;
+    const isMarathonMap = effectiveMapKey === 'marathon';
     const made = create(a, {
         arena: true,
-        config: { mapKey: 'plaettchen', playerCount: 2, kiCount: 0, civMode: 'random',
-            turnOrder: 'random', ranked, isPublic: true, turnDays },
+        engineVersion,
+        config: {
+            mapKey: effectiveMapKey,
+            playerCount: isMarathonMap ? 4 : 2,
+            kiCount: isMarathonMap ? 2 : 0,
+            civMode: 'random',
+            turnOrder: 'random',
+            ranked: effectiveRanked,
+            isPublic: true,
+            turnDays,
+            wonders: !!wonders,
+            events: !!events,
+            hexTiles: !!hexTiles && effectiveMapKey === 'plaettchen',
+        },
     });
     if (made.error) return made;
     const { g } = made;
     g.config.arenaLadder = true;
     const joinError = join(g, b, {});
     if (joinError) return joinError;
-    if (g.status !== 'placement') return fail('arena_needs_tile_map');
+    const expectedStatus = effectiveMapKey === 'plaettchen' ? 'placement'
+        : effectiveMapKey === 'marathon' ? 'draft' : 'playing';
+    if (g.status !== expectedStatus) return { error: `Die Arena hat unerwarteten Status "${g.status}" erreicht.` };
     return { g };
 }
 

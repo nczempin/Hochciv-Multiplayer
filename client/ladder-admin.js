@@ -18,6 +18,12 @@ window.HC_LADDER_ADMIN = {
                 avoidRematches: fields.avoidRematches.checked, sameOwnerRanked: fields.sameOwnerRanked.checked,
                 pairingIntervalSeconds: fields.pairingIntervalSeconds.valueAsNumber, placement: fields.placement.value,
                 recentGamesLimit: fields.recentGamesLimit.valueAsNumber,
+                mapKey: fields.mapKey ? fields.mapKey.value : 'plaettchen',
+                wonders: fields.wonders ? fields.wonders.checked : false,
+                events: fields.events ? fields.events.checked : false,
+                marathon: fields.marathon ? fields.marathon.checked : false,
+                hexTiles: fields.hexTiles ? fields.hexTiles.checked : false,
+                engineVersion: fields.engineVersion ? (fields.engineVersion.value || null) : null,
             };
         }
         function warnUnsaved(event) {
@@ -58,6 +64,23 @@ window.HC_LADDER_ADMIN = {
                 fields.pairingIntervalSeconds.value = settings.pairingIntervalSeconds;
                 fields.placement.value = settings.placement;
                 fields.recentGamesLimit.value = settings.recentGamesLimit;
+                if (fields.mapKey) fields.mapKey.value = settings.mapKey || 'plaettchen';
+                if (fields.wonders) fields.wonders.checked = Boolean(settings.wonders);
+                if (fields.events) fields.events.checked = Boolean(settings.events);
+                if (fields.marathon) fields.marathon.checked = Boolean(settings.marathon);
+                if (fields.hexTiles) fields.hexTiles.checked = Boolean(settings.hexTiles);
+                if (fields.engineVersion) {
+                    const select = fields.engineVersion;
+                    const versions = Array.isArray(settings.availableEngineVersions) ? settings.availableEngineVersions : [];
+                    while (select.options.length > 1) select.remove(1);
+                    for (const v of versions) {
+                        const opt = document.createElement('option');
+                        opt.value = v;
+                        opt.textContent = v;
+                        select.appendChild(opt);
+                    }
+                    select.value = settings.engineVersion || '';
+                }
                 showSaved(settings);
                 lock(!settings.canManage);
             } catch (_) {

@@ -21,14 +21,18 @@
  */
 const { Op } = require('sequelize');
 const { AsyncGame, Setting, User, sequelize } = require('../models');
-const { version } = require('../engine-adapter');
+const { version, OLD_VERSIONS } = require('../engine-adapter');
 const { botBlockedReason } = require('../utils/bots');
 const serverState = require('../utils/serverState');
 const { fail } = require('../utils/errors');
 
 const key = 'arena-correspondence-ladder';
+const MAP_KEYS = ['plaettchen', '0'];
+const availableEngineVersions = () => [version(), ...OLD_VERSIONS];
 const defaults = { enabled: false, turnDays: 3, avoidRematches: true, sameOwnerRanked: false,
-    pairingIntervalSeconds: 15, placement: 'leaderboard', recentGamesLimit: 30 };
+    pairingIntervalSeconds: 15, placement: 'leaderboard', recentGamesLimit: 30,
+    mapKey: 'plaettchen', wonders: false, events: false, marathon: false, hexTiles: false,
+    engineVersion: null };
 const enrolled = { accountType: 'bot', arenaLadderOptIn: true };
 const REPORT_CACHE_MS = 60 * 1000;
 const closedStatuses = ['finished', 'cancelled'];
@@ -55,19 +59,30 @@ async function settings() {
 /** @returns the stored settings, or { error } */
 async function configure(body, by) {
     const { enabled, turnDays, avoidRematches, sameOwnerRanked, pairingIntervalSeconds, placement,
-        recentGamesLimit } = body || {};
+        recentGamesLimit, mapKey, wonders, events, marathon, hexTiles, engineVersion } = body || {};
+    const validVersions = availableEngineVersions();
     if (!TURN_DAYS.includes(turnDays) || [enabled, avoidRematches, sameOwnerRanked].some(v => typeof v !== 'boolean')
         || (pairingIntervalSeconds !== undefined && (!Number.isInteger(pairingIntervalSeconds)
             || pairingIntervalSeconds < 5 || pairingIntervalSeconds > 300))
         || (placement !== undefined && !['leaderboard', 'main-menu'].includes(placement))
-        || (recentGamesLimit !== undefined && (!Number.isSafeInteger(recentGamesLimit) || recentGamesLimit < 1))) {
+        || (recentGamesLimit !== undefined && (!Number.isSafeInteger(recentGamesLimit) || recentGamesLimit < 1))
+        || (mapKey !== undefined && !MAP_KEYS.includes(mapKey))
+        || [wonders, events, marathon, hexTiles].some(v => v !== undefined && typeof v !== 'boolean')
+        || (engineVersion !== undefined && engineVersion !== null
+            && (typeof engineVersion !== 'string' || !validVersions.includes(engineVersion)))) {
         return fail('invalid_value');
     }
     const saved = await settings();
     const options = { enabled, turnDays, avoidRematches, sameOwnerRanked,
         pairingIntervalSeconds: pairingIntervalSeconds ?? saved.pairingIntervalSeconds,
         placement: placement ?? saved.placement,
-        recentGamesLimit: recentGamesLimit ?? saved.recentGamesLimit };
+        recentGamesLimit: recentGamesLimit ?? saved.recentGamesLimit,
+        mapKey: mapKey ?? saved.mapKey,
+        wonders: wonders ?? saved.wonders,
+        events: events ?? saved.events,
+        marathon: marathon ?? saved.marathon,
+        hexTiles: hexTiles ?? saved.hexTiles,
+        engineVersion: engineVersion !== undefined ? engineVersion : saved.engineVersion };
     await Setting.upsert({ key, value: JSON.stringify(options), updatedBy: by || null });
     schedule(options.pairingIntervalSeconds);
     changed();
@@ -130,9 +145,30 @@ async function availableBots(ids, ladderActive) {
         && !botBlockedReason(bot, byId.get(bot.ownerId)));
 }
 
+/**
+ * Whether a bot advertises support for the rule options of a ladder game.
+ * Bots without explicit capability metadata default to basic capabilities
+ * (no pre-phases such as Marathon draft).
+ */
+function eligibleForRules(bot, options = {}) {
+    if (!bot) return false;
+    const raw = bot.capabilities ?? bot.arenaCapabilities;
+    const caps = Array.isArray(raw) ? new Set(raw)
+        : raw instanceof Set ? raw
+        : (raw && typeof raw === 'object') ? raw
+        : null;
+    const supports = flag => {
+        if (!caps) return false;
+        if (caps instanceof Set) return caps.has(flag);
+        return caps[flag] === true;
+    };
+    if (options.marathon && !supports('marathon')) return false;
+    return true;
+}
+
 async function status() {
-    const [optedIn, active] = await Promise.all([User.count({ where: enrolled }), activeLadderGames()]);
-    const ready = await availableBots(presentBotIds(), active);
+    const [optedIn, active, options] = await Promise.all([User.count({ where: enrolled }), activeLadderGames(), settings()]);
+    const ready = (await availableBots(presentBotIds(), active)).filter(bot => eligibleForRules(bot, options));
     return { optedIn, available: ready.length, activeGames: active.length, lastCheckAt };
 }
 
@@ -182,13 +218,22 @@ async function tick() {
         lastCheckAt = new Date().toISOString();
         const ids = presentBotIds();
         if (ids.length < 2) return;
-        const ready = await availableBots(ids, await activeLadderGames());
+        const ready = (await availableBots(ids, await activeLadderGames())).filter(bot => eligibleForRules(bot, options));
         if (ready.length < 2) return;
         const service = require('./service');
-        const rules = version();              // ladder games are played with the current game version
+        const rules = options.engineVersion || version(); // pinned engine version, or current server version
         for (const [a, b] of selectMatchups(ready, await bookedGames(rules), options.avoidRematches)) {
             const ranked = a.ownerId !== b.ownerId || options.sameOwnerRanked;
-            const result = await service.createLadderGame(a, b, { ranked, turnDays: options.turnDays });
+            const result = await service.createLadderGame(a, b, {
+                ranked,
+                turnDays: options.turnDays,
+                mapKey: options.mapKey,
+                wonders: options.wonders,
+                events: options.events,
+                marathon: options.marathon,
+                hexTiles: options.hexTiles,
+                engineVersion: options.engineVersion,
+            });
             if (result.error) console.error('[Ladder]', result.error);
             else console.log(`[Ladder] ${a.username} – ${b.username}: game ${result.id}`);
         }
@@ -302,4 +347,5 @@ async function report(requestedVersion) {
     return { version: rules, editions: cache.editions, standings, games };
 }
 
-module.exports = { settings, configure, status, seen, start, tick, report, enter, book, changed, selectMatchups, standingsOf };
+module.exports = { settings, configure, status, seen, start, tick, report, enter, book, changed,
+    selectMatchups, standingsOf, eligibleForRules, availableEngineVersions, MAP_KEYS };

@@ -22,7 +22,16 @@ router.use((req, res, next) => {
 });
 
 router.get('/', async (req, res) => {
-    res.json({ ...await Ladder.settings(), canManage: res.locals.canManageLadder });
+    try {
+        res.json({
+            ...await Ladder.settings(),
+            availableEngineVersions: Ladder.availableEngineVersions(),
+            canManage: res.locals.canManageLadder,
+        });
+    } catch (err) {
+        console.error('[Ladder]', err);
+        res.status(500).json(fail('server_error'));
+    }
 });
 
 router.get('/status', async (req, res) => {
