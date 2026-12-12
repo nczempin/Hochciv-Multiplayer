@@ -1359,7 +1359,7 @@ function beginTurn(S) {
       (canFeed(p) ? T(' – die Bevölkerung kann aus Wissenschaft/Münzen versorgt werden.')
         : T(' – Nahrung bleibt bei 0.')));
   if (p.kind !== 'bot')
-    log(S, 'info', T('Einkommen: %s Wissenschaft, %s Nahrung, %s Münzen.', p.res.sci, p.res.food, p.res.coins));
+    log(S, 'info', T('Einkommen: %s Wissenschaft, %s Nahrung, %s Münzen, %s Macht.', p.res.sci, p.res.food, p.res.coins, p.power));
   // Startausgleich (v85): im allerersten Zug Münzen je nach Platz in der Zugfolge
   const ausgleich = startBonus(S, S.cur);
   if (ausgleich) {

@@ -375,7 +375,7 @@ function applyWonderEffect(S, pi, city, w) {
       break;
     case 'pentagon':
       p.power += 15;
-      log(S, 'act', T('%s: +15 Macht (Das Pentagon).', civOf(p).n), 'sonst');     // geschenkt, nicht gekauft
+      log(S, 'act', T('%s: +15 Macht (Das Pentagon) → %s.', civOf(p).n, p.power), 'sonst');     // geschenkt, nicht gekauft
       break;
     case 'taj':
       p.doubleIncome = S.round + 1;
