@@ -690,8 +690,8 @@ async function create(user, body, internal) {
     // the bots of one owner together (utils/account-limits.js)
     const tooMany = await Limits.gamesAllowed(user, { create: true });
     if (tooMany) return tooMany;
-    // arena: only createLadderGame (the bot ladder) sets it, never a request
-    const opts = Object.assign({}, body || {}, { challenge: internal && internal.challenge || undefined, seed: internal && internal.seed || undefined, arena: undefined });
+    // arena / arenaKi: only createLadderGame / createLadderKiGame (the bot ladder) set them, never a request
+    const opts = Object.assign({}, body || {}, { challenge: internal && internal.challenge || undefined, seed: internal && internal.seed || undefined, arena: undefined, arenaKi: undefined });
     const made = L.create(userOf(user), opts);
     if (made.error) return made;
     const { g } = made;
@@ -723,6 +723,23 @@ async function createLadderGame(a, b, options) {
     cacheCreated(g);
     notify(L.waitingOn(g).userIds, { type: 'turn', gameId: g.id,
         subject: 'Du bist am Zug', text: 'Lege dein Startplättchen in deinem Korrespondenzspiel.' });
+    return { id: g.id };
+}
+
+/** The bot ladder (async/ladder.js): a game between one bot account and one KI seat. */
+async function createLadderKiGame(bot, difficulty, options) {
+    const made = L.createLadderKiGame(userOf(bot), difficulty, options);
+    if (made.error) return made;
+    const { g } = made;
+    g.joinCode = await generateJoinCode();
+    g.waitSince = Date.now();
+    g.reminded = false;
+    const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: bot.id }, rowFields(g)));
+    g.id = row.id;
+    await require('./ladder').enter(g).catch(err => console.error('[Ladder] Standings row:', err.message));
+    cacheCreated(g);
+    notify(L.waitingOn(g).userIds, { type: 'turn', gameId: g.id,
+        subject: 'Du bist am Zug', text: 'Lege dein Startplättchen in deinem Rundenspiel.' });
     return { id: g.id };
 }
 
@@ -1353,7 +1370,7 @@ function evict(id) {
 }
 
 module.exports = {
-    init, evict, flushAll, create, createLadderGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, place, draftPick, civDraftPick, chat, report, resign,
+    init, evict, flushAll, create, createLadderGame, createLadderKiGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, place, draftPick, civDraftPick, chat, report, resign,
     setNotifyEmail, setNotifyDiscord, sweep, room, removeUser, purgeEndedChats,
     ACTIVE, MAX_ACTIVE_PER_USER,
     processResult,      // for tests/score
