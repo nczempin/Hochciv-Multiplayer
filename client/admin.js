@@ -285,7 +285,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    const ROLE_NAMES = { user: tx('User'), botcreator: tx('Bot-Ersteller'), reviewadmin: tx('Review Admin'), admin: 'Admin', superadmin: tx('Super Admin') };
+    const ROLE_NAMES = { user: tx('User'), botcreator: tx('Bot-Ersteller'), 'arena-director': tx('Arena-Director'), reviewadmin: tx('Review Admin'), admin: 'Admin', superadmin: tx('Super Admin') };
     function drawUsers() {
         const users = adminUsers;
         document.getElementById('admin-users-total').textContent = `(${adminUsersTotal})`;
@@ -308,6 +308,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <select onchange="adminChangeRole('${id}', this.value)" style="padding:4px 6px; font-size:13px;">
                         <option value="user" ${u.role === 'user' ? 'selected' : ''}>${tx('User')}</option>
                         <option value="botcreator" ${u.role === 'botcreator' ? 'selected' : ''}>${tx('Bot-Ersteller')}</option>
+                        <option value="arena-director" ${u.role === 'arena-director' ? 'selected' : ''}>${tx('Arena-Director')}</option>
                         <option value="reviewadmin" ${u.role === 'reviewadmin' ? 'selected' : ''}>${tx('Review Admin')}</option>
                         <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
                         <option value="superadmin" ${u.role === 'superadmin' ? 'selected' : ''}>${tx('Super Admin')}</option>

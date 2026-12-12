@@ -7,6 +7,7 @@
  *   admin.super         privileged accounts, superadmin routes, Grafana 'Admin'          superadmin
  *   admin.personalData  unmasked e-mails, other users' second factors          admin, superadmin
  *   bots.create         own bots (bot accounts never – utils/bots.js)  botcreator, admin, superadmin
+ *   ladder.manage       manage arena / ladder settings                 arena-director, admin, superadmin
  *
  * The review admin (admin.view without admin.manage) sees everything and changes nothing.
  * The client gets the list in /api/auth/me (utils/auth.js userJson) to hide buttons only – the
@@ -14,7 +15,7 @@
  */
 const { fail } = require('./errors');
 
-const ROLES = ['user', 'botcreator', 'reviewadmin', 'admin', 'superadmin'];
+const ROLES = ['user', 'botcreator', 'arena-director', 'reviewadmin', 'admin', 'superadmin'];
 
 const CAPABILITIES = {
     'admin.view': ['admin', 'superadmin', 'reviewadmin'],
@@ -22,6 +23,7 @@ const CAPABILITIES = {
     'admin.super': ['superadmin'],
     'admin.personalData': ['admin', 'superadmin'],
     'bots.create': ['botcreator', 'admin', 'superadmin'],
+    'ladder.manage': ['arena-director', 'admin', 'superadmin'],
 };
 
 /** May a user with `role` do `cap`? (Unknown capabilities: never.) */

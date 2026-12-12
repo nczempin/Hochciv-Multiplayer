@@ -1293,6 +1293,7 @@
         'Rundruf': 'Broadcast',
         'Gesperrt': 'Banned',
         'Super Admin': 'Super admin',
+        'Arena-Director': 'Arena director',
         'Review Admin': 'Review admin',
         'Gespeichert – leer lassen, um es zu behalten': 'Stored – leave empty to keep it',
         'Nicht gesetzt': 'Not set',
