@@ -41,6 +41,7 @@ function botJson(bot, owner) {
         username: bot.username,
         description: bot.botDescription,
         arenaLadderOptIn: bot.arenaLadderOptIn,
+        arenaOptIn: bot.arenaOptIn,
         mmr: bot.mmr,
         gamesPlayed: bot.gamesPlayed,
         createdAt: bot.createdAt,
@@ -135,6 +136,20 @@ router.post('/:id/description', rateLimit, async (req, res) => {
         res.json({ description });
     } catch (err) {
         console.error('[Bots] Description', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
+});
+
+// Live repeating round-robin tournaments (utils/tournament-scheduler.js): the owner opts the bot in or out
+router.post('/:id/arena-opt-in', rateLimit, async (req, res) => {
+    const optedIn = req.body?.arenaOptIn;
+    if (typeof optedIn !== 'boolean') return res.status(400).json({ error: 'Ungültige Aktion.' });
+    try {
+        const [updated] = await User.update({ arenaOptIn: optedIn }, { where: managedBotWhere(req) });
+        if (!updated) return res.status(404).json({ error: 'Bot nicht gefunden.' });
+        res.json({ arenaOptIn: optedIn });
+    } catch (err) {
+        console.error('[Bots] Arena opt-in', err);
         res.status(500).json({ error: 'Serverfehler' });
     }
 });
