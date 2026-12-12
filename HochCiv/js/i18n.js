@@ -850,6 +850,10 @@ const UI_EN = {
     'Starting point %s is still missing.',
   'Start %s':
     'Start %s',
+  'Start %s%s (%s): Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.':
+    'Start %s%s (%s): power %s, income %s science, %s food, %s coins.',
+  'Start %s%s: Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.':
+    'Start %s%s: power %s, income %s science, %s food, %s coins.',
   'Spielbar: %s × %s Felder, bis %s Reiche%s.':
     'Playable: %s × %s tiles, up to %s empires%s.',
   ', Marathonregeln':
