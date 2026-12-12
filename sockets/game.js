@@ -14,6 +14,7 @@ const Scenes = require('../utils/scenes');
 const Resign = require('../utils/resign');
 const CivDraft = require('../utils/civdraft');
 const BotFilter = require('../utils/botfilter');
+const Batch = require('../utils/batch');
 
 /* Turn timer (host setting gameConfig.turnTime, in seconds; 0 = no limit). When the time is up
    the turn ends as the player left it (player feedback: the KI must not change what they did in
@@ -404,6 +405,96 @@ module.exports = function registerHandlers(io) {
             broadcastState(io, session);
             checkGameOver(io, session);
         });
+
+        // ── Batch game actions (action chain) ────────────────────────────────
+        const handleBatchActions = (data, ack) => {
+            const receivedAt = Date.now();
+            if (!bound()) return ack({ ok: false, error: 'Nicht verbunden.', applied: 0, receivedAt });
+            if (session.status !== 'playing')
+                return ack({ ok: false, error: 'Spiel läuft nicht.', applied: 0, receivedAt });
+            if (!session.state)
+                return ack({ ok: false, error: 'Spielstatus fehlt.', applied: 0, receivedAt });
+
+            const batch = Batch.validateBatch(data.actions);
+            if (batch.error) return ack({ ok: false, error: batch.error, applied: 0, receivedAt });
+
+            const finalIndex = engine.stateIndexOf(session.state, myIndex(), me);
+            const tInfo = turnInfo(session);
+            const leftMs = tInfo && tInfo.left != null ? tInfo.left : null;
+            const totalMs = tInfo && tInfo.total != null ? tInfo.total : null;
+            const withLeft = leftMs != null ? { leftMs } : {};
+
+            if (me.resigned) return ack({ ok: false, error: 'Du hast aufgegeben.', applied: 0, receivedAt, ...withLeft });
+            if (session.paused) return ack({ ok: false, error: 'Das Spiel ist pausiert.', applied: 0, receivedAt, ...withLeft });
+            if (session.converting) return ack({ ok: false, error: 'Das Spiel wird gerade als Rundenspiel fortgesetzt.', applied: 0, receivedAt, ...withLeft });
+            if (session.state.cur !== finalIndex)
+                return ack({ ok: false, error: 'Du bist nicht am Zug.', applied: 0, receivedAt, ...withLeft });
+
+            const roundBefore = session.state.round;
+            const curBefore = session.state.cur;
+            const turnKey = `${roundBefore}:${curBefore}`;
+            const tc = session.turnClock && session.turnClock.key === turnKey ? session.turnClock : null;
+            const turnStartedAt = tc && typeof tc.startedAt === 'number' ? tc.startedAt : undefined;
+            const fromLogSeq = Number.isInteger(session.state.logSeq) ? session.state.logSeq : null;
+
+            engine.attachScenes(session.state, session);      // what everybody sees played (utils/scenes.js)
+            let applied = 0;
+            let err = null;
+            let errorIndex = null;
+
+            for (let i = 0; i < batch.actions.length; i++) {
+                if (i > 0) {
+                    if (session.state.over) { err = 'Das Spiel ist vorbei.'; errorIndex = i; break; }
+                    if (session.state.cur !== finalIndex) { err = 'Du bist nicht am Zug.'; errorIndex = i; break; }
+                }
+                const norm = Batch.normalizeItem(batch.actions[i]);
+                if (norm.error) { err = norm.error; errorIndex = i; break; }
+                const actionErr = engine.applyAction(session.state, finalIndex, norm.type, norm.params, () => {
+                    broadcastState(io, session);
+                    checkGameOver(io, session);
+                });
+                if (actionErr) { err = actionErr; errorIndex = i; break; }
+                applied++;
+            }
+
+            if (applied > 0) {
+                Batch.recordBatch(session.state, {
+                    pi: finalIndex,
+                    round: roundBefore,
+                    cur: curBefore,
+                    count: applied,
+                    submittedAt: receivedAt,
+                    turnStartedAt,
+                    leftMs,
+                    totalMs,
+                    ok: !err,
+                    errorIndex,
+                    fromLogSeq,
+                    logSeq: Number.isInteger(session.state.logSeq) ? session.state.logSeq : null,
+                });
+                sessions.recordActivity(sessionId);
+                me.missedTurns = 0;             // acting is being there (turn timer)
+                broadcastState(io, session);
+                checkGameOver(io, session);
+            }
+
+            if (err) {
+                return ack({
+                    ok: false,
+                    applied,
+                    errorIndex,
+                    error: err,
+                    receivedAt,
+                    ...withLeft,
+                    state: engine.stateForPlayer(session.state, finalIndex),
+                    rev: session.rev || 0,
+                });
+            }
+
+            ack({ ok: true, applied, receivedAt, ...withLeft });
+        };
+        on(socket, 'actions', handleBatchActions);
+        on(socket, 'game:actions', handleBatchActions);
 
         // ── Placement actions (for simultaneous plaettchen map) ─────────────────────
         on(socket, 'placement:action', (data, ack) => {
@@ -1349,9 +1440,10 @@ function updateTurnClock(session) {
     if (session.turnClock && session.turnClock.key === key) return;
     const ms = turnTimeMs(session);
     const human = !engine.isAutoPlayer(S.players[S.cur]);
+    const now = Date.now();
     // paused (F27): the new turn's time waits until the game goes on
-    session.turnClock = session.paused ? { key, deadline: null, left: ms && human ? ms : null }
-        : { key, deadline: ms && human ? Date.now() + ms : null };
+    session.turnClock = session.paused ? { key, startedAt: now, deadline: null, left: ms && human ? ms : null }
+        : { key, startedAt: now, deadline: ms && human ? now + ms : null };
 }
 
 /** For the clients: { total, left } in ms (left null: no clock running now), or null without a limit. */
