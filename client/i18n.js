@@ -547,6 +547,8 @@
         '1 gegen 1: ': '1 vs 1: ',
         ' · Ereignisse (leicht)': ' · events (easy)',
         ' · Ereignisse (hart)': ' · events (hard)',
+        'Plättchenkarte (%s Dreiecke)': 'Tile map (%s triangles)',
+        '%s Dreiecke': '%s triangles',
         'Ausgeschieden': 'Out of the game',
         'Bericht: %s': 'Report: %s',
         'Platz %s von %s': 'Rank %s of %s',
