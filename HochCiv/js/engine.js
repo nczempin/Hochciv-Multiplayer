@@ -702,6 +702,7 @@ function doResearch(S, pi, tk) {
 function applyTech(S, pi, tech, note, opts) {
   const p = S.players[pi];
   const rangeBefore = moveAllowance(S, pi);
+  const incBefore = income(S, pi);
   p.techs[tech.k] = true;
   log(S, 'act', T('%s erforscht %s (%s).', civOf(p).n, tech.n, note));
   // Die Singularität gewinnt das Spiel, egal ob bezahlt oder kostenlos (z. B. Oxford).
@@ -722,6 +723,7 @@ function applyTech(S, pi, tech, note, opts) {
   // Erste Technologie in Zeitalter+Feld → nächstes Zeitalter auswürfeln (vereinfacht: je Baum, v113),
   // seit v114 dazu jedes übersprungene
   rollAgesUpTo(S, pi, techFeld(S, tech), tech.age + 1);
+  logProjectedIncome(S, pi, incBefore);
 }
 /* Kostenlose Forschung: Griechenland-Fähigkeiten und die Wunder Bibliothek/Oxford.
    quelle beschreibt, woher der Anspruch kommt (nur für das Protokoll). */
@@ -1060,6 +1062,32 @@ function incomeBreakdown(S, pi) {
 function income(S, pi) {
   const t = incomeTotal(S, pi, null);
   return { sci: t[0], food: t[1], coins: t[2] };
+}
+function sameIncome(a, b) {
+  return a.sci === b.sci && a.food === b.food && a.coins === b.coins;
+}
+function signedDelta(n) {
+  return n > 0 ? '+' + n : n < 0 ? '−' + (-n) : '0';
+}
+/* Protokolliert das voraussichtliche Einkommen der nächsten Runde (samt aktuellem Machtwert).
+   Mit `before` wird nur geloggt, wenn sich das Einkommen tatsächlich geändert hat. */
+function logProjectedIncome(S, pi, before) {
+  const p = S.players[pi];
+  if (!p || p.dead) return null;
+  const after = income(S, pi);
+  if (before && sameIncome(before, after)) return after;
+  if (before) {
+    log(S, 'info', T('%s: Einkommen nächste Runde %s Wissenschaft (%s), %s Nahrung (%s), %s Münzen (%s), %s Macht.',
+      civOf(p).n,
+      after.sci, signedDelta(after.sci - before.sci),
+      after.food, signedDelta(after.food - before.food),
+      after.coins, signedDelta(after.coins - before.coins),
+      p.power));
+  } else {
+    log(S, 'info', T('%s: Einkommen nächste Runde %s Wissenschaft, %s Nahrung, %s Münzen, %s Macht.',
+      civOf(p).n, after.sci, after.food, after.coins, p.power));
+  }
+  return after;
 }
 /* Was eine Stadt auf diesem Feld dem Reich ab der nächsten Runde einbrächte:
    Differenz des Einkommens mit und ohne eine gedachte Stadt der Größe 1.
@@ -1731,8 +1759,10 @@ function growCity(S, pi, city, mode) {
   if (mode === 'free') {
     if (!freeGrowthAvailable(S, pi, city)) return T('Kein kostenloses Wachstum verfügbar.');
     const blocked = growBlockReason(S, pi, city); if (blocked) return blocked;
+    const incBefore = income(S, pi);
     city.pop++; city.grown = (city.grown || 0) + 1; city.freeUsed = (city.freeUsed || 0) + 1;
     log(S, 'act', T('%s: %s wächst kostenlos auf %s.', civOf(S.players[pi]).n, cityName(city), city.pop));
+    logProjectedIncome(S, pi, incBefore);
     usaBonus(S, pi);
     return null;
   }
@@ -1740,31 +1770,39 @@ function growCity(S, pi, city, mode) {
     const err = canGrowPaid(S, pi, city); if (err) return err;
     const cost = growPrice(S, pi, city);
     if (!payAll(S, pi, cost)) return 'Zu wenig Mittel.';    // zahlt alles oder nichts
+    const incBefore = income(S, pi);
     city.pop++; city.grown = (city.grown || 0) + 1;   // freeUsed bleibt: bezahltes Wachstum verbraucht das Gratis-Kontingent nicht
     log(S, 'act', T('%s: %s wächst auf %s (%s Nahrung, %s Münzen).', civOf(S.players[pi]).n, cityName(city), city.pop, cost.food, cost.coins));
+    logProjectedIncome(S, pi, incBefore);
     usaBonus(S, pi);
     return null;
   }
   const err = canGrow(S, pi, city); if (err) return err;
   const c = growCost(S, pi, city);
   if (!payAll(S, pi, c)) return 'Zu wenig Mittel.';
+  const incBefore = income(S, pi);
   city.pop++; city.grown = (city.grown || 0) + 1;
   if (c.free) city.freeUsed = (city.freeUsed || 0) + 1;
   log(S, 'act', T('%s: %s wächst auf %s', civOf(S.players[pi]).n, cityName(city), city.pop) +
     (c.free ? ' (kostenlos).' : T('(%s Nahrung, %s Münzen).', c.food, c.coins)));
+  logProjectedIncome(S, pi, incBefore);
   usaBonus(S, pi);
   return null;
 }
 /* Kostenloses Sofortwachstum aus Wundereffekten. Zählt nicht gegen das Rundenkontingent,
    respektiert aber die Nahrungsgrenze hart: es wird nur so weit gewachsen, wie möglich. */
 function growFree(S, pi, city, n, why) {
+  const incBefore = income(S, pi);
   let done = 0;
   for (let i = 0; i < n; i++) {
     if (city.noGrow === S.round) break;
     if (growthBlocked(S, pi, city)) break;
     city.pop++; done++;
   }
-  if (done) log(S, 'act', T('%s: %s wächst kostenlos um %s auf %s (%s).', civOf(S.players[pi]).n, cityName(city), done, city.pop, why));
+  if (done) {
+    log(S, 'act', T('%s: %s wächst kostenlos um %s auf %s (%s).', civOf(S.players[pi]).n, cityName(city), done, city.pop, why));
+    logProjectedIncome(S, pi, incBefore);
+  }
   else log(S, 'info', T('%s: kostenloses Wachstum (%s) nicht möglich – Nahrungsgrenze.', civOf(S.players[pi]).n, why));
   return done;
 }
@@ -2028,6 +2066,7 @@ function foundCity(S, pi, r, c) {
   const err = canFound(S, pi, r, c); if (err) return err;
   const cost = foundCost(S, pi, r, c);
   if (!pay(S, pi, 'food', cost)) return T('Zu wenig Nahrung.');
+  const incBefore = income(S, pi);
   const pop = isAbil(S.players[pi], 'siedler') ? 2 : 1;   // Russland: Städte mit 2 Bevölkerung
   const city = { id: S.nextId++, owner: pi, r, c, pop, cap: false, grown: 0, born: S.round };
   if (!S.kiSim) city.nm = nextCityName(S, pi);      // Planspiele der KI brauchen keinen Namen
@@ -2035,6 +2074,7 @@ function foundCity(S, pi, r, c) {
   if (S.bought[pi]) S.bought[pi] = claimsApart(S, pi, r, c);   // eigene Ansprüche werden Felder der Stadt (v104)
   log(S, 'act', T('%s: %s gegründet auf %s/%s (%s Nahrung, Bevölkerung %s).', civOf(S.players[pi]).n, cityName(city), r, c, cost, pop));
   claimOrphanWonders(S, pi, city);      // Wunder, die ohne Stadt auf dem Feld stehen
+  logProjectedIncome(S, pi, incBefore);
   usaBonus(S, pi);                       // USA (v111)
   return null;
 }
@@ -2153,8 +2193,10 @@ function buildRoad(S, pi, r, c, target) {
   const price = roadPrice(S, pi, r, c, target);
   if (price == null) return T('Schon vorhanden.');
   if (!pay(S, pi, 'coins', price)) return T('Zu wenig Münzen.');
+  const incBefore = income(S, pi);
   S.roads[k] = target;
   log(S, 'act', T('%s: %s auf %s/%s (%s Münzen).', civOf(p).n, target === 2 ? T('Eisenbahn') : T('Straße'), r, c, price));
+  logProjectedIncome(S, pi, incBefore);
   return null;
 }
 function hasModernTech(p) {
@@ -2180,8 +2222,10 @@ function sacrificeError(S, pi, city) {
 function sacrifice(S, pi, city) {           // Sklaverei
   const p = S.players[pi];
   const err = sacrificeError(S, pi, city); if (err) return err;
+  const incBefore = income(S, pi);
   city.pop--; city.sacrificed = S.round; p.res.coins += SLAVERY_COINS;
   log(S, 'act', T('%s: Bevölkerung in %s geopfert → +%s Münzen.', civOf(p).n, cityName(city), SLAVERY_COINS));
+  logProjectedIncome(S, pi, incBefore);
   return null;
 }
 /* Sammelaktion (v87): in jeder eigenen Stadt, in der es geht, je eine Bevölkerung opfern.
@@ -2225,9 +2269,11 @@ function claimTile(S, pi, r, c) {
     return T('Nur herrenlose Felder können beansprucht werden.');
   if (claimsLeft(S, pi) <= 0) return T('Diese Runde schon %s Felder beansprucht.', claimMax(S, pi));
   if (p.claimRound !== S.round) { p.claimRound = S.round; p.claimCount = 0; }
+  const incBefore = income(S, pi);
   p.claimCount++;
   (S.bought[pi] = S.bought[pi] || []).push(key(r, c));
   log(S, 'act', T('%s: Feld %s/%s beansprucht.', civOf(p).n, r, c));
+  logProjectedIncome(S, pi, incBefore);
   return null;
 }
 /* Chinas „Mandat des Himmels" (v111, Anweisung des Autors): einmal je Partie sofort das Einkommen
@@ -2291,11 +2337,13 @@ function copyTech(S, pi, tk, way) {
   const w = opt && (way ? opt.ways.find(x => x.k === way) : opt.ways[0]);
   if (!w) return T('Nicht kopierbar.');
   if (w.coins && !pay(S, pi, 'coins', w.coins)) return T('Zu wenig Münzen (%s nötig).', w.coins);
+  const incBefore = income(S, pi);
   (p.copied = p.copied || {})[w.k] = S.round;
   p.techs[tk] = true;
   log(S, 'act', w.coins ? T('%s: %s kopiert (%s, %s Münzen).', civOf(p).n, opt.tech.n, TECH_BY_KEY[w.k].n, w.coins)
     : T('%s: %s kopiert (Internet, gratis).', civOf(p).n, opt.tech.n), 'kopieren');
   rollAgesUpTo(S, pi, techFeld(S, opt.tech), opt.tech.age + 1);    // v114: auch übersprungene Zeitalter
+  logProjectedIncome(S, pi, incBefore);
   return null;
 }
 /* Was diesem Reich gerade GRATIS offensteht (v87, Wunsch des Autors: die Zahl an
@@ -2549,7 +2597,10 @@ function combatEntry(S, e) {
   return e;
 }
 function captureCity(S, pi, city) {
-  const p = S.players[pi], loser = S.players[city.owner];
+  const loserIdx = city.owner;
+  const p = S.players[pi], loser = S.players[loserIdx];
+  const attackerBefore = income(S, pi);
+  const loserBefore = income(S, loserIdx);
   // 2, mit Rittertum 1, mit Militärgericht 0 – Deutschland mit beiden −1: die Stadt wächst (v114)
   const loss = techZahl(p, 'eroberungsVerlust', CONQUEST_LOSS, Math.min);
   const wasCapital = city.cap;
@@ -2582,7 +2633,9 @@ function captureCity(S, pi, city) {
       log(S, 'head', T('%s erobert die Hauptstadt von %s – %s von %s Hauptstädten für den Militärsieg.',
         civOf(p).n, civOf(loser).n, capitalsTaken(p), capitalsToWin(S)));
   }
-  if (!citiesOf(S, S.players.indexOf(loser)).length) loser.dead = true;
+  if (!citiesOf(S, loserIdx).length) loser.dead = true;
+  logProjectedIncome(S, pi, attackerBefore);
+  logProjectedIncome(S, loserIdx, loserBefore);
 }
 
 /* ------------------------------------------------------------ Sieg & Zugende */
@@ -2816,6 +2869,7 @@ function foundPossible(S, pi) {
 function finishTurn(S, rec) {
   if (S.over) return S.over;
   combatPhase(S, S.cur, rec);
+  if (!S.over) logProjectedIncome(S, S.cur);
   // Der Wirtschaftssieg wird nicht am Zugende geprüft, sondern am Ende der Runde für alle
   // (checkEconomyRoundEnd, v85).
   return S.over;

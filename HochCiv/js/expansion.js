@@ -308,11 +308,13 @@ function buildWonder(S, pi, city, wk, opts) {
     if (!pay(S, pi, 'coins', cost)) return T('Zu wenig Münzen (%s nötig).', cost);
   }
   const rangeBefore = moveAllowance(S, pi);
+  const incBefore = income(S, pi);
   S.wonders.push({ k: wk, lvl: w.lvl, owner: pi, cityId: city.id, r: city.r, c: city.c });
   S.wpool[w.lvl] = poolOf(S, w.lvl).filter(k => k !== wk);
   refillPool(S, w.lvl);
   log(S, 'act', cost ? T('%s: %s gebaut in %s (Stufe %s, %s Münzen).', civOf(p).n, w.n, cityName(city), w.lvl, cost)
     : T('%s: %s gebaut in %s (Stufe %s).', civOf(p).n, w.n, cityName(city), w.lvl));
+  logProjectedIncome(S, pi, incBefore);
   // Militärlogistik: die größere Reichweite wirkt sofort, wie bei einem Reichweitensprung
   const gained = moveAllowance(S, pi) - rangeBefore;
   if (gained > 0) for (const a of armiesOf(S, pi)) a.mp += gained;

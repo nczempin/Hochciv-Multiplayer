@@ -564,6 +564,8 @@ const UI_EN = {
   'Eine kostenlose Armee wartet noch – sie kommt erst, wenn die Stadt auf %s/%s frei ist.': 'A free army is still waiting – it arrives once the city at %s/%s is clear.',
   'Einkommen: %s Wissenschaft, %s Nahrung, %s Münzen.': 'Income: %s science, %s food, %s coins.',
   'Einkommen: %s Wissenschaft, %s Nahrung, %s Münzen, %s Macht.': 'Income: %s science, %s food, %s coins, %s power.',
+  '%s: Einkommen nächste Runde %s Wissenschaft (%s), %s Nahrung (%s), %s Münzen (%s), %s Macht.': '%s: next-turn income %s science (%s), %s food (%s), %s coins (%s), %s power.',
+  '%s: Einkommen nächste Runde %s Wissenschaft, %s Nahrung, %s Münzen, %s Macht.': '%s: next-turn income %s science, %s food, %s coins, %s power.',
   'Eisenbahn noch nicht erforscht.': 'Railway not researched yet.',
   'Erdbeben: Wunder (1–%s)': 'Earthquake: wonder (1–%s)',
   'Ereignis: keines (Spalte ins Leere gewürfelt).': 'Event: none (the column die came up empty).',
