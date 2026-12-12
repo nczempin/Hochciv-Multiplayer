@@ -285,6 +285,79 @@ function abilityIdsFor(opts) {
   return civKeysFor(opts).flatMap(k => CIV_BY_KEY[k].abilities.map(a => k + ':' + a.k));
 }
 
+/* Strukturierte Definitionen für eingebaute Reichs-Fähigkeitseffekte (Issue #33).
+   Erste Migration: Venedigs „Lagunenrepublik" (venedig:basis). Die Regeln (growPrice,
+   foundSiteError, claimMax) lesen diese Effekte direkt aus den aktiven Definitionen.
+   Vorhandene Fähigkeits-IDs („civ:ability") und Spielstände bleiben unverändert. */
+const POWER_EFFECT_DEFS = {
+  'venedig:basis': {
+    id: 'venedig:basis',
+    civ: 'venedig',
+    ability: 'basis',
+    label: 'Lagunenrepublik',
+    category: 'expansion',
+    compatibleCivs: ['venedig'],
+    compatibleModes: ['standard', 'exp'],
+    requiresCiv: true,
+    effects: [
+      {
+        kind: 'alwaysActiveTech',
+        tech: 'kolonialismus',
+        stack: true,
+        claimsPerRound: VENICE_CLAIMS,
+        keepsTechResearchable: true,
+      },
+      {
+        kind: 'disableAction',
+        action: 'foundCity',
+        reason: 'Venedig gründet keine Städte.',
+      },
+      {
+        kind: 'overrideActionCost',
+        action: 'growCity',
+        cost: { food: 0, coins: 0 },
+        preservesLimits: true,
+        preservesSustainability: true,
+      },
+    ],
+  },
+};
+function powerDefs() {
+  return POWER_EFFECT_DEFS;
+}
+function powerDefById(id) {
+  return POWER_EFFECT_DEFS[id] || null;
+}
+function powerEffectsOf(p, kind) {
+  if (!p) return [];
+  const out = [];
+  for (const id of abilitiesOf(p)) {
+    const def = POWER_EFFECT_DEFS[id];
+    if (!def) continue;
+    if (def.requiresCiv && p.civ !== def.civ) continue;
+    for (const eff of def.effects) {
+      if (!kind || eff.kind === kind) out.push(eff);
+    }
+  }
+  return out;
+}
+function powerCostOverride(p, action) {
+  return powerEffectsOf(p, 'overrideActionCost').find(e => e.action === action) || null;
+}
+function powerActionDisabled(p, action) {
+  return powerEffectsOf(p, 'disableAction').find(e => e.action === action) || null;
+}
+function powerClaimMax(p, tech, baseClaims) {
+  const alwaysActive = powerEffectsOf(p, 'alwaysActiveTech').filter(e => e.tech === tech);
+  if (!alwaysActive.length) return baseClaims;
+  let total = baseClaims;
+  for (const eff of alwaysActive) {
+    const bonus = eff.claimsPerRound || 0;
+    total = eff.stack ? total + bonus : Math.max(total, bonus);
+  }
+  return total;
+}
+
 /* Machtwert: Bots haben immer ihre Gesamtbevölkerung als Macht.
    Zuschläge (Wikinger "Kriegerkultur", Zeusstatue) erhöhen den Machtwert,
    gehen aber beim Machtverlust zu Zugbeginn nicht verloren. */
@@ -1499,11 +1572,12 @@ function paidGrowthAvailable(S, pi, city) {
    oder Ereignis) damit für 0; mit den Kolonisten zusammen (Marathon) zählt das Doppelte der
    kleineren Stadt. */
 const GROW_ABIL_FACTOR = { gruenden: 2 };
-// Venedigs „Lagunenrepublik" (v111): Gründen geht nicht, Wachsen kostet nichts, beanspruchen wie Kolonialismus
+// Venedigs „Lagunenrepublik" (v111): Regeln kommen aus POWER_EFFECT_DEFS['venedig:basis']
 const isVenice = p => !!p && p.civ === 'venedig' && hasAbil(p, 'venedig', 'basis');
 function growPrice(S, pi, city) {
   const p = S.players[pi];
-  if (isVenice(p)) return { food: 0, coins: 0 };         // Venedig (v111): Wachstum kostet nichts
+  const costOv = powerCostOverride(p, 'growCity');
+  if (costOv && costOv.cost) return { food: costOv.cost.food, coins: costOv.cost.coins };
   const f = abilitiesOf(p).reduce((m, a) => Math.max(m, GROW_ABIL_FACTOR[a.slice(a.indexOf(':') + 1)] || 1), 1);
   const n = Math.max(0, city.pop - (isAbil(p, 'siedler') ? 1 : 0));   // Siedlertrecks: eine kleiner
   return {
@@ -1850,7 +1924,8 @@ function canFound(S, pi, r, c) {
   return null;
 }
 function foundSiteError(S, pi, r, c) {
-  if (isVenice(S.players[pi])) return T('Venedig gründet keine Städte.');       // v111
+  const blockedFound = powerActionDisabled(S.players[pi], 'foundCity');
+  if (blockedFound) return T(blockedFound.reason);
   const t = terrainAt(S, r, c);
   if (!t || isOff(t)) return T('Kein Feld.');
   if (!TERRAIN[t].land) return T('Nicht auf Meer.');
@@ -2052,7 +2127,8 @@ function sacrificeAll(S, pi) {
    zusammen addiert sich (Wahl des Autors: Wirkungen stapeln), Venedig mit Kolonialismus also 6. */
 function claimMax(S, pi) {
   const p = S.players[pi];
-  return (has(p, 'kolonialismus') ? COLONY_CLAIMS : 0) + (isVenice(p) ? VENICE_CLAIMS : 0);
+  const techClaims = has(p, 'kolonialismus') ? COLONY_CLAIMS : 0;
+  return powerClaimMax(p, 'kolonialismus', techClaims);
 }
 function claimsLeft(S, pi) {
   const p = S.players[pi];
