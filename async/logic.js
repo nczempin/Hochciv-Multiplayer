@@ -654,21 +654,29 @@ function finishPlacement(g) {
 }
 
 /**
- * A game of the bot ladder (async/ladder.js): two bot accounts on the tile map, nations and turn
- * order random. Only the server creates it; both bots start by placing their start tiles.
+ * A game of the bot ladder (async/ladder.js): 2–4 distinct bot accounts on the tile map, nations
+ * and turn order random. Only the server creates it; all bots start by placing their start tiles.
+ * Accepts either `(bots, options)` or the legacy `(botA, botB, options)` signature.
  */
-function createLadderGame(a, b, { ranked = false, turnDays = 1 } = {}) {
-    if (!a.isBot || !b.isBot || a.id === b.id) return fail('arena_needs_two_bots');
-    const made = create(a, {
+function createLadderGame(a, b, c) {
+    const bots = Array.isArray(a) ? a : [a, b];
+    const { ranked = false, turnDays = 1 } = (Array.isArray(a) ? b : c) || {};
+    if (bots.length < 2 || bots.length > 4) return { error: 'Die Arena braucht 2 bis 4 Spieler-Bots.' };
+    if (bots.some(bot => !bot || !bot.isBot) || new Set(bots.map(bot => bot.id)).size !== bots.length) {
+        return { error: 'Die Arena braucht verschiedene Spieler-Bots.' };
+    }
+    const made = create(bots[0], {
         arena: true,
-        config: { mapKey: 'plaettchen', playerCount: 2, kiCount: 0, civMode: 'random',
+        config: { mapKey: 'plaettchen', playerCount: bots.length, kiCount: 0, civMode: 'random',
             turnOrder: 'random', ranked, isPublic: true, turnDays },
     });
     if (made.error) return made;
     const { g } = made;
     g.config.arenaLadder = true;
-    const joinError = join(g, b, {});
-    if (joinError) return joinError;
+    for (const bot of bots.slice(1)) {
+        const joinError = join(g, bot, {});
+        if (joinError) return joinError;
+    }
     if (g.status !== 'placement') return fail('arena_needs_tile_map');
     return { g };
 }

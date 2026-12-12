@@ -17,7 +17,7 @@
  *   enter(g) / book(...) – the bots of a new ladder game get their row in arena_standings; a booked
  *                          game is counted there (in the booking's transaction)
  *   settings/configure   – { enabled, turnDays, avoidRematches, sameOwnerRanked, pairingIntervalSeconds,
- *                            placement, recentGamesLimit }
+ *                            placement, recentGamesLimit, playerCount, maxActivePerBot }
  */
 const { Op } = require('sequelize');
 const { AsyncGame, Setting, User, sequelize } = require('../models');
@@ -27,8 +27,13 @@ const serverState = require('../utils/serverState');
 const { fail } = require('../utils/errors');
 
 const key = 'arena-correspondence-ladder';
+const PLAYER_COUNTS = [2, 3, 4];
 const defaults = { enabled: false, turnDays: 3, avoidRematches: true, sameOwnerRanked: false,
-    pairingIntervalSeconds: 15, placement: 'leaderboard', recentGamesLimit: 30 };
+    pairingIntervalSeconds: 15, placement: 'leaderboard', recentGamesLimit: 30,
+    playerCount: 2, maxActivePerBot: 1 };
+const maxActiveCeiling = () => require('./service').MAX_ACTIVE_PER_USER;
+const effectiveMaxActive = (bot, maxActive = 1, ceiling = maxActiveCeiling()) =>
+    Math.max(0, Math.min(bot.maxActive ?? maxActive, maxActive, ceiling));
 const enrolled = { accountType: 'bot', arenaLadderOptIn: true };
 const REPORT_CACHE_MS = 60 * 1000;
 const closedStatuses = ['finished', 'cancelled'];
@@ -55,19 +60,24 @@ async function settings() {
 /** @returns the stored settings, or { error } */
 async function configure(body, by) {
     const { enabled, turnDays, avoidRematches, sameOwnerRanked, pairingIntervalSeconds, placement,
-        recentGamesLimit } = body || {};
+        recentGamesLimit, playerCount, maxActivePerBot } = body || {};
+    const ceiling = maxActiveCeiling();
     if (!TURN_DAYS.includes(turnDays) || [enabled, avoidRematches, sameOwnerRanked].some(v => typeof v !== 'boolean')
         || (pairingIntervalSeconds !== undefined && (!Number.isInteger(pairingIntervalSeconds)
             || pairingIntervalSeconds < 5 || pairingIntervalSeconds > 300))
         || (placement !== undefined && !['leaderboard', 'main-menu'].includes(placement))
-        || (recentGamesLimit !== undefined && (!Number.isSafeInteger(recentGamesLimit) || recentGamesLimit < 1))) {
+        || (recentGamesLimit !== undefined && (!Number.isSafeInteger(recentGamesLimit) || recentGamesLimit < 1))
+        || (playerCount !== undefined && !PLAYER_COUNTS.includes(playerCount))
+        || (maxActivePerBot !== undefined && (!Number.isInteger(maxActivePerBot) || maxActivePerBot < 1 || maxActivePerBot > ceiling))) {
         return fail('invalid_value');
     }
     const saved = await settings();
     const options = { enabled, turnDays, avoidRematches, sameOwnerRanked,
         pairingIntervalSeconds: pairingIntervalSeconds ?? saved.pairingIntervalSeconds,
         placement: placement ?? saved.placement,
-        recentGamesLimit: recentGamesLimit ?? saved.recentGamesLimit };
+        recentGamesLimit: recentGamesLimit ?? saved.recentGamesLimit,
+        playerCount: playerCount ?? saved.playerCount,
+        maxActivePerBot: maxActivePerBot ?? saved.maxActivePerBot };
     await Setting.upsert({ key, value: JSON.stringify(options), updatedBy: by || null });
     schedule(options.pairingIntervalSeconds);
     changed();
@@ -102,7 +112,7 @@ async function latestGames(rules, limit) {
 function activeLadderGames() {
     return AsyncGame.findAll({
         where: { arenaLadder: true, status: { [Op.notIn]: closedStatuses } },
-        attributes: ['participantIds'],
+        attributes: ['status', 'participantIds'],
         raw: true,
     });
 }
@@ -113,7 +123,7 @@ function presentBotIds() {
     return [...presence.keys()];
 }
 
-async function availableBots(ids, ladderActive) {
+async function availableBots(ids, ladderActive, maxActivePerBot = defaults.maxActivePerBot) {
     if (!ids.length) return [];
     const service = require('./service');
     const [bots, active] = await Promise.all([
@@ -121,53 +131,111 @@ async function availableBots(ids, ladderActive) {
         AsyncGame.findAll({ where: { status: service.ACTIVE, participantIds: { [Op.overlap]: ids } },
             attributes: ['participantIds'], raw: true }),
     ]);
-    const busy = new Set(ladderActive.flatMap(game => game.participantIds));
+    const ladderCount = new Map();
+    for (const game of ladderActive) for (const id of game.participantIds) ladderCount.set(id, (ladderCount.get(id) || 0) + 1);
     const total = new Map();
     for (const game of active) for (const id of game.participantIds) total.set(id, (total.get(id) || 0) + 1);
     const owners = await User.findAll({ where: { id: bots.map(bot => bot.ownerId).filter(Boolean) } });
     const byId = new Map(owners.map(owner => [owner.id, owner]));
-    return bots.filter(bot => !busy.has(bot.id) && (total.get(bot.id) || 0) < service.MAX_ACTIVE_PER_USER
-        && !botBlockedReason(bot, byId.get(bot.ownerId)));
+    return bots.filter(bot => {
+        const cap = effectiveMaxActive(bot, maxActivePerBot, service.MAX_ACTIVE_PER_USER);
+        return (ladderCount.get(bot.id) || 0) < cap
+            && (total.get(bot.id) || 0) < service.MAX_ACTIVE_PER_USER
+            && !botBlockedReason(bot, byId.get(bot.ownerId));
+    });
 }
 
 async function status() {
-    const [optedIn, active] = await Promise.all([User.count({ where: enrolled }), activeLadderGames()]);
-    const ready = await availableBots(presentBotIds(), active);
+    const [optedIn, active, options] = await Promise.all([User.count({ where: enrolled }), activeLadderGames(), settings()]);
+    const ready = await availableBots(presentBotIds(), active, options.maxActivePerBot);
     return { optedIn, available: ready.length, activeGames: active.length, lastCheckAt };
 }
 
 const counted = game => game.status === 'finished' && !!game.result?.gameId;       // booked (async/service.js processResult)
+const isActiveGame = game => !!game.status && !closedStatuses.includes(game.status);
 const opponentKey = (a, b) => [a, b].sort().join('/');
 
 /**
- * Who plays whom next: the bots with the fewest counted games first, each against the opponent
- * it has met least often (then the one with fewer games, then the closest MMR). With
- * avoidRematches nobody gets the opponent of its last game again right away.
+ * Who plays whom next: forms pods of `playerCount` (2, 3, or 4) distinct bots, with bots that have
+ * the fewest counted games first. Each seat is filled by the candidate that has met the current
+ * pod members least often (then fewest games, then closest average MMR). With avoidRematches no
+ * bot meets someone from its last counted game right away. Each bot is capped by
+ * `min(bot.maxActive ?? maxActive, maxActive, MAX_ACTIVE_PER_USER)` minus its active games in `games`.
  */
-function selectMatchups(bots, games, avoidRematches) {
-    const past = new Map(), last = new Map(), count = new Map();
+function selectMatchups(bots, games, avoidRematches, playerCount = 2, maxActive = 1) {
+    const size = PLAYER_COUNTS.includes(playerCount) ? playerCount : 2;
+    const ceiling = maxActiveCeiling();
+    const past = new Map(), last = new Map(), count = new Map(), active = new Map();
     for (const game of games) {
+        const pids = game.participantIds || [];
+        if (isActiveGame(game)) {
+            for (const id of pids) active.set(id, (active.get(id) || 0) + 1);
+            continue;
+        }
         if (!counted(game)) continue;
-        const [a, b] = game.participantIds;
-        last.set(a, b);
-        last.set(b, a);
-        count.set(a, (count.get(a) || 0) + 1);
-        count.set(b, (count.get(b) || 0) + 1);
-        const k = opponentKey(a, b);
-        past.set(k, (past.get(k) || 0) + 1);
+        const pidSet = new Set(pids);
+        for (const id of pids) {
+            count.set(id, (count.get(id) || 0) + 1);
+            const opps = new Set(pidSet);
+            opps.delete(id);
+            last.set(id, opps);
+        }
+        for (let i = 0; i < pids.length; i++) {
+            for (let j = i + 1; j < pids.length; j++) {
+                const k = opponentKey(pids[i], pids[j]);
+                past.set(k, (past.get(k) || 0) + 1);
+            }
+        }
     }
-    const pool = [...bots].sort((a, b) => (count.get(a.id) || 0) - (count.get(b.id) || 0));
+    const remaining = new Map();
+    const assigned = new Map();
+    for (const bot of bots) {
+        const cap = effectiveMaxActive(bot, maxActive, ceiling);
+        remaining.set(bot.id, Math.max(0, cap - (active.get(bot.id) || 0)));
+        assigned.set(bot.id, 0);
+    }
+    const isRematch = (xId, yId) => avoidRematches && !!last.get(xId)?.has(yId) && !!last.get(yId)?.has(xId);
+    const totalGames = bot => (count.get(bot.id) || 0) + (assigned.get(bot.id) || 0);
     const matches = [];
-    while (pool.length >= 2) {
-        const a = pool.shift();
-        const choices = pool.filter(b => !avoidRematches || last.get(a.id) !== b.id || last.get(b.id) !== a.id);
-        choices.sort((b, c) => (past.get(opponentKey(a.id, b.id)) || 0) - (past.get(opponentKey(a.id, c.id)) || 0)
-            || (count.get(b.id) || 0) - (count.get(c.id) || 0)
-            || Math.abs(a.mmr - b.mmr) - Math.abs(a.mmr - c.mmr));
-        if (!choices.length) continue;
-        const b = choices[0];
-        pool.splice(pool.indexOf(b), 1);
-        matches.push([a, b]);
+    const exhausted = new Set();
+    while (true) {
+        const eligible = bots.filter(bot => (remaining.get(bot.id) || 0) > 0);
+        if (eligible.length < size) break;
+        const seeds = eligible.filter(bot => !exhausted.has(bot.id))
+            .sort((a, b) => totalGames(a) - totalGames(b));
+        if (!seeds.length) break;
+        const a = seeds[0];
+        const pod = [a];
+        while (pod.length < size) {
+            const podIds = new Set(pod.map(m => m.id));
+            const choices = eligible.filter(c => !podIds.has(c.id) && pod.every(m => !isRematch(m.id, c.id)));
+            if (!choices.length) break;
+            const pastWithPod = c => pod.reduce((sum, m) => sum + (past.get(opponentKey(m.id, c.id)) || 0), 0);
+            const mmrDist = c => pod.reduce((sum, m) => sum + Math.abs(m.mmr - c.mmr), 0) / pod.length;
+            choices.sort((b, c) => pastWithPod(b) - pastWithPod(c)
+                || totalGames(b) - totalGames(c)
+                || mmrDist(b) - mmrDist(c));
+            pod.push(choices[0]);
+        }
+        if (pod.length < size) {
+            exhausted.add(a.id);
+            continue;
+        }
+        const podIdSet = new Set(pod.map(m => m.id));
+        for (const m of pod) {
+            remaining.set(m.id, (remaining.get(m.id) || 0) - 1);
+            assigned.set(m.id, (assigned.get(m.id) || 0) + 1);
+            const opps = new Set(podIdSet);
+            opps.delete(m.id);
+            last.set(m.id, opps);
+        }
+        for (let i = 0; i < pod.length; i++) {
+            for (let j = i + 1; j < pod.length; j++) {
+                const k = opponentKey(pod[i].id, pod[j].id);
+                past.set(k, (past.get(k) || 0) + 1);
+            }
+        }
+        matches.push(pod);
     }
     return matches;
 }
@@ -181,16 +249,19 @@ async function tick() {
         if (!options.enabled) return;
         lastCheckAt = new Date().toISOString();
         const ids = presentBotIds();
-        if (ids.length < 2) return;
-        const ready = await availableBots(ids, await activeLadderGames());
-        if (ready.length < 2) return;
+        if (ids.length < options.playerCount) return;
+        const active = await activeLadderGames();
+        const ready = await availableBots(ids, active, options.maxActivePerBot);
+        if (ready.length < options.playerCount) return;
         const service = require('./service');
         const rules = version();              // ladder games are played with the current game version
-        for (const [a, b] of selectMatchups(ready, await bookedGames(rules), options.avoidRematches)) {
-            const ranked = a.ownerId !== b.ownerId || options.sameOwnerRanked;
-            const result = await service.createLadderGame(a, b, { ranked, turnDays: options.turnDays });
+        const history = [...active, ...await bookedGames(rules)];
+        for (const pod of selectMatchups(ready, history, options.avoidRematches, options.playerCount, options.maxActivePerBot)) {
+            const owners = new Set(pod.map(bot => bot.ownerId));
+            const ranked = owners.size > 1 || options.sameOwnerRanked;
+            const result = await service.createLadderGame(pod, { ranked, turnDays: options.turnDays });
             if (result.error) console.error('[Ladder]', result.error);
-            else console.log(`[Ladder] ${a.username} – ${b.username}: game ${result.id}`);
+            else console.log(`[Ladder] ${pod.map(bot => bot.username).join(' – ')}: game ${result.id}`);
         }
     } finally {
         running = false;
