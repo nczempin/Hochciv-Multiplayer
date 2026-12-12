@@ -105,6 +105,12 @@ module.exports = (sequelize) => {
             allowNull: false,
             defaultValue: false,
         },
+        // a bot account takes part in live repeating round-robin tournaments (utils/tournament-scheduler.js)
+        arenaOptIn: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false,
+        },
         // a bot that ran into the limits per account too often is blocked until then (utils/account-limits.js)
         suspendedUntil: {
             type: DataTypes.DATE,
