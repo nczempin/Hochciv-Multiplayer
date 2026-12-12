@@ -45,7 +45,11 @@ module.exports = function registerAsyncHandlers(io) {
             if (typeof ack === 'function') ack({ ok: true });
         });
 
-        on('async:action', data => service.action(user(), data.id, data.type, data.params));
+        on('async:action', async (data) => {
+            const receivedAt = Date.now();
+            const r = await service.action(user(), data.id, data.type, data.params);
+            return { ...(r || { ok: true }), receivedAt };
+        });
         on('async:place', data => service.place(user(), data.id, data.o, data.cell));
         on('async:draft', data => service.draftPick(user(), data.id, data.abilityId));
         on('async:civdraft', data => service.civDraftPick(user(), data.id, data.pick, data.ability));
