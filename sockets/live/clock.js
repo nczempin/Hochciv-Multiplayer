@@ -28,9 +28,10 @@ function updateTurnClock(session) {
     if (session.turnClock && session.turnClock.key === key) return;
     const ms = turnTimeMs(session);
     const human = !engine.isAutoPlayer(S.players[S.cur]);
+    const now = Date.now();
     // paused (F27): the new turn's time waits until the game goes on
-    session.turnClock = session.paused ? { key, deadline: null, left: ms && human ? ms : null }
-        : { key, deadline: ms && human ? Date.now() + ms : null };
+    session.turnClock = session.paused ? { key, startedAt: now, deadline: null, left: ms && human ? ms : null }
+        : { key, startedAt: now, deadline: ms && human ? now + ms : null };
 }
 
 /** For the clients: { total, left } in ms (left null: no clock running now), or null without a limit. */

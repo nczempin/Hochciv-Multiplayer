@@ -6,10 +6,11 @@ const Stats = require('../../utils/stats');
 const Resign = require('../../utils/resign');
 const CivDraft = require('../../utils/civdraft');
 const { publicPlayers } = require('./players');
-const { AFK_KI_LEVEL } = require('./clock');
+const { AFK_KI_LEVEL, turnInfo } = require('./clock');
 const { afterStateChange, broadcastState, statePayload } = require('./state');
 const { advanceCivDraft, finishDraft, finishPlacement } = require('./start');
 const { fail } = require('../../utils/errors');
+const Batch = require('../../utils/batch');
 
 /** @param c the connection (sockets/game.js registerHandlers) */
 module.exports = function playHandlers(c) {
@@ -71,6 +72,94 @@ module.exports = function playHandlers(c) {
         // Re-sync all connected clients immediately after a valid action
         afterStateChange(io, c.session);
     });
+
+    // ── Batch game actions (action chain) ────────────────────────────────
+    const handleBatchActions = (data, ack) => {
+        const receivedAt = Date.now();
+        if (!bound()) return ack({ ok: false, error: 'Nicht verbunden.', applied: 0, receivedAt });
+        if (c.session.status !== 'playing')
+            return ack({ ok: false, error: 'Spiel läuft nicht.', applied: 0, receivedAt });
+        if (!c.session.state)
+            return ack({ ok: false, error: 'Spielstatus fehlt.', applied: 0, receivedAt });
+
+        const batch = Batch.validateBatch(data.actions);
+        if (batch.error) return ack({ ok: false, error: batch.error, applied: 0, receivedAt });
+
+        const finalIndex = engine.stateIndexOf(c.session.state, myIndex(), c.me);
+        const tInfo = turnInfo(c.session);
+        const leftMs = tInfo && tInfo.left != null ? tInfo.left : null;
+        const totalMs = tInfo && tInfo.total != null ? tInfo.total : null;
+        const withLeft = leftMs != null ? { leftMs } : {};
+
+        if (c.me.resigned) return ack({ ok: false, error: 'Du hast aufgegeben.', applied: 0, receivedAt, ...withLeft });
+        if (c.session.paused) return ack({ ok: false, error: 'Das Spiel ist pausiert.', applied: 0, receivedAt, ...withLeft });
+        if (c.session.converting) return ack({ ok: false, error: 'Das Spiel wird gerade als Rundenspiel fortgesetzt.', applied: 0, receivedAt, ...withLeft });
+        if (c.session.state.cur !== finalIndex)
+            return ack({ ok: false, error: 'Du bist nicht am Zug.', applied: 0, receivedAt, ...withLeft });
+
+        const roundBefore = c.session.state.round;
+        const curBefore = c.session.state.cur;
+        const turnKey = `${roundBefore}:${curBefore}`;
+        const tc = c.session.turnClock && c.session.turnClock.key === turnKey ? c.session.turnClock : null;
+        const turnStartedAt = tc && typeof tc.startedAt === 'number' ? tc.startedAt : undefined;
+        const fromLogSeq = Number.isInteger(c.session.state.logSeq) ? c.session.state.logSeq : null;
+
+        engine.attachScenes(c.session.state, c.session);      // what everybody sees played (utils/scenes.js)
+        let applied = 0;
+        let err = null;
+        let errorIndex = null;
+
+        for (let i = 0; i < batch.actions.length; i++) {
+            if (i > 0) {
+                if (c.session.state.over) { err = 'Das Spiel ist vorbei.'; errorIndex = i; break; }
+                if (c.session.state.cur !== finalIndex) { err = 'Du bist nicht am Zug.'; errorIndex = i; break; }
+            }
+            const norm = Batch.normalizeItem(batch.actions[i]);
+            if (norm.error) { err = norm.error; errorIndex = i; break; }
+            const actionErr = engine.applyAction(c.session.state, finalIndex, norm.type, norm.params, () => {
+                afterStateChange(io, c.session);
+            });
+            if (actionErr) { err = actionErr; errorIndex = i; break; }
+            applied++;
+        }
+
+        if (applied > 0) {
+            Batch.recordBatch(c.session.state, {
+                pi: finalIndex,
+                round: roundBefore,
+                cur: curBefore,
+                count: applied,
+                submittedAt: receivedAt,
+                turnStartedAt,
+                leftMs,
+                totalMs,
+                ok: !err,
+                errorIndex,
+                fromLogSeq,
+                logSeq: Number.isInteger(c.session.state.logSeq) ? c.session.state.logSeq : null,
+            });
+            sessions.recordActivity(c.sessionId);
+            c.me.missedTurns = 0;             // acting is being there (turn timer)
+            afterStateChange(io, c.session);
+        }
+
+        if (err) {
+            return ack({
+                ok: false,
+                applied,
+                errorIndex,
+                error: err,
+                receivedAt,
+                ...withLeft,
+                state: engine.stateForPlayer(c.session.state, finalIndex),
+                rev: c.session.rev || 0,
+            });
+        }
+
+        ack({ ok: true, applied, receivedAt, ...withLeft });
+    };
+    on('actions', handleBatchActions);
+    on('game:actions', handleBatchActions);
 
     // ── Placement actions (for simultaneous plaettchen map) ─────────────────────
     on('placement:action', (data, ack) => {

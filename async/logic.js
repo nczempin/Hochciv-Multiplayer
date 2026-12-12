@@ -44,6 +44,7 @@ const { fail } = require('../utils/errors');
 const CivDraft = require('../utils/civdraft');
 const BotFilter = require('../utils/botfilter');
 const Stats = require('../utils/stats');
+const Batch = require('../utils/batch');
 const E = () => engine.getEngine();
 /* Each game plays with the engine version it was started on (g.engine): games from before
    the game shipped with this server have none and count as v83, a label only by now: forVersion
@@ -743,6 +744,62 @@ function action(g, userId, type, params) {
 }
 
 /**
+ * A human submits a batch (chain) of actions in their own turn.
+ * Executes sequentially, stopping on the first error.
+ * Returns { ok, applied, receivedAt, errorIndex?, error? }.
+ */
+function actions(g, userId, rawActions, submittedAt) {
+    const receivedAt = typeof submittedAt === 'number' ? submittedAt : Date.now();
+    if (g.status !== 'playing' || !g.state) return { ok: false, error: 'Das Spiel läuft nicht.', applied: 0, receivedAt };
+    const S = g.state;
+    if (S.over) return { ok: false, error: 'Das Spiel ist vorbei.', applied: 0, receivedAt };
+    const seat = seatOf(g, userId);
+    if (!seat) return { ok: false, error: 'Du bist nicht in diesem Spiel.', applied: 0, receivedAt };
+    const pi = stateIndex(g, seat.slot);
+    if (g.hold || S.cur !== pi) return { ok: false, error: 'Du bist nicht am Zug.', applied: 0, receivedAt };
+
+    const batch = Batch.validateBatch(rawActions);
+    if (batch.error) return { ok: false, error: batch.error, applied: 0, receivedAt };
+
+    const roundBefore = S.round;
+    const curBefore = S.cur;
+    const fromLogSeq = Number.isInteger(S.logSeq) ? S.logSeq : null;
+    const turnStartedAt = typeof g.waitSince === 'number' ? g.waitSince : undefined;
+
+    let applied = 0;
+    let err = null;
+    let errorIndex = null;
+
+    for (let i = 0; i < batch.actions.length; i++) {
+        const norm = Batch.normalizeItem(batch.actions[i]);
+        if (norm.error) { err = norm.error; errorIndex = i; break; }
+        const actionErr = action(g, userId, norm.type, norm.params);
+        if (actionErr) { err = actionErr; errorIndex = i; break; }
+        applied++;
+    }
+
+    if (applied > 0) {
+        Batch.recordBatch(S, {
+            pi,
+            round: roundBefore,
+            cur: curBefore,
+            count: applied,
+            submittedAt: receivedAt,
+            turnStartedAt,
+            leftMs: null,
+            totalMs: null,
+            ok: !err,
+            errorIndex,
+            fromLogSeq,
+            logSeq: Number.isInteger(S.logSeq) ? S.logSeq : null,
+        });
+    }
+
+    if (err) return { ok: false, applied, errorIndex, error: err, receivedAt };
+    return { ok: true, applied, receivedAt };
+}
+
+/**
  * Play everything that needs no human: release a hold whose seat got resolved, bots and KI
  * turns, eliminated players. Yields between automatic turns (KI turns can take seconds).
  * `onStep` is called after every automatic step (live broadcast).
@@ -1106,7 +1163,7 @@ function view(g, userId) {
 }
 
 module.exports = {
-    create, createLadderGame, join, leave, cancel, dropChallenge, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
+    create, createLadderGame, join, leave, cancel, dropChallenge, place, draftPick, action, actions, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
     civDraftPick, waitingOn, summary, view, freeSeats, playerBotRoom, seatOf, stateIndex, isFree, engineVersionOf, ENG, summaryText,
     MMR_PENALTY, KI_TAKEOVER_LEVEL, TURN_DAYS, mapKeyOf,
 };
