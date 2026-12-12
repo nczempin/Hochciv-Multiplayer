@@ -6,9 +6,287 @@
  */
 const { randomInt, randomUUID } = require('node:crypto');
 const CivDraft = require('./civdraft');
+const { calculateMMR } = require('./mmr');
 
 const LIVE_TURN_TIMES = [60, 120, 180, 300, 600];
 const TOURNAMENT_MODES = ['round-robin', 'nations-league'];
+const KI_LEVELS = ['leicht', 'mittel', 'schwer'];
+const KI_LABELS = Object.freeze({
+    leicht: 'KI Leicht',
+    mittel: 'KI Mittel',
+    schwer: 'KI Schwer',
+});
+const DEFAULT_KI_OPPONENTS = Object.freeze({
+    leicht: Object.freeze({ enabled: false, ranked: false }),
+    mittel: Object.freeze({ enabled: false, ranked: false }),
+    schwer: Object.freeze({ enabled: false, ranked: false }),
+});
+const DEFAULT_KI_RATING = 1000;
+const KI_RATINGS_KEY = 'arena-ki-ratings';
+const KI_TIERS = [
+    { k: 'diamant', min: 1400 },
+    { k: 'platin', min: 1250 },
+    { k: 'gold', min: 1100 },
+    { k: 'silber', min: 950 },
+    { k: 'bronze', min: 0 },
+];
+const KI_PLACEMENT_GAMES = 5;
+
+const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const kiIdentity = level => `ki:${level}`;
+const kiLabel = level => KI_LABELS[level] || `KI ${level}`;
+const parseKiIdentity = name => {
+    if (typeof name !== 'string' || !name.startsWith('ki:')) return null;
+    const level = name.slice(3);
+    return KI_LEVELS.includes(level) ? level : null;
+};
+const isKiIdentity = name => parseKiIdentity(name) !== null;
+const cloneKiOpponents = src => Object.fromEntries(KI_LEVELS.map(level => [
+    level,
+    {
+        enabled: Boolean(src && src[level] && src[level].enabled),
+        ranked: Boolean(src && src[level] && src[level].ranked),
+    },
+]));
+const enabledKiLevels = kiOpponents => KI_LEVELS.filter(
+    level => Boolean(kiOpponents && kiOpponents[level] && kiOpponents[level].enabled)
+);
+const kiEntrantsFor = kiOpponents => enabledKiLevels(kiOpponents).map(level => ({
+    kind: 'ki',
+    kiLevel: level,
+    id: kiIdentity(level),
+    username: kiIdentity(level),
+    label: kiLabel(level),
+    ranked: Boolean(kiOpponents[level].ranked),
+}));
+
+/**
+ * Validates organizer KI opponent switches:
+ *   { leicht?: { enabled?: boolean, ranked?: boolean }, mittel?: ..., schwer?: ... }
+ * Defaults omitted levels/flags from `fallback` (all false by default).
+ */
+function validateKiOpponents(raw, fallback = DEFAULT_KI_OPPONENTS) {
+    if (raw === undefined) {
+        return { ok: true, value: cloneKiOpponents(fallback) };
+    }
+    if (!isPlainObject(raw)) {
+        return { ok: false, error: 'Ungültige KI-Konfiguration.' };
+    }
+    for (const k of Object.keys(raw)) {
+        if (!KI_LEVELS.includes(k)) {
+            return { ok: false, error: `Unbekannte KI-Stufe: ${k}` };
+        }
+    }
+    const next = cloneKiOpponents(fallback);
+    for (const level of KI_LEVELS) {
+        if (!(level in raw)) continue;
+        const entry = raw[level];
+        if (!isPlainObject(entry)) {
+            return { ok: false, error: `Ungültige Konfiguration für KI ${level}.` };
+        }
+        for (const k of Object.keys(entry)) {
+            if (k !== 'enabled' && k !== 'ranked') {
+                return { ok: false, error: `Unbekanntes Feld "${k}" für KI ${level}.` };
+            }
+        }
+        if (entry.enabled !== undefined) {
+            if (typeof entry.enabled !== 'boolean') {
+                return { ok: false, error: `enabled für KI ${level} muss ein Boolean sein.` };
+            }
+            next[level].enabled = entry.enabled;
+        }
+        if (entry.ranked !== undefined) {
+            if (typeof entry.ranked !== 'boolean') {
+                return { ok: false, error: `ranked für KI ${level} muss ein Boolean sein.` };
+            }
+            next[level].ranked = entry.ranked;
+        }
+    }
+    return { ok: true, value: next };
+}
+
+/**
+ * Determines whether an individual fixture affects MMR.
+ * Respects both the tournament ranked toggle and each participating KI level's ranked flag.
+ * Self-play and nations-league fixtures are never ranked.
+ */
+function isFixtureRanked({
+    tournamentRanked = false,
+    seatA = null,
+    seatB = null,
+    entryA = null,
+    entryB = null,
+    kiOpponents = null,
+    mode = 'round-robin',
+    selfPlay = false,
+} = {}) {
+    if (mode === 'nations-league' || selfPlay) return false;
+    if (isSelfPlayFixture({ a: seatA, b: seatB, entryA, entryB })) return false;
+    if (!tournamentRanked) return false;
+
+    const levelA = parseKiIdentity(seatA) || (entryA && entryA.kind === 'ki' ? entryA.kiLevel : null);
+    const levelB = parseKiIdentity(seatB) || (entryB && entryB.kind === 'ki' ? entryB.kiLevel : null);
+    if (levelA && !(kiOpponents && kiOpponents[levelA] && kiOpponents[levelA].ranked)) return false;
+    if (levelB && !(kiOpponents && kiOpponents[levelB] && kiOpponents[levelB].ranked)) return false;
+    return true;
+}
+
+function kiTierOf(mmr, games, placementGames = KI_PLACEMENT_GAMES) {
+    if (games < placementGames) return null;
+    const match = KI_TIERS.find(t => mmr >= t.min);
+    return match ? match.k : 'bronze';
+}
+
+function defaultKiRatings() {
+    const out = {};
+    for (const level of KI_LEVELS) {
+        const id = kiIdentity(level);
+        out[id] = {
+            id,
+            level,
+            label: kiLabel(level),
+            mmr: DEFAULT_KI_RATING,
+            gamesPlayed: 0,
+            wins: 0,
+            seasonGames: 0,
+            seasonWins: 0,
+        };
+    }
+    return out;
+}
+
+/**
+ * Pure Elo/MMR delta computation for a finished tournament fixture using utils/mmr.js.
+ * Returns zero deltas when `ranked` is false.
+ */
+function computeKiFixtureRatingUpdate({
+    idA = 'a',
+    idB = 'b',
+    ratingA = DEFAULT_KI_RATING,
+    ratingB = DEFAULT_KI_RATING,
+    scoreA,
+    pointsA = 0,
+    pointsB = 0,
+    ranked = false,
+} = {}) {
+    if (!ranked) {
+        return {
+            ranked: false,
+            applied: false,
+            oldMmrA: ratingA,
+            oldMmrB: ratingB,
+            deltaA: 0,
+            deltaB: 0,
+            newMmrA: ratingA,
+            newMmrB: ratingB,
+        };
+    }
+    if (typeof scoreA !== 'number') {
+        throw new Error('scoreA must be a number (1, 0.5, or 0) for rating updates.');
+    }
+    const [resA, resB] = calculateMMR([
+        { dbUserId: idA, mmr: ratingA, points: pointsA, isWinner: scoreA === 1 },
+        { dbUserId: idB, mmr: ratingB, points: pointsB, isWinner: scoreA === 0 },
+    ]);
+    return {
+        ranked: true,
+        applied: true,
+        oldMmrA: resA.oldMmr,
+        oldMmrB: resB.oldMmr,
+        deltaA: resA.mmrChange,
+        deltaB: resB.mmrChange,
+        newMmrA: resA.newMmr,
+        newMmrB: resB.newMmr,
+    };
+}
+
+/**
+ * Soft-resets an MMR value halfway back to 1000 (matching utils/seasons.js).
+ */
+function softResetMmr(mmr) {
+    return Math.round(DEFAULT_KI_RATING + (mmr - DEFAULT_KI_RATING) / 2);
+}
+
+/**
+ * Formats rated KI records into leaderboard-compatible entries.
+ */
+function createKiLeaderboardEntries(ratings = {}, { placementGames = KI_PLACEMENT_GAMES } = {}) {
+    const rows = [];
+    for (const level of KI_LEVELS) {
+        const id = kiIdentity(level);
+        const rec = ratings[id] || ratings[level];
+        if (!rec) continue;
+        const mmr = typeof rec.mmr === 'number' ? rec.mmr : DEFAULT_KI_RATING;
+        const games = rec.seasonGames ?? rec.games ?? 0;
+        const wins = rec.seasonWins ?? rec.wins ?? 0;
+        if (games === 0 && mmr === DEFAULT_KI_RATING && (rec.gamesPlayed || 0) === 0) continue;
+        rows.push({
+            id,
+            username: id,
+            label: rec.label || kiLabel(level),
+            level,
+            accountType: 'ki',
+            mmr,
+            tier: kiTierOf(mmr, games, placementGames),
+            games,
+            wins,
+        });
+    }
+    return rows.sort((a, b) => b.mmr - a.mmr || a.username.localeCompare(b.username));
+}
+
+/**
+ * Closes a season for KI ratings: produces final season_results-style rows for KI levels
+ * that played rated games in the season, and soft-resets MMR halfway back to 1000.
+ */
+function softResetKiRatings(ratings = {}, { seasonId = null, now = new Date(), placementGames = KI_PLACEMENT_GAMES } = {}) {
+    const closedAt = now instanceof Date ? now.toISOString() : String(now);
+    const nextRatings = defaultKiRatings();
+    const results = [];
+
+    for (const level of KI_LEVELS) {
+        const id = kiIdentity(level);
+        const current = ratings[id] || ratings[level];
+        if (!current) continue;
+        const mmr = typeof current.mmr === 'number' ? current.mmr : DEFAULT_KI_RATING;
+        const games = current.seasonGames ?? current.games ?? 0;
+        const wins = current.seasonWins ?? current.wins ?? 0;
+        const gamesPlayed = current.gamesPlayed ?? games;
+        const totalWins = current.totalWins ?? current.wins ?? wins;
+
+        if (games > 0) {
+            results.push({
+                seasonId,
+                userId: id,
+                username: id,
+                label: current.label || kiLabel(level),
+                level,
+                accountType: 'ki',
+                mmr,
+                tier: kiTierOf(mmr, games, placementGames),
+                games,
+                wins,
+            });
+        }
+
+        nextRatings[id] = {
+            id,
+            level,
+            label: current.label || kiLabel(level),
+            mmr: softResetMmr(mmr),
+            gamesPlayed,
+            wins: totalWins,
+            seasonGames: 0,
+            seasonWins: 0,
+        };
+    }
+
+    results.sort((a, b) => b.mmr - a.mmr || a.username.localeCompare(b.username));
+    results.forEach((r, idx) => { r.rank = idx + 1; });
+
+    return { seasonId, closedAt, results, ratings: nextRatings };
+}
+
 const DEFAULT_SCHEDULE_OPTIONS = Object.freeze({
     turnSeconds: 60,
     ranked: false,
@@ -242,6 +520,7 @@ function buildFixtures(entrants, options = {}, helpers = {}) {
         ? options.entriesById
         : new Map((options.entries || []).map(e => [e.entryId, e]));
     const botProfile = options.botProfile || null;
+    const kiOpponents = options.kiOpponents ? cloneKiOpponents(options.kiOpponents) : null;
 
     const basePairings = roundRobin(entrants);
     const totalRounds = basePairings.reduce((max, p) => Math.max(max, p.round), 0);
@@ -256,7 +535,6 @@ function buildFixtures(entrants, options = {}, helpers = {}) {
         throw new Error('Self-play and nations-league fixtures must be unranked.');
     }
 
-    const ranked = hasSelfPlay ? false : requestedRanked;
     const fixtures = [];
 
     for (const { round, pair, a, b } of basePairings) {
@@ -270,6 +548,16 @@ function buildFixtures(entrants, options = {}, helpers = {}) {
         const entryA = entriesById.get(seatA) || null;
         const entryB = entriesById.get(seatB) || null;
         const selfPlay = mode === 'nations-league' || isSelfPlayFixture({ a: seatA, b: seatB, entryA, entryB });
+        const ranked = isFixtureRanked({
+            tournamentRanked: requestedRanked,
+            seatA,
+            seatB,
+            entryA,
+            entryB,
+            kiOpponents,
+            mode,
+            selfPlay,
+        });
 
         const leg1 = {
             id: uuidFn(),
@@ -320,25 +608,37 @@ function buildFixtures(entrants, options = {}, helpers = {}) {
 /**
  * Creates a durable tournament event record for an ordinary bot-vs-bot round robin.
  * `bots` is an array of { id, username } (or entrant names).
+ * Enabled KI opponents from `options.kiOpponents` are appended using canonical `ki:<level>` identities.
  */
 function createTournamentEvent({ sequence, version, options = {}, bots = [], now = new Date(), uuidFn, seedFn, flipFn }) {
     const iso = now instanceof Date ? now.toISOString() : String(now);
+    const kiOpponents = cloneKiOpponents(options.kiOpponents);
+    const kiEntrants = kiEntrantsFor(kiOpponents);
     const entrants = bots.map(b => (typeof b === 'string' ? b : b.username));
+    const entriesById = new Map();
     const userIds = {};
     for (const b of bots) {
         if (b && typeof b === 'object' && b.username && b.id) {
             userIds[b.username] = b.id;
         }
     }
+    for (const ki of kiEntrants) {
+        if (!entrants.includes(ki.id)) {
+            entrants.push(ki.id);
+        }
+        entriesById.set(ki.id, ki);
+    }
     const cleanOptions = {
         turnSeconds: options.turnSeconds ?? DEFAULT_SCHEDULE_OPTIONS.turnSeconds,
         ranked: Boolean(options.ranked),
         maxConcurrent: options.maxConcurrent ?? DEFAULT_SCHEDULE_OPTIONS.maxConcurrent,
         doubleHeader: Boolean(options.doubleHeader),
+        kiOpponents,
+        entriesById,
     };
     const fixtures = buildFixtures(entrants, cleanOptions, { uuidFn, seedFn, flipFn });
 
-    return {
+    const event = {
         id: `rr-${sequence}`,
         mode: 'round-robin',
         sequence,
@@ -354,10 +654,15 @@ function createTournamentEvent({ sequence, version, options = {}, bots = [], now
         mapKey: options.mapKey || 'random',
         wonders: Boolean(options.wonders),
         expCivs: Boolean(options.expCivs),
+        kiOpponents,
         entrants,
         userIds,
         fixtures,
     };
+    if (kiEntrants.length) {
+        event.kiEntrants = kiEntrants;
+    }
+    return event;
 }
 
 /**
@@ -603,10 +908,16 @@ function validateScheduleRequest(body) {
     if (!Number.isInteger(mc) || mc < 1 || mc > 16) {
         return { ok: false, error: 'maxConcurrent muss eine ganze Zahl zwischen 1 und 16 sein.' };
     }
+    const options = { turnSeconds, ranked, maxConcurrent: mc };
+    if (body.kiOpponents !== undefined) {
+        const kiCheck = validateKiOpponents(body.kiOpponents);
+        if (!kiCheck.ok) return { ok: false, error: kiCheck.error };
+        options.kiOpponents = kiCheck.value;
+    }
     return {
         ok: true,
         action,
-        options: { turnSeconds, ranked, maxConcurrent: mc },
+        options,
     };
 }
 
@@ -643,6 +954,12 @@ function calculateStandings(entrants, fixtures, entries = null) {
             row.ability = meta.ability;
             row.botUserId = meta.botUserId;
             row.botUsername = meta.botUsername;
+        }
+        const kiLevel = parseKiIdentity(name);
+        if (kiLevel) {
+            row.isKi = true;
+            row.kiLevel = kiLevel;
+            row.label = kiLabel(kiLevel);
         }
         byName.set(name, row);
     }
@@ -763,10 +1080,17 @@ function matchFixtureParticipants(fixture, participants) {
         }
     }
 
-    // 3. Fallback: distinct participant name match (ordinary bot-vs-bot tournaments)
+    // 3. Fallback: distinct participant match (ordinary bot-vs-bot / KI tournaments)
     if (!fixture.selfPlay) {
-        const idxNameA = participants.findIndex(p => p && p.name === fixture.a);
-        const idxNameB = participants.findIndex((p, i) => i !== idxNameA && p && p.name === fixture.b);
+        const matchesSeat = (p, seat) => {
+            if (!p) return false;
+            if (p.name === seat) return true;
+            const kiLevel = parseKiIdentity(seat);
+            if (!kiLevel) return false;
+            return p.kiLevel === kiLevel || (p.isKi && p.name === kiLabel(kiLevel));
+        };
+        const idxNameA = participants.findIndex(p => matchesSeat(p, fixture.a));
+        const idxNameB = participants.findIndex((p, i) => i !== idxNameA && matchesSeat(p, fixture.b));
         if (idxNameA !== -1 && idxNameB !== -1) {
             return [participants[idxNameA], participants[idxNameB]];
         }
@@ -781,8 +1105,23 @@ function matchFixtureParticipants(fixture, participants) {
  */
 function mergeLiveFixtures(event, gamesById = new Map(), replayIds = new Set(), liveBySessionId = new Map()) {
     const isNationsLeague = event.mode === 'nations-league';
+    const kiOpponents = event.kiOpponents ? cloneKiOpponents(event.kiOpponents) : null;
     return (event.fixtures || []).map(f => {
         const selfPlay = Boolean(f.selfPlay || isNationsLeague || isSelfPlayFixture(f));
+        const ranked = selfPlay
+            ? false
+            : (f.ranked !== undefined
+                ? Boolean(f.ranked)
+                : isFixtureRanked({
+                    tournamentRanked: Boolean(event.ranked),
+                    seatA: f.a,
+                    seatB: f.b,
+                    entryA: f.entryA,
+                    entryB: f.entryB,
+                    kiOpponents,
+                    mode: event.mode,
+                    selfPlay,
+                }));
         const base = {
             id: f.id,
             round: f.round,
@@ -790,7 +1129,7 @@ function mergeLiveFixtures(event, gamesById = new Map(), replayIds = new Set(), 
             leg: f.leg || 1,
             a: f.a,
             b: f.b,
-            ranked: selfPlay ? false : (f.ranked ?? Boolean(event.ranked)),
+            ranked,
             selfPlay,
             gameId: f.gameId || null,
             sessionId: f.sessionId || null,
@@ -870,6 +1209,9 @@ function summarizeEvent(event, hydratedFixtures) {
         playing: finishedCount < fixtures.length && !event.finishedAt,
         standings,
     };
+    if (event.kiOpponents) {
+        summary.kiOpponents = cloneKiOpponents(event.kiOpponents);
+    }
     if (isNationsLeague) {
         summary.selfPlay = true;
         summary.botUserId = event.botUserId || null;
@@ -897,6 +1239,28 @@ module.exports = {
     TOURNAMENT_MODES,
     DEFAULT_SCHEDULE_OPTIONS,
     ORGANIZER_ROLES,
+    KI_LEVELS,
+    KI_LABELS,
+    DEFAULT_KI_OPPONENTS,
+    DEFAULT_KI_RATING,
+    KI_RATINGS_KEY,
+    KI_TIERS,
+    KI_PLACEMENT_GAMES,
+    kiIdentity,
+    kiLabel,
+    parseKiIdentity,
+    isKiIdentity,
+    cloneKiOpponents,
+    enabledKiLevels,
+    kiEntrantsFor,
+    validateKiOpponents,
+    isFixtureRanked,
+    kiTierOf,
+    defaultKiRatings,
+    computeKiFixtureRatingUpdate,
+    softResetMmr,
+    createKiLeaderboardEntries,
+    softResetKiRatings,
     roundRobin,
     isSelfPlayFixture,
     buildNationEntries,
