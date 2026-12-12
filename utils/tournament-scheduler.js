@@ -115,7 +115,7 @@ async function hydrateEvent(event) {
     }
 
     const fixtures = T.mergeLiveFixtures(event, gamesById, replayIds, liveBySessionId);
-    const standings = T.calculateStandings(event.entrants || [], fixtures);
+    const standings = T.calculateStandings(event.entrants || [], fixtures, event.entries || null);
     const orderedNames = standings.map(s => s.name);
     const crossTable = T.buildCrossTable(orderedNames, fixtures);
     const summary = T.summarizeEvent(event, fixtures);
@@ -207,22 +207,135 @@ async function getEvent(id) {
 }
 
 function lobbyConfigFor(event, fixture) {
-    return {
+    const isNationsLeague = event.mode === 'nations-league';
+    const selfPlay = Boolean(fixture.selfPlay || isNationsLeague || T.isSelfPlayFixture(fixture));
+    const base = {
         isPublic: true,
         isArenaTournament: true,
+        isNationsLeague,
+        selfPlay,
         arenaTournamentId: event.id,
         arenaFixtureId: fixture.id,
         arenaGameId: fixture.gameId,
         mapKey: event.mapKey || 'random',
         wonders: Boolean(event.wonders),
         expCivs: Boolean(event.expCivs),
-        ranked: Boolean(fixture.ranked),
+        // Server-side enforcement: nations-league / self-play fixtures are always unranked.
+        ranked: selfPlay ? false : Boolean(fixture.ranked),
         turnSeconds: event.turnSeconds,
         seed: fixture.seed,
         maxPlayers: 2,
         playerBots: 'allow',
-        allowedBotNames: [fixture.a, fixture.b],
+        allowedBotNames: isNationsLeague
+            ? [event.botUsername].filter(Boolean)
+            : [fixture.a, fixture.b],
     };
+    if (fixture.pairId) base.pairId = fixture.pairId;
+    if (fixture.dealId) base.dealId = fixture.dealId;
+    if (fixture.botProfile || event.botProfile) base.botProfile = fixture.botProfile || event.botProfile;
+    if (isNationsLeague) {
+        base.tags = Array.isArray(event.tags) ? event.tags.slice() : ['tournament', 'nations-league', 'self-play'];
+        if (fixture.entryA && fixture.entryB) {
+            base.fixedSeats = [
+                { seat: 0, ...fixture.entryA },
+                { seat: 1, ...fixture.entryB },
+            ];
+        }
+    }
+    return base;
+}
+
+/**
+ * Available civs from the loaded engine for the given config, or null if the engine
+ * isn't loaded (in which case pure structural/wonders checks still run).
+ */
+function availableCivsForConfig(config) {
+    try {
+        if (typeof engine.ensureEngineLoaded === 'function' && !engine.ensureEngineLoaded()) return null;
+        if (typeof engine.civsFor === 'function') {
+            return engine.civsFor({ ...config, ranked: false });
+        }
+    } catch (_) { /* fall through to null */ }
+    return null;
+}
+
+/**
+ * Creates and activates an unranked nations-league event for a single opted-in bot.
+ */
+async function createNationsLeague(body, by) {
+    const provisionalConfig = {
+        mapKey: typeof body?.mapKey === 'string' && body.mapKey.trim() ? body.mapKey.trim() : 'random',
+        wonders: Boolean(body?.wonders),
+        expCivs: Boolean(body?.expCivs),
+        ranked: false,
+    };
+    const availableCivs = availableCivsForConfig(provisionalConfig);
+    const validated = T.validateNationsLeagueRequest(body, availableCivs);
+    if (!validated.ok) return { ok: false, status: 400, error: validated.error };
+
+    return changeSchedule(async (schedule, transaction) => {
+        if (schedule.active) {
+            return { ok: false, status: 409, error: `Another tournament is already active: ${schedule.active}` };
+        }
+        const bots = await optedInBots(transaction);
+        const bot = bots.find(b =>
+            (validated.botUserId && String(b.id) === String(validated.botUserId))
+            || (validated.botUsername && b.username === validated.botUsername)
+        );
+        if (!bot) {
+            return {
+                ok: false,
+                status: 404,
+                error: 'Controlling bot is not opted in, banned, or not found.',
+            };
+        }
+
+        let event;
+        try {
+            event = T.createNationsLeagueEvent({
+                sequence: schedule.sequence,
+                version: engine.version(),
+                bot: { id: bot.id, username: bot.username },
+                botProfile: validated.botProfile,
+                roster: validated.roster,
+                options: validated.options,
+                availableCivs,
+            });
+        } catch (err) {
+            return { ok: false, status: 400, error: err.message };
+        }
+
+        await saveEvent(event, transaction);
+        schedule.sequence += 1;
+        schedule.active = event.id;
+        schedule.waiting = null;
+        return { ok: true, status: 201, event };
+    }, by);
+}
+
+/**
+ * Resumes an unfinished nations-league event, rejecting if the immutable bot profile changed.
+ */
+async function resumeNationsLeague(eventId, botProfile, by) {
+    return changeSchedule(async (schedule, transaction) => {
+        const event = await loadEvent(eventId, transaction);
+        if (!event || event.mode !== 'nations-league') {
+            return { ok: false, status: 404, error: 'Nations league not found.' };
+        }
+        if (event.finishedAt) {
+            return { ok: false, status: 409, error: 'Nations league is already finished.' };
+        }
+        const profileCheck = T.assertLeagueProfileUnchanged(event, botProfile);
+        if (!profileCheck.ok) {
+            return { ok: false, status: 409, error: profileCheck.error };
+        }
+        if (schedule.active && schedule.active !== event.id) {
+            return { ok: false, status: 409, error: `Another tournament is already active: ${schedule.active}` };
+        }
+        schedule.active = event.id;
+        schedule.waiting = null;
+        return { ok: true, status: 200, event };
+    }, by);
 }
 
 function createFixtureSession(event, fixture) {
@@ -260,19 +373,25 @@ async function tick() {
                         : [];
                     const finishedSet = new Set(finishedGames.map(g => g.id));
 
-                    const busyBots = new Set();
-                    let activeLive = 0;
+                    const isNationsLeague = event.mode === 'nations-league';
+                    const maxConcurrent = event.maxConcurrent || T.DEFAULT_SCHEDULE_OPTIONS.maxConcurrent;
+                    const { toLaunch, expiredSessionIds } = T.selectRunnableFixtures(
+                        event.fixtures || [],
+                        finishedSet,
+                        sessionId => {
+                            const s = sessions.getSession(sessionId);
+                            return Boolean(s && s.status !== 'finished');
+                        },
+                        maxConcurrent,
+                        { isNationsLeague }
+                    );
+
+                    const expiredSet = new Set(expiredSessionIds);
+                    let dirty = false;
                     for (const f of event.fixtures || []) {
-                        if (finishedSet.has(f.gameId)) continue;
-                        if (f.sessionId) {
-                            const s = sessions.getSession(f.sessionId);
-                            if (s && s.status !== 'finished') {
-                                busyBots.add(f.a);
-                                busyBots.add(f.b);
-                                activeLive += 1;
-                                continue;
-                            }
+                        if (expiredSet.has(f.id) && f.sessionId) {
                             f.sessionId = null;
+                            dirty = true;
                         }
                     }
 
@@ -282,18 +401,10 @@ async function tick() {
                         schedule.active = null;
                         schedule.waiting = null;
                     } else {
-                        const maxConcurrent = event.maxConcurrent || T.DEFAULT_SCHEDULE_OPTIONS.maxConcurrent;
-                        let dirty = false;
-                        for (const f of event.fixtures || []) {
-                            if (activeLive >= maxConcurrent) break;
-                            if (finishedSet.has(f.gameId) || f.sessionId) continue;
-                            if (busyBots.has(f.a) || busyBots.has(f.b)) continue;
+                        for (const f of toLaunch) {
                             const session = createFixtureSession(event, f);
                             if (session) {
                                 f.sessionId = session.id;
-                                busyBots.add(f.a);
-                                busyBots.add(f.b);
-                                activeLive += 1;
                                 dirty = true;
                             }
                         }
@@ -353,6 +464,8 @@ module.exports = {
     EVENT_PREFIX,
     DEFAULT_SCHEDULE,
     configure,
+    createNationsLeague,
+    resumeNationsLeague,
     status,
     listEvents,
     getEvent,
