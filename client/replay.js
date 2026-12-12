@@ -17,6 +17,7 @@ const REPLAY = {
     doc: null,
     at: 0,
     timer: null,
+    analysis: null,
     SPEED_MS: 1200,
 
     open: async function (id, turn) {
@@ -38,8 +39,11 @@ const REPLAY = {
 
         this.id = id;
         this.doc = doc;
+        this.analysis = typeof AnalysisBoard !== 'undefined'
+            ? AnalysisBoard.createSession(doc, { id })
+            : null;
         const first = doc.frames[0];
-        Object.assign(MP, { active: true, replay: true, spectator: true, playerIndex: -1, lobbyIndex: null, asyncId: null, sessionId: null });
+        Object.assign(MP, { active: true, replay: true, analysis: false, spectator: true, playerIndex: -1, lobbyIndex: null, asyncId: null, sessionId: null });
         MP.players = first.players.map((p, i) => ({
             index: p.slot != null ? p.slot : i, name: (doc.names || [])[i] || null, civ: p.civ,
             isBot: p.kind === 'ki' || p.kind === 'bot', connected: true,
@@ -57,6 +61,8 @@ const REPLAY = {
     go: function (k, first) {
         const frames = this.doc.frames;
         this.at = Math.max(0, Math.min(frames.length - 1, k));
+        if (this.analysis) this.analysis.jumpTo(this.at);
+        if (typeof MP !== 'undefined' && MP.analysis) { MP.analysis = false; MP.spectator = true; }
         S = JSON.parse(JSON.stringify(frames[this.at]));        // the game's screens may change S
         if (typeof ui !== 'undefined' && ui) { ui.army = null; ui.sel = null; ui.mode = null; }
         if (first) { closeModal(); startGameScreen(); } else { closeModal(); if (typeof closeSheet === 'function') closeSheet(); redraw(); }
@@ -70,6 +76,109 @@ const REPLAY = {
             MP.translateOver(S.over);                            // the frames hold the server's German texts
             gameOver();
         }
+    },
+
+    /** Enter isolated analysis / "play from here" mode at the current turn (Issue #35). */
+    startAnalysis: function () {
+        if (!this.analysis || !this.doc) return;
+        this.pause();
+        const forked = this.analysis.forkFrom(this.at);
+        S = forked.state;
+        MP.analysis = true;
+        MP.spectator = false;
+        if (typeof ui !== 'undefined' && ui) { ui.army = null; ui.sel = null; ui.mode = null; }
+        closeModal();
+        if (typeof closeSheet === 'function') closeSheet();
+        if (typeof redraw === 'function') redraw();
+        const cred = $('mp-cred-box');
+        if (cred) cred.textContent = '⚖ ' + TX('Analyse');
+        MP.syncTurnBlocker();
+        MP.updateHudDelayed();
+        this.drawBar();
+    },
+
+    /** Exit analysis mode and return to the original replay frame without losing branches. */
+    exitAnalysis: function () {
+        if (!this.analysis || !this.doc) return;
+        this.analysis.exitAnalysis();
+        MP.analysis = false;
+        MP.spectator = true;
+        const cred = $('mp-cred-box');
+        if (cred) cred.textContent = '▶ ' + TX('Wiederholung');
+        this.go(this.at);
+    },
+
+    /** Record the current board state onto the active analysis branch. */
+    captureSnapshot: function (label) {
+        if (!this.analysis || !MP.analysis || typeof S === 'undefined' || !S) return;
+        this.analysis.pushMove(S, { label: label || null });
+        this.drawBar();
+        toast(TX('Stellung gespeichert.'));
+    },
+
+    /** Takeback (step back one snapshot) in the active analysis branch. */
+    undoMove: function () {
+        if (!this.analysis) return;
+        const res = this.analysis.undo();
+        if (!res) return;
+        S = res.state;
+        if (typeof ui !== 'undefined' && ui) { ui.army = null; ui.sel = null; ui.mode = null; }
+        closeModal();
+        if (typeof redraw === 'function') redraw();
+        this.drawBar();
+    },
+
+    /** Step forward one snapshot in the active analysis branch. */
+    redoMove: function () {
+        if (!this.analysis) return;
+        const res = this.analysis.redo();
+        if (!res) return;
+        S = res.state;
+        if (typeof ui !== 'undefined' && ui) { ui.army = null; ui.sel = null; ui.mode = null; }
+        closeModal();
+        if (typeof redraw === 'function') redraw();
+        this.drawBar();
+    },
+
+    /** Export the current position as JSON (clipboard or prompt fallback). */
+    exportPosition: function () {
+        if (!this.analysis) return;
+        const payload = JSON.stringify(this.analysis.exportPosition());
+        const done = () => toast(TX('Stellung als JSON kopiert.'));
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(payload).then(done, () => prompt(TX('Spielstand (JSON):'), payload));
+        } else {
+            prompt(TX('Spielstand (JSON):'), payload);
+        }
+    },
+
+    /** Import a saved spielstand JSON position into an isolated analysis session. */
+    importPosition: function (raw) {
+        if (typeof AnalysisBoard === 'undefined') return;
+        const input = raw !== undefined ? raw : prompt(TX('Spielstand (JSON) einfügen:'));
+        if (!input) return;
+        let session;
+        try {
+            session = AnalysisBoard.createSession(input);
+        } catch (e) {
+            return toast(TX('Ungültiger Spielstand.'));
+        }
+        this.pause();
+        this.analysis = session;
+        const forked = this.analysis.forkFrom(0);
+        S = forked.state;
+        MP.analysis = true;
+        MP.spectator = false;
+        if (typeof ui !== 'undefined' && ui) { ui.army = null; ui.sel = null; ui.mode = null; }
+        closeModal();
+        if (typeof closeSheet === 'function') closeSheet();
+        if (typeof redraw === 'function') redraw();
+        const cred = $('mp-cred-box');
+        if (cred) cred.textContent = '⚖ ' + TX('Analyse');
+        MP.syncTurnBlocker();
+        MP.updateHudDelayed();
+        this.drawBar();
+        toast(TX('Spielstand geladen.'));
     },
 
     play: function () {
@@ -133,7 +242,16 @@ const REPLAY = {
               <input type="range" id="mpr-slider" min="0" value="0" aria-label="${TX('Zug')}">
             </div>
             <div class="mpr-row mpr-info"><span id="mpr-label"></span>
-              <span class="mpr-links"><a href="#" data-act="turn-link" title="${TX('Link zu diesem Zug')}">🔗 ${TX('Dieser Zug')}</a> · <a href="#" data-act="copy">${TX('Link kopieren')}</a> · <a href="${location.pathname}">${TX('Beenden')}</a></span></div>`;
+              <span class="mpr-links"><a href="#" data-act="analyze" title="${TX('Ab hier analysieren')}">⚖ ${TX('Analysieren')}</a> · <a href="#" data-act="turn-link" title="${TX('Link zu diesem Zug')}">🔗 ${TX('Dieser Zug')}</a> · <a href="#" data-act="copy">${TX('Link kopieren')}</a> · <a href="${location.pathname}">${TX('Beenden')}</a></span></div>
+            <div class="mpr-row mpr-analysis" id="mpr-analysis-bar" hidden>
+              <button type="button" data-act="undo" title="${TX('Zug zurücknehmen')}">↩</button>
+              <button type="button" data-act="redo" title="${TX('Zug wiederherstellen')}">↪</button>
+              <button type="button" data-act="save-step" title="${TX('Stellung merken')}">+</button>
+              <button type="button" data-act="export-pos" title="${TX('Stellung kopieren (JSON)')}">⤓</button>
+              <button type="button" data-act="import-pos" title="${TX('Spielstand laden')}">📂</button>
+              <span id="mpr-analysis-label"></span>
+              <button type="button" data-act="exit-analysis" title="${TX('Zurück zur Wiederholung')}">⤴ ${TX('Wiederholung')}</button>
+            </div>`;
         document.body.appendChild(bar);
         document.documentElement.classList.add('mp-replay');
         bar.addEventListener('click', e => {
@@ -142,6 +260,13 @@ const REPLAY = {
             const act = b.dataset.act, n = this.doc.frames.length;
             if (act === 'copy') { e.preventDefault(); return this.copyLink(); }
             if (act === 'turn-link') { e.preventDefault(); this.pause(); return this.shareTurn(); }
+            if (act === 'analyze') { e.preventDefault(); return this.startAnalysis(); }
+            if (act === 'exit-analysis') { e.preventDefault(); return this.exitAnalysis(); }
+            if (act === 'undo') return this.undoMove();
+            if (act === 'redo') return this.redoMove();
+            if (act === 'save-step') return this.captureSnapshot();
+            if (act === 'export-pos') return this.exportPosition();
+            if (act === 'import-pos') return this.importPosition();
             if (act === 'play') return this.play();
             this.pause();
             if (act === 'first') this.go(0);
@@ -169,6 +294,10 @@ const REPLAY = {
             .mpr-row button.mpr-play { background: #9d3b2f; color: #fff; border-color: #9d3b2f; min-width: 42px; }
             #mpr-slider { flex: 1; min-width: 60px; margin-left: 6px; }
             .mpr-info { justify-content: space-between; margin-top: 4px; flex-wrap: wrap; gap: 2px 10px; }
+            .mpr-analysis { margin-top: 6px; padding-top: 6px; border-top: 1px solid #d7ceb8; flex-wrap: wrap; }
+            .mpr-analysis[hidden] { display: none; }
+            .mpr-analysis button:disabled { opacity: 0.45; cursor: default; }
+            #mpr-analysis-label { flex: 1; font-size: 12px; color: #5b5246; min-width: 100px; }
             .mpr-links a { color: inherit; }
             /* replay: nothing to chat; the HUD says "Wiederholung", the turn blocker toast need not */
             html.mp-replay #mp-chat, html.mp-replay #mp-afk-banner, html.mp-replay .mp-waiting-toast { display: none !important; }
@@ -188,7 +317,20 @@ const REPLAY = {
         play.textContent = this.timer ? '⏸' : '▶';
         play.title = this.timer ? TX('Anhalten') : TX('Abspielen');
         const wait = document.querySelector('.mp-waiting-toast');
-        if (wait) wait.textContent = TX('Wiederholung');
+        if (wait) wait.textContent = MP.analysis ? TX('Analyse') : TX('Wiederholung');
+        const ab = $('mpr-analysis-bar');
+        if (ab && this.analysis) {
+            const st = this.analysis.getStatus();
+            ab.hidden = st.mode !== 'analysis';
+            if (!ab.hidden) {
+                const undoBtn = ab.querySelector('[data-act="undo"]');
+                const redoBtn = ab.querySelector('[data-act="redo"]');
+                if (undoBtn) undoBtn.disabled = !st.canUndo;
+                if (redoBtn) redoBtn.disabled = !st.canRedo;
+                const al = $('mpr-analysis-label');
+                if (al) al.textContent = TX('Analyse · Schritt %s von %s', st.cursor + 1, st.stepCount);
+            }
+        }
     },
 
     /** End screen of a live game / Rundenspiel: watch this match again. */
