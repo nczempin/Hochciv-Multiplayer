@@ -1,7 +1,6 @@
 // The Arena panel uses the scoped settings and status endpoints for correspondence.
 window.HC_LADDER_ADMIN = {
-    mount(panel, request = fetch) {
-        const endpoint = '/api/admin/ladder';
+    mount(panel, request = fetch, endpoint = '/api/arena-admin') {
         const form = panel.querySelector('#admin-ladder-form');
         const save = form.querySelector('button[type="submit"]');
         const status = panel.querySelector('#admin-ladder-status');

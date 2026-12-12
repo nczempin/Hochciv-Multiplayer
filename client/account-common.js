@@ -22,6 +22,9 @@ const ACC = {
     // may open the admin area – the review admin too, who only looks (routes/admin.js readOnly)
     isAdmin: u => !!u && ['admin', 'superadmin', 'reviewadmin'].includes(u.role),
     isReviewAdmin: u => !!u && u.role === 'reviewadmin',
+    // may view the dedicated arena management page (routes/ladder-admin.js ladderAccess)
+    canViewArenaAdmin: u => !!u && ['arena-director', 'admin', 'superadmin', 'reviewadmin'].includes(u.role),
+    canManageArena: u => !!u && ['arena-director', 'admin', 'superadmin'].includes(u.role),
 
     /** The logged-in user, or null (then the page goes back to the game). */
     me: async function () {

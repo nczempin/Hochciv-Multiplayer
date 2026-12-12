@@ -49,4 +49,5 @@ router.post('/', async (req, res) => {
     }
 });
 
+router.ladderAccess = ladderAccess;
 module.exports = router;
