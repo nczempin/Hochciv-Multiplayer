@@ -56,6 +56,8 @@ const REPORT = '<script src="/client/report.js"></script>';
 const GAMESTATS = '<script src="/client/gamestats.js"></script>';
 // What the others did, played on the map (after mp.js, which queues it)
 const SCENES = '<script src="/client/scenes.js"></script>';
+// Analysis board session model (Issue #35, before client/replay.js)
+const ANALYSIS = '<script src="/client/analysis.js"></script>';
 // Replay viewer, ?replay=<id> (after mp.js)
 const REPLAY = '<script src="/client/replay.js"></script>';
 // Ranked matchmaking (after mp.js)
@@ -119,7 +121,7 @@ function patch(html, dir) {
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
     // The order the scripts load in. A missing tag goes right after the nearest one before it on
     // the page (or before the nearest one after it), so a partly patched page keeps this order.
-    const ORDER = [SOCKET_IO, UTIL, ERRORS_JS, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, MP_LOBBY, MP_GAME, MP_ASYNC, MP_UI, ALERTS, FRIENDS, RANKING, CHALLENGE, SCENARIO_EDIT, SCENARIO, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
+    const ORDER = [SOCKET_IO, UTIL, ERRORS_JS, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, MP_LOBBY, MP_GAME, MP_ASYNC, MP_UI, ALERTS, FRIENDS, RANKING, CHALLENGE, SCENARIO_EDIT, SCENARIO, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, ANALYSIS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
     ORDER.forEach((tag, i) => {
         if (html.includes(tag)) return;
         const prev = ORDER.slice(0, i).reverse().find(t => html.includes(t));
