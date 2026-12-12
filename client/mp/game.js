@@ -54,8 +54,46 @@ for (const name of ['logHtml', 'logSince']) {
     const original = window[name];
     if (typeof original !== 'function' || typeof LOGTEXT === 'undefined') continue;
     window[name] = name === 'logHtml'
-        ? function (entries, ...rest) { return original.call(this, MP.active ? LOGTEXT.entries(entries) : entries, ...rest); }
+        ? function (entries, ...rest) {
+            if (!MP.active) return original.call(this, entries, ...rest);
+            const localized = LOGTEXT.entries(entries);
+            const batchLog = typeof S !== 'undefined' && S && Array.isArray(S.batchLog) ? S.batchLog : null;
+            return batchLog && batchLog.length
+                ? LOGTEXT.renderWithBatchTimes(localized, batchLog, chunk => original.call(this, chunk, ...rest))
+                : original.call(this, localized, ...rest);
+        }
         : function () { const r = original.apply(this, arguments); return MP.active ? LOGTEXT.entries(r) : r; };
+}
+
+// ── Monkey Patch logModal(): opt-in batch submission timestamps toggle ────────
+const originalLogModal = window.logModal;
+if (typeof originalLogModal === 'function' && typeof LOGTEXT !== 'undefined') {
+    window.logModal = function () {
+        const r = originalLogModal.apply(this, arguments);
+        if (MP.active) {
+            const body = $('ov-body');
+            if (body && !$('mp-log-batch-wrap')) {
+                const wrap = document.createElement('label');
+                wrap.id = 'mp-log-batch-wrap';
+                wrap.className = 'mp-log-batch-toggle';
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.id = 'mp-log-batch-ts';
+                cb.checked = LOGTEXT.showBatchTimes();
+                cb.onchange = () => {
+                    LOGTEXT.setShowBatchTimes(cb.checked);
+                    const prevScroll = body.scrollTop;
+                    window.logModal.apply(this, arguments);
+                    const nb = $('ov-body');
+                    if (nb) nb.scrollTop = prevScroll;
+                };
+                wrap.appendChild(cb);
+                wrap.appendChild(document.createTextNode(' ' + TX('Batch-Zeitstempel anzeigen')));
+                body.insertBefore(wrap, body.firstChild);
+            }
+        }
+        return r;
+    };
 }
 
 // ── Monkey Patch saveGame(): the local single-player save is not ours ──────────

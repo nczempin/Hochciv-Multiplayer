@@ -119,5 +119,137 @@ const LOGTEXT = (function () {
         return list.map(e => (e && typeof e.m === 'string' && !e.lt ? Object.assign({}, e, { m: text(e), lt: 1 }) : e));
     }
 
-    return { text, entries, literal };
+    const BATCH_LOG_KEY = 'hochciv.log.batchTimes';
+
+    function showBatchTimes() {
+        try { return localStorage.getItem(BATCH_LOG_KEY) === '1'; } catch (_) { return false; }
+    }
+
+    function setShowBatchTimes(on) {
+        try { localStorage.setItem(BATCH_LOG_KEY, on ? '1' : '0'); } catch (_) { }
+    }
+
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+    function formatBatchTime(ms) {
+        if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
+        const d = new Date(ms);
+        if (Number.isNaN(d.getTime())) return '';
+        return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    }
+
+    function formatBatchBudget(batch) {
+        if (!batch || typeof batch !== 'object') return '';
+        const spentMs = typeof batch.turnElapsedMs === 'number' && Number.isFinite(batch.turnElapsedMs)
+            ? batch.turnElapsedMs
+            : (typeof batch.elapsedMs === 'number' && Number.isFinite(batch.elapsedMs) ? batch.elapsedMs : null);
+        if (spentMs == null) return '';
+        const spentSec = Math.round(Math.max(0, spentMs) / 1000);
+        if (typeof batch.totalMs === 'number' && Number.isFinite(batch.totalMs) && batch.totalMs > 0) {
+            const totalSec = Math.round(batch.totalMs / 1000);
+            return `${spentSec} / ${totalSec} s`;
+        }
+        return `${spentSec} s`;
+    }
+
+    function escAttr(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function batchBadgeHtml(batch) {
+        if (!batch || typeof batch !== 'object') return '';
+        const timeStr = formatBatchTime(batch.submittedAt);
+        const budgetStr = formatBatchBudget(batch);
+        const parts = [];
+        if (timeStr) parts.push(timeStr);
+        if (budgetStr) parts.push(budgetStr);
+        if (!parts.length) return '';
+        const count = typeof batch.count === 'number' && batch.count > 0 ? batch.count : null;
+        const title = count === 1
+            ? HC_I18N.t('Batch eingereicht (1 Aktion)')
+            : (count != null ? HC_I18N.t('Batch eingereicht (%s Aktionen)', count) : HC_I18N.t('Batch eingereicht'));
+        const seqAttr = Number.isInteger(batch.logSeq) ? ` data-log-seq="${batch.logSeq}"` : '';
+        return `<div class="logline batch-ts"${seqAttr} title="${escAttr(title)}">⏱ ${escAttr(parts.join(' · '))}</div>`;
+    }
+
+    function batchTargetSeq(b) {
+        if (!b || typeof b !== 'object') return null;
+        if (Number.isInteger(b.logSeq)) return b.logSeq;
+        if (Number.isInteger(b.fromLogSeq)) return b.fromLogSeq;
+        return null;
+    }
+
+    /**
+     * Render log entries with one concise batch timestamp badge per submitted batch.
+     * Opt-in via showBatchTimes() (default off) or opts.enabled.
+     */
+    function renderWithBatchTimes(list, batchLog, renderChunk, opts) {
+        if (!Array.isArray(list) || !Array.isArray(batchLog) || !batchLog.length) {
+            return renderChunk(list);
+        }
+        const enabled = opts && typeof opts.enabled === 'boolean' ? opts.enabled : showBatchTimes();
+        if (!enabled) return renderChunk(list);
+
+        let firstSeq = null;
+        let lastSeq = null;
+        for (let i = 0; i < list.length; i++) {
+            const s = list[i] && list[i].seq;
+            if (Number.isInteger(s)) {
+                if (firstSeq == null || s < firstSeq) firstSeq = s;
+                if (lastSeq == null || s > lastSeq) lastSeq = s;
+            }
+        }
+        if (firstSeq == null || lastSeq == null) return renderChunk(list);
+
+        const batches = batchLog
+            .map((b, idx) => ({ b, seq: batchTargetSeq(b), idx }))
+            .filter(x => x.seq != null && x.seq >= firstSeq && x.seq <= lastSeq)
+            .sort((a, b) => a.seq - b.seq || a.idx - b.idx);
+
+        if (!batches.length) return renderChunk(list);
+
+        const out = [];
+        let chunk = [];
+        let bi = 0;
+        const flushChunk = () => {
+            if (chunk.length) {
+                out.push(renderChunk(chunk));
+                chunk = [];
+            }
+        };
+
+        for (let i = 0; i < list.length; i++) {
+            const e = list[i];
+            chunk.push(e);
+            const eseq = e && Number.isInteger(e.seq) ? e.seq : null;
+            if (eseq != null && bi < batches.length && batches[bi].seq <= eseq) {
+                flushChunk();
+                while (bi < batches.length && batches[bi].seq <= eseq) {
+                    const badge = batchBadgeHtml(batches[bi].b);
+                    if (badge) out.push(badge);
+                    bi++;
+                }
+            }
+        }
+        flushChunk();
+        while (bi < batches.length) {
+            const badge = batchBadgeHtml(batches[bi].b);
+            if (badge) out.push(badge);
+            bi++;
+        }
+        return out.join('');
+    }
+
+    return {
+        text,
+        entries,
+        literal,
+        BATCH_LOG_KEY,
+        showBatchTimes,
+        setShowBatchTimes,
+        formatBatchTime,
+        formatBatchBudget,
+        batchBadgeHtml,
+        renderWithBatchTimes,
+    };
 })();

@@ -193,6 +193,9 @@ window.addEventListener('DOMContentLoaded', () => {
         .mp-sum-log { margin: 10px 0; }
         .mp-sum-log > div { max-height: 40vh; overflow-y: auto; font-size: 13px; }
         .mp-sum-auto { margin: 8px 0; }
+        .mp-log-batch-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: 0.8; margin: 0 0 8px; cursor: pointer; user-select: none; }
+        .mp-log-batch-toggle input { margin: 0; }
+        .logline.batch-ts { font-size: 11px; opacity: 0.72; font-variant-numeric: tabular-nums; margin: 1px 0 4px; padding-left: 2px; border-left: 2px solid currentColor; }
         #mp-afk-banner .btn { width: auto; margin: 0; white-space: nowrap; flex: 0 0 auto; }
     `;
     document.head.appendChild(style);
