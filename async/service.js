@@ -577,6 +577,8 @@ async function processResult(g) {
     const E = L.ENG(g).getEngine();      // score with the rules the game was played with
     const over = S.over || {};
     const ranked = !!g.config.ranked;
+    const arena = !!g.config.arena;
+    const arenaLadder = !!g.config.arenaLadder;
     try {
         const players = g.seats.map(seat => {
             const i = L.stateIndex(g, seat.slot);
@@ -594,6 +596,8 @@ async function processResult(g) {
                 penalty: seat.penalty || 0, points, scoreDetails,
                 isWinner,
                 async: true,
+                ...(arena ? { arena: true } : {}),
+                ...(arenaLadder ? { arenaLadder: true } : {}),
             };
         });
         // MMR, games played, the match record and the result marker of the game row in one
