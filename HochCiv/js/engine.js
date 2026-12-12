@@ -2328,7 +2328,9 @@ function combatPhase(S, pi, rec) {
     }) : null;
     if (a > d) {
       S.sieges[sk] = (S.sieges[sk] || 0) + 1;
-      log(S, 'fight', T('Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Zug %s/2).', civOf(S.players[city.owner]).n, a, d, S.sieges[sk]));
+      log(S, 'fight', city.cap
+        ? T('Kampf um %ss Hauptstadt: Angriff %s > Verteidigung %s (Zug %s/2).', civOf(S.players[city.owner]).n, a, d, S.sieges[sk])
+        : T('Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Zug %s/2).', civOf(S.players[city.owner]).n, a, d, S.sieges[sk]));
       if (e) e.zug = S.sieges[sk];
       if (S.sieges[sk] >= 2) {
         captureCity(S, pi, city);
@@ -2399,12 +2401,16 @@ function captureCity(S, pi, city) {
   if (city.pop <= 0) {
     S.cities = S.cities.filter(x => x !== city);
     loseCityWonders(S, city);          // zerstört – oder bleibt stehen (Stonehenge)
-    log(S, 'fight', T('%s zerstört eine Stadt von %s.', civOf(p).n, civOf(loser).n));
+    log(S, 'fight', wasCapital
+      ? T('%s zerstört die Hauptstadt von %s.', civOf(p).n, civOf(loser).n)
+      : T('%s zerstört eine Stadt von %s.', civOf(p).n, civOf(loser).n));
   } else {
     const old = city.owner;
     city.owner = pi; city.cap = false; city.grown = 99;
     takeCityWonders(S, city, old, pi);  // Wunder samt dauerhafter Effekte wechseln den Besitzer
-    log(S, 'fight', T('%s erobert eine Stadt von %s (Bevölkerung %s).', civOf(p).n, civOf(loser).n, city.pop));
+    log(S, 'fight', wasCapital
+      ? T('%s erobert die Hauptstadt von %s (Bevölkerung %s).', civOf(p).n, civOf(loser).n, city.pop)
+      : T('%s erobert eine Stadt von %s (Bevölkerung %s).', civOf(p).n, civOf(loser).n, city.pop));
   }
   // Militärsieg: der einzige Sieg, der sofort und ohne Punktvergleich endet. Er schlägt
   // auch schon angemeldete Siege – wer die Hauptstadt nimmt, gewinnt auf der Stelle.
