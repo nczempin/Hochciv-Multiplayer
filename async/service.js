@@ -639,7 +639,13 @@ async function processResult(g) {
             catch (err) { console.error(`[Scenario] Result of ${g.id} failed:`, err); }
         }
         g.result = { ...result, replay };
-        if (g.config.arenaLadder) Ladder.changed();
+        if (g.config.arenaLadder) {
+            const ladder = require('./ladder');
+            ladder.changed();
+            if (g.config.arenaPair?.leg === 1 && !g.config.arenaPair.cancelled && !g.seats.some(s => s.replaced)) {
+                ladder.startReturnLeg(g).catch(err => console.error(`[Ladder] Return leg for ${g.id} failed:`, err));
+            }
+        }
     } catch (err) {
         console.error(`[Async] Result processing failed for ${g.id}:`, err);
         // nothing was booked: the sweep tries again (retryResults)
@@ -1200,14 +1206,22 @@ function civDraftPick(user, id, pickId, ability) {
 
 /** Resign (F16): the KI plays the seat to the end; ranked games cost the takeover penalty. */
 async function resign(user, id) {
-    let penalized = null;
+    let penalized = null, pairCancelled = null, cancelReason = null;
     const r = await withGame(id, g => {
         const res = L.resign(g, user.id);
         if (res.error) return res;
         penalized = res.penalized;
+        if (res.pairCancelled && g.config.arenaPair?.pairId) {
+            pairCancelled = g.config.arenaPair.pairId;
+            cancelReason = g.cancelReason;
+        }
         return { ok: true };
     });
     if (r && r.error) return r;
+    if (pairCancelled) {
+        await require('./ladder').cancelPair(pairCancelled, cancelReason);
+        return { ok: true };
+    }
     if (penalized) await applyPenalties([penalized]);
     else await User.update({ gamesPlayed: sequelize.literal('"gamesPlayed" + 1') }, { where: { id: user.id } });
     return { ok: true };
@@ -1224,7 +1238,7 @@ async function sweep() {
             attributes: ['id'],
         });
         for (const row of rows) {
-            let penalized = [], replaced = [], takeoverText = '';
+            let penalized = [], replaced = [], takeoverText = '', pairCancelled = null, cancelReason = null;
             await withGame(row.id, g => {
                 if (!ACTIVE.includes(g.status)) return;
                 const age = Date.now() - g.waitSince;
@@ -1232,8 +1246,13 @@ async function sweep() {
                 const w = L.waitingOn(g);
                 takeoverText = `Du hast ${duration(timeoutOf(g))} lang nicht gespielt.`;
                 if (age >= timeoutOf(g)) {
-                    ({ penalized, replaced } = L.timeout(g));
-                    console.log(`[Async] Game ${g.id}: timeout (${g.status}, ${daysOf(g)} days per turn), replaced: ${replaced.length}`);
+                    const out = L.timeout(g);
+                    ({ penalized, replaced } = out);
+                    if (out.pairCancelled && g.config.arenaPair?.pairId) {
+                        pairCancelled = g.config.arenaPair.pairId;
+                        cancelReason = g.cancelReason;
+                    }
+                    console.log(`[Async] Game ${g.id}: timeout (${g.status}, ${daysOf(g)} days per turn), replaced: ${replaced.length}${out.pairCancelled ? ' (pair cancelled)' : ''}`);
                 } else if (!g.reminded) {
                     g.reminded = true;
                     const left = duration(timeoutOf(g) - age);
@@ -1250,6 +1269,7 @@ async function sweep() {
                     });
                 }
             });
+            if (pairCancelled) await require('./ladder').cancelPair(pairCancelled, cancelReason);
             if (penalized.length) await applyPenalties(penalized);
             const freeOnly = replaced.filter(u => !penalized.includes(u));
             for (const u of freeOnly) await User.update({ gamesPlayed: sequelize.literal('"gamesPlayed" + 1') }, { where: { id: u } });
@@ -1353,7 +1373,7 @@ function evict(id) {
 }
 
 module.exports = {
-    init, evict, flushAll, create, createLadderGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, place, draftPick, civDraftPick, chat, report, resign,
+    init, evict, flushAll, withGame, create, createLadderGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, actions, place, draftPick, civDraftPick, chat, report, resign,
     setNotifyEmail, setNotifyDiscord, sweep, room, removeUser, purgeEndedChats,
     ACTIVE, MAX_ACTIVE_PER_USER,
     processResult,      // for tests/score
