@@ -23,6 +23,9 @@ const ACC = {
     can: (u, cap) => !!u && Array.isArray(u.capabilities) && u.capabilities.includes(cap),
     isAdmin: u => ACC.can(u, 'admin.view'),
     isReviewAdmin: u => ACC.can(u, 'admin.view') && !ACC.can(u, 'admin.manage'),
+    // may view the dedicated arena management page (routes/ladder-admin.js ladderAccess)
+    canViewArenaAdmin: u => ACC.can(u, 'ladder.manage') || ACC.can(u, 'admin.view'),
+    canManageArena: u => ACC.can(u, 'ladder.manage'),
 
     /** The logged-in user, or null (then the page goes back to the game). */
     me: async function () {
