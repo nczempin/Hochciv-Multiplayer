@@ -47,6 +47,44 @@ function seen(bot) {
     else presence.delete(bot.id);
 }
 
+function seenAt(botId, now = Date.now()) {
+    const lastSeen = presence.get(botId);
+    if (!lastSeen) return null;
+    if (now - lastSeen > readyForMs) {
+        presence.delete(botId);
+        return null;
+    }
+    return new Date(lastSeen).toISOString();
+}
+
+/** Live ladder readiness and active ladder game IDs for a list of bot IDs. */
+async function botStatus(botIds) {
+    const ids = [...new Set((botIds || []).filter(Boolean))];
+    const result = new Map();
+    if (!ids.length) return result;
+    const now = Date.now();
+    for (const id of ids) {
+        const lastSeenAt = seenAt(id, now);
+        result.set(id, { online: !!lastSeenAt, lastSeenAt, activeGameIds: [] });
+    }
+    const active = await AsyncGame.findAll({
+        where: {
+            arenaLadder: true,
+            status: { [Op.notIn]: closedStatuses },
+            participantIds: { [Op.overlap]: ids },
+        },
+        attributes: ['id', 'participantIds'],
+        raw: true,
+    });
+    for (const game of active) {
+        for (const id of game.participantIds || []) {
+            const entry = result.get(id);
+            if (entry) entry.activeGameIds.push(game.id);
+        }
+    }
+    return result;
+}
+
 async function settings() {
     const row = await Setting.findByPk(key);
     return row ? { ...defaults, ...JSON.parse(row.value) } : defaults;
@@ -302,4 +340,4 @@ async function report(requestedVersion) {
     return { version: rules, editions: cache.editions, standings, games };
 }
 
-module.exports = { settings, configure, status, seen, start, tick, report, enter, book, changed, selectMatchups, standingsOf };
+module.exports = { settings, configure, status, botStatus, seen, seenAt, start, tick, report, enter, book, changed, selectMatchups, standingsOf };
