@@ -6,7 +6,7 @@ const Stats = require('../../utils/stats');
 const Resign = require('../../utils/resign');
 const CivDraft = require('../../utils/civdraft');
 const { publicPlayers } = require('./players');
-const { AFK_KI_LEVEL } = require('./clock');
+const { AFK_KI_LEVEL, turnInfo } = require('./clock');
 const { afterStateChange, broadcastState, statePayload } = require('./state');
 const { advanceCivDraft, finishDraft, finishPlacement } = require('./start');
 const { fail } = require('../../utils/errors');
@@ -41,20 +41,26 @@ module.exports = function playHandlers(c) {
 
     // ── Game action ──────────────────────────────────────────────────────
     onPlayer('action', (data, ack) => {
+        const receivedAt = Date.now();
+        const reply = (res) => {
+            const ti = bound() && c.session.status === 'playing' && c.session.state ? turnInfo(c.session) : null;
+            const leftMs = ti && ti.left != null ? ti.left : null;
+            return ack(leftMs !== null ? { ...res, receivedAt, leftMs } : { ...res, receivedAt });
+        };
         if (c.session.status !== 'playing')
-            return ack(fail('game_not_running'));
+            return reply(fail('game_not_running'));
         if (!c.session.state)
-            return ack(fail('game_state_missing'));
-        if (typeof data.type !== 'string') return ack(fail('invalid_action'));
+            return reply(fail('game_state_missing'));
+        if (typeof data.type !== 'string') return reply(fail('invalid_action'));
         const params = data.params && typeof data.params === 'object' ? data.params : {};
 
         const finalIndex = engine.stateIndexOf(c.session.state, myIndex(), c.me);
 
-        if (c.me.resigned) return ack(fail('resigned'));
-        if (c.session.paused) return ack(fail('game_paused'));
-        if (c.session.converting) return ack(fail('converting_to_async'));
+        if (c.me.resigned) return reply(fail('resigned'));
+        if (c.session.paused) return reply(fail('game_paused'));
+        if (c.session.converting) return reply(fail('converting_to_async'));
         if (c.session.state.cur !== finalIndex)
-            return ack(fail('not_your_turn'));
+            return reply(fail('not_your_turn'));
 
         engine.attachScenes(c.session.state, c.session);      // what everybody sees played (utils/scenes.js)
         const err = engine.applyAction(c.session.state, finalIndex, data.type, params, () => {
@@ -62,11 +68,11 @@ module.exports = function playHandlers(c) {
         });
         // Refused (F30): the client already played the move on its own copy, so it gets the
         // authoritative state back with the reason and puts its board back.
-        if (err) return ack({ ...err, state: engine.stateForPlayer(c.session.state, finalIndex), rev: c.session.rev || 0 });
+        if (err) return reply({ ...err, state: engine.stateForPlayer(c.session.state, finalIndex), rev: c.session.rev || 0 });
 
         sessions.recordActivity(c.sessionId);
         c.me.missedTurns = 0;             // acting is being there (turn timer)
-        ack({ ok: true });
+        reply({ ok: true });
 
         // Re-sync all connected clients immediately after a valid action
         afterStateChange(io, c.session);
