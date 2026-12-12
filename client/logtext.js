@@ -52,6 +52,12 @@ const LOGTEXT = (function () {
     ].map(k => [k, new RegExp('^' + k.split('%s').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]+?)') + '$')]);
     // fixed bits inside those lines
     const PHRASES = [['1 gegen 1: '], [' · Ereignisse (leicht)'], [' · Ereignisse (hart)']];
+    // map/shape labels that include dynamic counts (e.g. "Plättchenkarte (8 Dreiecke)")
+    const MAP_PATTERNS = [
+        [/Plättchenkarte \((\d+) Dreiecke\)/g, (_, n) => HC_I18N.t('Plättchenkarte (%s Dreiecke)', n)],
+        [/\b(\d+) Dreiecke\b/g, (_, n) => HC_I18N.t('%s Dreiecke', n)],
+        [/\bPlättchenkarte\b/g, () => HC_I18N.t('Plättchenkarte')],
+    ];
 
     function template(s) {
         for (const [k, re] of TEMPLATES) {
@@ -68,6 +74,7 @@ const LOGTEXT = (function () {
         if (names.has(s)) return names.get(s);
         if (!inner) { const tp = template(s); if (tp != null) return tp; }
         for (const [de] of PHRASES) if (s.includes(de)) s = s.split(de).join(HC_I18N.t(de));
+        for (const [re, fn] of MAP_PATTERNS) s = s.replace(re, fn);
         // names joined with " und " (several winners)
         if (s.includes(' und ')) return s.split(' und ').map(x => literal(x, true)).join(HC_I18N.t(' und '));
         const t = s.trim();
