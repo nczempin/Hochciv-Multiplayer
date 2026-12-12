@@ -15,6 +15,8 @@
  * Organizer endpoints (admin, superadmin, tournamentdirector; reviewadmin read-only):
  *   GET  /api/tournaments/schedule         – schedule status & configuration
  *   POST /api/tournaments/schedule         – start, save, or drain the repeating schedule
+ *   POST /api/tournaments/nations-league   – create & start an unranked nations league (#26)
+ *   POST /api/tournaments/:id/resume       – resume an unfinished nations league with profile check (#26)
  */
 const express = require('express');
 const T = require('../utils/tournaments');
@@ -59,6 +61,37 @@ router.post('/schedule', requireOrganizer, async (req, res) => {
         res.json({ ...s, canManage: true });
     } catch (err) {
         console.error('[Tournaments] POST /schedule', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
+});
+
+router.post('/nations-league', requireOrganizer, async (req, res) => {
+    try {
+        const result = await scheduler.createNationsLeague(req.body, req.user.username);
+        if (!result.ok) {
+            return res.status(result.status || 400).json({ error: result.error });
+        }
+        console.log(`[Tournaments] ${req.user.username} (${req.user.role}): created nations league ${result.event.id}`);
+        const event = await scheduler.getEvent(result.event.id);
+        res.status(201).json(event || result.event);
+    } catch (err) {
+        console.error('[Tournaments] POST /nations-league', err);
+        res.status(500).json({ error: 'Serverfehler' });
+    }
+});
+
+router.post('/:id/resume', requireOrganizer, async (req, res) => {
+    try {
+        const botProfile = req.body && typeof req.body === 'object' ? req.body.botProfile : undefined;
+        const result = await scheduler.resumeNationsLeague(req.params.id, botProfile, req.user.username);
+        if (!result.ok) {
+            return res.status(result.status || 400).json({ error: result.error });
+        }
+        console.log(`[Tournaments] ${req.user.username} (${req.user.role}): resumed nations league ${result.event.id}`);
+        const event = await scheduler.getEvent(result.event.id);
+        res.json(event || result.event);
+    } catch (err) {
+        console.error('[Tournaments] POST /:id/resume', err);
         res.status(500).json({ error: 'Serverfehler' });
     }
 });
