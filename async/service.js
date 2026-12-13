@@ -709,15 +709,17 @@ async function create(user, body, internal) {
     return { id: g.id, joinCode: g.joinCode, inviteErrors: inviteErr };
 }
 
-/** The bot ladder (async/ladder.js): a game between two bot accounts, both seated from the start. */
+/** The bot ladder (async/ladder.js): a game between 2–4 bot accounts, all seated from the start. */
 async function createLadderGame(a, b, options) {
-    const made = L.createLadderGame(userOf(a), userOf(b), options);
+    const bots = Array.isArray(a) ? a : [a, b];
+    const opts = Array.isArray(a) ? b : options;
+    const made = L.createLadderGame(bots.map(userOf), opts);
     if (made.error) return made;
     const { g } = made;
     g.joinCode = await generateJoinCode();
     g.waitSince = Date.now();
     g.reminded = false;
-    const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: a.id }, rowFields(g)));
+    const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: bots[0].id }, rowFields(g)));
     g.id = row.id;
     await Ladder.enter(g).catch(err => console.error('[Ladder] Standings row:', err.message));
     cacheCreated(g);
