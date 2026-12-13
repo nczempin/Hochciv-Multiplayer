@@ -171,5 +171,41 @@ if (pentEntry) {
     ok(enPent === `${civEn}: +15 power (The Pentagon) → 20.`, 'EN pentagon shows updated power', enPent);
 }
 
+// Permanent power bonus (Zeus statue: +3) is included in income summary and pentagon log
+const S2 = engine.createGame({
+    gameConfig: { mapKey: 'random', playerCount: 2, seed: 42 },
+    players: [
+        { civ: 'england', ability: 'basis', kind: 'human' },
+        { civ: 'griechenland', ability: 'basis', kind: 'human' },
+    ],
+});
+S2.cur = pi;
+S2.wonders = [...(S2.wonders || []), { owner: pi, k: 'zeus' }];
+S2.players[pi].power = 7; // powerOf === 10
+const inc2 = E.income(S2, pi);
+const wantFood2 = Math.max(0, inc2.food);
+S2.log = [];
+E.beginTurn(S2);
+const incEntry2 = S2.log.find(e => e.m.startsWith('Einkommen:'));
+ok(
+    incEntry2 && incEntry2.m === `Einkommen: ${inc2.sci} Wissenschaft, ${wantFood2} Nahrung, ${inc2.coins} Münzen, 10 Macht.`,
+    'DE income summary includes permanent bonus (Zeus: 7 + 3 = 10)',
+    incEntry2 && incEntry2.m
+);
+const decayEntry2 = S2.log.find(e => e.m.startsWith('Macht −'));
+ok(
+    decayEntry2 && /→ 5\.$/.test(decayEntry2.m),
+    'DE power decay after Zeus matches total powerOf (10 - 5 = 5)',
+    decayEntry2 && decayEntry2.m
+);
+S2.log = [];
+E.applyWonderEffect(S2, pi, null, { k: 'pentagon' });
+const pentEntry2 = S2.log.find(e => e.m.includes('Pentagon'));
+ok(
+    pentEntry2 && pentEntry2.m === `${civDe}: +15 Macht (Das Pentagon) → 20.`,
+    'DE pentagon includes permanent bonus (5 + 15 = 20)',
+    pentEntry2 && pentEntry2.m
+);
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
 process.exit(failed ? 1 : 0);
