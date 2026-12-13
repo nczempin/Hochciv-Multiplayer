@@ -70,6 +70,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.querySelectorAll('.bots-tab').forEach(el => el.hidden = false);
         loadBots();
     }
+    // Arena management: arena-director, admins, and (read-only) review admin
+    if (ACC.canViewArenaAdmin(currentUser)) document.querySelectorAll('.arena-admin-link').forEach(el => el.hidden = false);
     // Admins: the way to the admin page
     if (ACC.isAdmin(currentUser)) document.querySelectorAll('.admin-link').forEach(el => el.hidden = false);
     openFromHash();
