@@ -824,8 +824,13 @@ function beginGame(io, session) {
        seats are filled with KI as well. Older lobbies: 4 (or, "Nur Menschen", exactly the
        humans). The map decides how many are possible (mapLimits in engine.js). */
     const humans = session.players.length;
-    const total = Number.isInteger(gc.playerCount) ? gc.playerCount : (gc.noKi ? humans : Math.max(4, humans));
-    const kiSeats = Number.isInteger(gc.kiCount) ? gc.kiCount : 0;
+    const tournamentKiDescriptors = (gc.isArenaTournament === true && Array.isArray(gc.kiOpponents))
+        ? gc.kiOpponents.filter(k => k && k.level)
+        : [];
+    const total = Number.isInteger(gc.playerCount)
+        ? gc.playerCount
+        : (tournamentKiDescriptors.length > 0 ? 2 : (gc.noKi ? humans : Math.max(4, humans)));
+    const kiSeats = Number.isInteger(gc.kiCount) ? gc.kiCount : tournamentKiDescriptors.length;
     const lim = engine.getEngine().mapLimits(isPlaettchen ? 'plaettchen' : gc.mapKey, gc.customMap);
     if (total < lim.min || total > lim.max)
         return lim.min === lim.max ? `Auf dieser Karte spielen genau ${lim.min} Reiche.` : `Auf dieser Karte spielen ${lim.min} bis ${lim.max} Reiche.`;
@@ -835,16 +840,24 @@ function beginGame(io, session) {
     if (gc.ranked && total > config.MAX_RANKED_EMPIRES)
         return `Gewertete Spiele haben höchstens ${config.MAX_RANKED_EMPIRES} Reiche.`;
     // a KI seat counts as 1000 MMR: alone against the KI, MMR could be farmed (Rundenspiele check
-    // the same in async/logic.js; matchmaking only starts with two)
-    if (gc.ranked && session.players.filter(p => p.kind === 'human').length < 2)
+    // the same in async/logic.js; matchmaking only starts with two).
+    // Narrow server-validated exception: arena tournament bot-vs-KI fixtures with ranked KI seats.
+    const humanSeats = session.players.filter(p => p.kind === 'human');
+    const ratedTournamentKiCount = (
+        gc.isArenaTournament === true &&
+        !gc.isNationsLeague &&
+        !gc.selfPlay &&
+        tournamentKiDescriptors.length > 0 &&
+        tournamentKiDescriptors.every(k => k.ranked === true)
+    ) ? tournamentKiDescriptors.length : 0;
+    if (gc.ranked && humanSeats.length + ratedTournamentKiCount < 2)
         return 'Gewertete Spiele brauchen mindestens 2 Spieler.';
     // … and they are rated between different people: no guest seats (a second tab of the host
     // would just resign) and no account twice; a bot account is a player of its own, also against
     // its owner
     if (gc.ranked) {
-        const seats = session.players.filter(p => p.kind === 'human');
-        if (seats.some(p => !p.dbUserId)) return 'Gewertete Spiele gibt es nur mit angemeldeten Spielern.';
-        const accounts = seats.map(p => p.dbUserId);
+        if (humanSeats.some(p => !p.dbUserId)) return 'Gewertete Spiele gibt es nur mit angemeldeten Spielern.';
+        const accounts = humanSeats.map(p => p.dbUserId);
         if (new Set(accounts).size !== accounts.length) return 'In gewerteten Spielen spielt niemand gegen sich selbst.';
     }
     gc.playerCount = total;
@@ -880,16 +893,33 @@ function beginGame(io, session) {
     }
 
     // Fill the empty seats with KI players up to the number of empires
+    let kiDescIdx = 0;
     while (session.players.length < total) {
-        session.players.push({
-            index: session.players.length,
-            kind: 'ki',
-            kiLevel: engine.kiLevelFor(session.gameConfig.difficulty),
-            name: `KI ${session.players.length}`,
-            civ: 'random',
-            ability: 'random',
-            connected: false
-        });
+        const descriptor = tournamentKiDescriptors[kiDescIdx++];
+        if (descriptor) {
+            const kiId = descriptor.id || `ki:${descriptor.level}`;
+            session.players.push({
+                index: session.players.length,
+                kind: 'ki',
+                kiLevel: descriptor.level,
+                kiId,
+                kiRanked: Boolean(descriptor.ranked),
+                name: descriptor.label || `KI ${descriptor.level}`,
+                civ: 'random',
+                ability: 'random',
+                connected: false
+            });
+        } else {
+            session.players.push({
+                index: session.players.length,
+                kind: 'ki',
+                kiLevel: engine.kiLevelFor(session.gameConfig.difficulty),
+                name: `KI ${session.players.length}`,
+                civ: 'random',
+                ability: 'random',
+                connected: false
+            });
+        }
     }
 
     // Turn positions (F34): the seats in position order, position 1 moves first
@@ -1438,6 +1468,12 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
                 ability: lp.ability,
                 drafted: lp.drafted || null,
                 isBot: lp.kind === 'bot' || lp.kind === 'ki',
+                ...(lp.kind === 'ki' ? {
+                    isKi: true,
+                    kiLevel: lp.kiLevel || null,
+                    kiId: lp.kiId || (lp.kiLevel ? `ki:${lp.kiLevel}` : null),
+                    kiRanked: Boolean(lp.kiRanked),
+                } : {}),
                 botAccount: !!lp.playerBot,
                 points: points,
                 scoreDetails: scoreDetails,

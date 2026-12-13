@@ -268,6 +268,8 @@ function lobbyConfigFor(event, fixture) {
         turnSeconds: event.turnSeconds,
         seed: fixture.seed,
         maxPlayers: 2,
+        playerCount: 2,
+        kiCount: kiSeats.length,
         playerBots: 'allow',
         allowedBotNames: isNationsLeague
             ? [event.botUsername].filter(Boolean)

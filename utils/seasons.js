@@ -10,7 +10,9 @@
  * is "unplaced"). `ensure()` runs at startup and every hour (server.js).
  */
 const { Op } = require('sequelize');
-const { sequelize, User, Season, SeasonResult } = require('../models');
+const { sequelize, User, Season, SeasonResult, Setting } = require('../models');
+const T = require('./tournaments');
+const KI_SEASON_PREFIX = 'arena-ki-season:';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -111,6 +113,17 @@ async function close(season, now, transaction) {
     if (rows.length) await SeasonResult.bulkCreate(rows, { transaction });
     await season.update({ closedAt: now, endsAt: now < season.endsAt ? now : season.endsAt }, { transaction });
     await sequelize.query('UPDATE users SET mmr = ROUND(1000 + (mmr - 1000) / 2.0) WHERE mmr <> 1000', { transaction });
+    if (Setting) {
+        const kiRow = await Setting.findByPk(T.KI_RATINGS_KEY, { transaction, lock: transaction.LOCK.UPDATE });
+        if (kiRow && kiRow.value) {
+            const parsed = JSON.parse(kiRow.value);
+            const closed = T.softResetKiRatings(parsed, { seasonId: season.id, now, placementGames: PLACEMENT_GAMES });
+            await kiRow.update({ value: JSON.stringify(closed.ratings) }, { transaction });
+            if (closed.results.length) {
+                await Setting.upsert({ key: `${KI_SEASON_PREFIX}${season.id}`, value: JSON.stringify(closed.results) }, { transaction });
+            }
+        }
+    }
 }
 
 /** The leaderboard of a season: the current one live, a closed one from its results. */
@@ -124,7 +137,29 @@ async function leaderboard({ seasonId, type, me }) {
 
     if (season.closedAt) {
         const rows = await SeasonResult.findAll({ where: { seasonId: season.id, accountType: type }, order: [['rank', 'ASC']], limit: BOARD_SIZE });
-        const list = rows.map(r => ({ id: r.userId, username: r.username, mmr: r.mmr, rank: r.rank, tier: r.tier, games: r.games, wins: r.wins }));
+        let list = rows.map(r => ({ id: r.userId, username: r.username, mmr: r.mmr, rank: r.rank, tier: r.tier, games: r.games, wins: r.wins }));
+        if (type === 'bot' && Setting) {
+            const kiSeasonRow = await Setting.findByPk(`${KI_SEASON_PREFIX}${season.id}`);
+            if (kiSeasonRow && kiSeasonRow.value) {
+                const kiRows = JSON.parse(kiSeasonRow.value);
+                if (Array.isArray(kiRows) && kiRows.length) {
+                    list = list.concat(kiRows.map(r => ({
+                        id: r.userId || r.username,
+                        username: r.username,
+                        label: r.label,
+                        level: r.level,
+                        accountType: 'ki',
+                        mmr: r.mmr,
+                        tier: r.tier,
+                        games: r.games,
+                        wins: r.wins,
+                    })))
+                        .sort((a, b) => b.mmr - a.mmr || a.username.localeCompare(b.username))
+                        .slice(0, BOARD_SIZE)
+                        .map((r, i) => ({ ...r, rank: i + 1 }));
+                }
+            }
+        }
         let mine = null;
         if (me && !list.some(r => r.id === me.id)) {
             const r = await SeasonResult.findOne({ where: { seasonId: season.id, userId: me.id } });
@@ -142,7 +177,19 @@ async function leaderboard({ seasonId, type, me }) {
         const s = stats.get(u.id) || { games: 0, wins: 0 };
         return { id: u.id, username: u.username, mmr: u.mmr, rank, tier: tierOf(u.mmr, s.games), games: s.games, wins: s.wins };
     };
-    const list = users.map((u, i) => entry(u, i + 1));
+    let list = users.map((u, i) => entry(u, i + 1));
+    if (type === 'bot' && Setting) {
+        const kiRow = await Setting.findByPk(T.KI_RATINGS_KEY);
+        if (kiRow && kiRow.value) {
+            const kiEntries = T.createKiLeaderboardEntries(JSON.parse(kiRow.value), { placementGames: PLACEMENT_GAMES });
+            if (kiEntries.length) {
+                list = list.concat(kiEntries)
+                    .sort((a, b) => b.mmr - a.mmr || a.username.localeCompare(b.username))
+                    .slice(0, BOARD_SIZE)
+                    .map((r, i) => ({ ...r, rank: i + 1 }));
+            }
+        }
+    }
     let mine = null;
     if (me && !list.some(r => r.id === me.id) && (me.accountType === 'bot' ? 'bot' : 'human') === type) {
         const above = await User.count({ where: { ...where, mmr: { [Op.gt]: me.mmr } } });
