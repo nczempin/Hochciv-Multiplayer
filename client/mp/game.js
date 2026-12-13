@@ -83,9 +83,14 @@ if (typeof originalLogModal === 'function' && typeof LOGTEXT !== 'undefined') {
                 cb.onchange = () => {
                     LOGTEXT.setShowBatchTimes(cb.checked);
                     const prevScroll = body.scrollTop;
+                    const hadFocus = document.activeElement === cb;
                     window.logModal.apply(this, arguments);
                     const nb = $('ov-body');
                     if (nb) nb.scrollTop = prevScroll;
+                    if (hadFocus) {
+                        const ncb = $('mp-log-batch-ts');
+                        if (ncb) ncb.focus({ preventScroll: true });
+                    }
                 };
                 wrap.appendChild(cb);
                 wrap.appendChild(document.createTextNode(' ' + TX('Batch-Zeitstempel anzeigen')));
