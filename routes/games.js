@@ -66,10 +66,13 @@ router.get('/', limit, async (req, res) => {
         const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
         const { count, rows } = await Game.findAndCountAll({
             where: arenaWhere(arena),
-            order: [['matchDate', 'DESC']],
+            order: [['matchDate', 'DESC'], ['id', 'DESC']],
             offset,
             limit: pageSize,
-            attributes: { include: [[sequelize.literal('EXISTS (SELECT 1 FROM replays r WHERE r."gameId" = "Game"."id")'), 'hasReplay']] },
+            attributes: {
+                exclude: ['stats'],
+                include: [[sequelize.literal('EXISTS (SELECT 1 FROM replays r WHERE r."gameId" = "Game"."id")'), 'hasReplay']],
+            },
         });
         res.json({
             total: count,
