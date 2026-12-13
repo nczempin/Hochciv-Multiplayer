@@ -589,9 +589,12 @@ async function processResult(g) {
             // winner, victory score and points (× WIN_FACTOR for the winner), as in a live game
             const { isWinner, scoreDetails, points } = seatResult(E, S, L.stateIndex(g, seat.slot), seat.civ);
             const active = seat.userId && !seat.replaced;
+            const kiId = !active && seat.kind === 'ki' && !seat.replaced && seat.kiLevel && g.config.arenaLadder
+                ? `ki:${seat.kiLevel}` : null;
             return {
                 dbUserId: active ? seat.userId : null,
                 dbUsername: active ? seat.name : null,
+                ...(kiId ? { kiId } : {}),
                 name: seat.name || seat.civ, civ: seat.civ, ability: seat.ability, drafted: seat.drafted || null,
                 isBot: seat.kind === 'bot' || (seat.kind === 'ki' && !seat.replaced), replaced: !!seat.replaced, replacedUserId: seat.replaced ? seat.userId : null,
                 botAccount: !!seat.botAccount && !seat.replaced,

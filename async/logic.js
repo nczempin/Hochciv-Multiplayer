@@ -696,13 +696,11 @@ function createLadderKiGame(bot, difficulty, { ranked = false, turnDays = 1 } = 
     g.config.arenaLadder = true;
     g.config.ranked = !!ranked;
     g.config.difficulty = difficulty;
-    dealRandom(g);
+    seatPositions(g);
     const kiSeat = g.seats.find(s => s.kind === 'ki');
     if (!kiSeat) return { error: 'Die KI konnte nicht platziert werden.' };
     kiSeat.kiLevel = difficulty;
     kiSeat.name = LADDER_KI_NAMES[difficulty];
-    g.config.dealAtStart = false;
-    if (hasPrephase(g)) startPrephase(g);
     if (g.status !== 'placement') return { error: 'Die Arena braucht eine Plättchenkarte.' };
     return { g };
 }

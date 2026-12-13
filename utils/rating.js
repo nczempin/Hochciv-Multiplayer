@@ -35,18 +35,54 @@ async function book({ players, ranked, penalty, record, after }) {
             lock: transaction.LOCK.UPDATE, transaction,
         }) : [];
         const mmr = new Map(rows.map(r => [r.id, r.mmr]));
-        for (const p of players) p.mmr = p.dbUserId && mmr.has(p.dbUserId) ? mmr.get(p.dbUserId) : BASE_MMR;
+
+        const kiIds = [...new Set(players.map(p => p.kiId).filter(Boolean))].sort();
+        const kiMmr = new Map();
+        if (kiIds.length) {
+            await sequelize.query(
+                `INSERT INTO arena_ki_ratings (id) SELECT unnest(ARRAY[:kiIds]::varchar[]) ON CONFLICT (id) DO NOTHING`,
+                { replacements: { kiIds }, transaction }
+            );
+            const kiRows = await sequelize.query(
+                `SELECT id, mmr FROM arena_ki_ratings WHERE id IN (:kiIds) ORDER BY id ASC FOR UPDATE`,
+                { replacements: { kiIds }, type: sequelize.QueryTypes.SELECT, transaction }
+            );
+            for (const r of kiRows) kiMmr.set(r.id, r.mmr);
+        }
+
+        for (const p of players) {
+            if (p.dbUserId && mmr.has(p.dbUserId)) p.mmr = mmr.get(p.dbUserId);
+            else if (p.kiId && kiMmr.has(p.kiId)) p.mmr = kiMmr.get(p.kiId);
+            else p.mmr = BASE_MMR;
+        }
 
         if (ranked) {
-            for (const r of calculateMMR(players)) {
-                const p = players.find(x => x.dbUserId != null && x.dbUserId === r.dbUserId);
-                if (!p) continue;
-                Object.assign(p, { mmrShift: r.mmrChange, oldMmr: r.oldMmr, newMmr: r.newMmr });
-                await User.update({ mmr: r.newMmr, gamesPlayed: PLAYED() }, { where: { id: p.dbUserId }, transaction });
+            if (players.length > 1) {
+                const results = calculateMMR(players);
+                for (let i = 0; i < results.length; i++) {
+                    const r = results[i], p = players[i];
+                    if (!p) continue;
+                    if (p.dbUserId != null) {
+                        Object.assign(p, { mmrShift: r.mmrChange, oldMmr: r.oldMmr, newMmr: r.newMmr });
+                        await User.update({ mmr: r.newMmr, gamesPlayed: PLAYED() }, { where: { id: p.dbUserId }, transaction });
+                    } else if (p.kiId) {
+                        Object.assign(p, { mmrShift: r.mmrChange, oldMmr: r.oldMmr, newMmr: r.newMmr });
+                        await sequelize.query(
+                            `UPDATE arena_ki_ratings SET mmr = :mmr, "gamesPlayed" = "gamesPlayed" + 1, "updatedAt" = now() WHERE id = :id`,
+                            { replacements: { mmr: r.newMmr, id: p.kiId }, transaction }
+                        );
+                    }
+                }
             }
         } else {
             for (const p of players.filter(x => x.dbUserId))
                 await User.update({ gamesPlayed: PLAYED() }, { where: { id: p.dbUserId }, transaction });
+            for (const id of kiIds) {
+                await sequelize.query(
+                    `UPDATE arena_ki_ratings SET "gamesPlayed" = "gamesPlayed" + 1, "updatedAt" = now() WHERE id = :id`,
+                    { replacements: { id }, transaction }
+                );
+            }
         }
         await penalize(penalized, ranked && penalty ? penalty.mmr : 0, { transaction });
 

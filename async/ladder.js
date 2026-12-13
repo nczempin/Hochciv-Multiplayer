@@ -339,29 +339,33 @@ const outcome = (winners, name) => ({ draw: winners.length !== 1, win: winners.l
 const rank = rows => rows.map(({ name, games, wins, draws }) => ({ name, games, wins, draws, score: games ? (wins + draws / 2) / games : null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.games - a.games || a.name.localeCompare(b.name));
 
-/** A new ladder game: its bots are listed in the standings of its game version (without a game yet). */
+/** A new ladder game: its bots (and KI opponents) are listed in the standings of its game version (without a game yet). */
 async function enter(g) {
-    const seats = g.seats.filter(seat => seat.userId);
+    const seats = (g.seats || [])
+        .map(seat => ({ id: seatIdentity(seat), name: seatDisplayName(seat) }))
+        .filter(seat => !!seat.id);
     if (!g.engine || !seats.length) return;
     await sequelize.query(`INSERT INTO arena_standings (version, "userId", name)
-        SELECT :version, u, n FROM unnest(ARRAY[:ids]::uuid[], ARRAY[:names]::varchar[]) AS t(u, n) ON CONFLICT DO NOTHING`,
-    { replacements: { version: g.engine, ids: seats.map(s => s.userId), names: seats.map(s => s.name || '') } });
+        SELECT :version, u, n FROM unnest(ARRAY[:ids]::varchar[], ARRAY[:names]::varchar[]) AS t(u, n) ON CONFLICT DO NOTHING`,
+    { replacements: { version: g.engine, ids: seats.map(s => s.id), names: seats.map(s => s.name) } });
     changed();
 }
 
 /**
  * A booked ladder game (async/service.js processResult, inside the booking's transaction – so it
- * is counted exactly once): every bot of it one game more, a win or a draw unless the KI replaced it.
+ * is counted exactly once): every bot (and KI opponent) of it one game more, a win or a draw unless the KI replaced it.
  */
 async function book(g, winners, transaction) {
     if (!g.engine) return;
-    for (const seat of g.seats) {
-        if (!seat.userId) continue;
-        const { draw, win } = seat.replaced ? {} : outcome(winners, seat.name);
+    for (const seat of g.seats || []) {
+        const id = seatIdentity(seat);
+        if (!id) continue;
+        const name = seatDisplayName(seat);
+        const { draw, win } = seat.replaced ? {} : outcome(winners, name);
         await sequelize.query(`INSERT INTO arena_standings (version, "userId", name, games, wins, draws) VALUES (:version, :id, :name, 1, :win, :draw)
             ON CONFLICT (version, "userId") DO UPDATE SET games = arena_standings.games + 1,
                 wins = arena_standings.wins + EXCLUDED.wins, draws = arena_standings.draws + EXCLUDED.draws`,
-        { replacements: { version: g.engine, id: seat.userId, name: seat.name || '', win: win ? 1 : 0, draw: draw ? 1 : 0 }, transaction });
+        { replacements: { version: g.engine, id, name, win: win ? 1 : 0, draw: draw ? 1 : 0 }, transaction });
     }
 }
 

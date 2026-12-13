@@ -7,8 +7,9 @@
  */
 const L = require('../../async/logic');
 const ladder = require('../../async/ladder');
+const Rating = require('../../utils/rating');
 const { calculateMMR } = require('../../utils/mmr');
-const { Setting } = require('../../models');
+const { Setting, User, Game, sequelize } = require('../../models');
 
 let failed = 0;
 const ok = (cond, name, info) => {
@@ -143,6 +144,19 @@ function testCreateLadderKiGame() {
             && res.g.config.turnDays === 7 && ks && ks.kiLevel === level && ks.name === label,
         `createLadderKiGame works for rated ${label}`);
     }
+
+    // Random turn order: over 40 games both bot and KI should get slot 0 (startPlayer)
+    let botFirst = 0, kiFirst = 0;
+    for (let i = 0; i < 40; i++) {
+        const { g, error } = L.createLadderKiGame(bot, 'mittel', { ranked: false, turnDays: 1 });
+        if (error) continue;
+        if (g.config.startPlayer === 0 && g.config.order[0] === 0 && g.config.order[1] === 1) {
+            if (g.seats[0].kind === 'ki') kiFirst++;
+            else botFirst++;
+        }
+    }
+    ok(botFirst > 0 && kiFirst > 0,
+        'createLadderKiGame randomizes bot/KI turn order via seatPositions()', `botFirst=${botFirst}, kiFirst=${kiFirst}`);
 }
 
 function testSelectKiMatchups() {
@@ -268,11 +282,122 @@ function testStandingsAndRatings() {
         'with MMR off, both bot and KI level ratings remain unchanged');
 }
 
+async function testPersistedStandingsAndRatings() {
+    const origQuery = sequelize.query;
+    const origTx = sequelize.transaction;
+    const origUserFind = User.findAll;
+    const origUserUpdate = User.update;
+    const origGameCreate = Game.create;
+
+    try {
+        // 1. ladder.enter() and ladder.book() persist canonical KI identities in arena_standings
+        const queries = [];
+        sequelize.query = async (sql, opts) => {
+            queries.push({ sql, opts });
+            return [];
+        };
+        const game = {
+            engine: 'v999',
+            seats: [
+                { userId: '00000000-0000-0000-0000-000000000001', name: 'Alpha', kind: 'human' },
+                { userId: null, name: 'KI Schwer', kind: 'ki', kiLevel: 'schwer' },
+            ],
+        };
+        await ladder.enter(game);
+        const enterQ = queries[0];
+        ok(!!enterQ && enterQ.sql.includes('ARRAY[:ids]::varchar[]')
+            && enterQ.opts.replacements.ids.join(',') === '00000000-0000-0000-0000-000000000001,ki:schwer'
+            && enterQ.opts.replacements.names.join(',') === 'Alpha,KI Schwer',
+        'ladder.enter() inserts bot UUID and canonical ki:<level> identity into arena_standings');
+
+        queries.length = 0;
+        const tx = { id: 'tx-1' };
+        await ladder.book(game, ['KI Schwer'], tx);
+        ok(queries.length === 2
+            && queries[0].opts.replacements.id === '00000000-0000-0000-0000-000000000001' && queries[0].opts.replacements.win === 0
+            && queries[1].opts.replacements.id === 'ki:schwer' && queries[1].opts.replacements.name === 'KI Schwer'
+            && queries[1].opts.replacements.win === 1 && queries[1].opts.replacements.draw === 0
+            && queries[1].opts.transaction === tx,
+        'ladder.book() records KI win under canonical ki:<level> identity in the transaction');
+
+        // 2. Rating.book() reads, locks, and updates arena_ki_ratings inside the shared transaction
+        const userStore = new Map([['u-bot', { id: 'u-bot', mmr: 1000, gamesPlayed: 5 }]]);
+        const kiStore = new Map([['ki:mittel', { id: 'ki:mittel', mmr: 1200, gamesPlayed: 10 }]]);
+        const fakeTx = { LOCK: { UPDATE: 'UPDATE' } };
+        sequelize.transaction = async fn => fn(fakeTx);
+        User.findAll = async ({ where }) => where.id.filter(id => userStore.has(id)).map(id => ({ id, mmr: userStore.get(id).mmr }));
+        User.update = async (values, { where }) => {
+            const u = userStore.get(where.id);
+            if (!u) return;
+            if (values.mmr !== undefined) u.mmr = values.mmr;
+            u.gamesPlayed += 1;
+        };
+        Game.create = async (data) => ({ id: 'game-1', ...data });
+        sequelize.query = async (sql, opts = {}) => {
+            const { replacements = {} } = opts;
+            if (sql.includes('INSERT INTO arena_ki_ratings')) {
+                for (const id of replacements.kiIds || []) {
+                    if (!kiStore.has(id)) kiStore.set(id, { id, mmr: 1000, gamesPlayed: 0 });
+                }
+                return [];
+            }
+            if (sql.includes('SELECT id, mmr FROM arena_ki_ratings')) {
+                return (replacements.kiIds || []).filter(id => kiStore.has(id)).map(id => ({ id, mmr: kiStore.get(id).mmr }));
+            }
+            if (sql.includes('UPDATE arena_ki_ratings')) {
+                const k = kiStore.get(replacements.id);
+                if (k) {
+                    if (replacements.mmr !== undefined) k.mmr = replacements.mmr;
+                    k.gamesPlayed += 1;
+                }
+                return [];
+            }
+            return [];
+        };
+
+        // Rated game: bot beats 1200-MMR KI Mittel -> uses persisted 1200 MMR and updates both
+        const ratedPlayers = [
+            { dbUserId: 'u-bot', points: 120, isWinner: true },
+            { dbUserId: null, kiId: 'ki:mittel', points: 80, isWinner: false },
+        ];
+        await Rating.book({ players: ratedPlayers, ranked: true, record: ps => ({ participants: ps }) });
+        const botAfterRated = userStore.get('u-bot');
+        const kiAfterRated = kiStore.get('ki:mittel');
+        ok(ratedPlayers[1].oldMmr === 1200
+            && botAfterRated.mmr > 1000 && kiAfterRated.mmr < 1200
+            && ratedPlayers[0].mmrShift === -ratedPlayers[1].mmrShift
+            && botAfterRated.gamesPlayed === 6 && kiAfterRated.gamesPlayed === 11,
+        'Rating.book() updates both bot and persisted KI rating in rated games',
+        `bot=${botAfterRated.mmr}, ki=${kiAfterRated.mmr}, shifts=${ratedPlayers[0].mmrShift}/${ratedPlayers[1].mmrShift}`);
+
+        // Unrated game: neither MMR changes, both gamesPlayed increment
+        const botMmrBefore = botAfterRated.mmr;
+        const kiMmrBefore = kiAfterRated.mmr;
+        const unratedPlayers = [
+            { dbUserId: 'u-bot', points: 80, isWinner: false },
+            { dbUserId: null, kiId: 'ki:mittel', points: 120, isWinner: true },
+        ];
+        await Rating.book({ players: unratedPlayers, ranked: false, record: ps => ({ participants: ps }) });
+        ok(userStore.get('u-bot').mmr === botMmrBefore
+            && kiStore.get('ki:mittel').mmr === kiMmrBefore
+            && userStore.get('u-bot').gamesPlayed === 7
+            && kiStore.get('ki:mittel').gamesPlayed === 12,
+        'Rating.book() leaves both bot and KI MMRs unchanged in unrated games');
+    } finally {
+        sequelize.query = origQuery;
+        sequelize.transaction = origTx;
+        User.findAll = origUserFind;
+        User.update = origUserUpdate;
+        Game.create = origGameCreate;
+    }
+}
+
 (async () => {
     await testConfigAndValidation();
     testCreateLadderKiGame();
     testSelectKiMatchups();
     testStandingsAndRatings();
+    await testPersistedStandingsAndRatings();
     console.log(failed ? `\n${failed} check(s) failed` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(err => { console.error(err); process.exit(1); });
