@@ -1177,8 +1177,9 @@ function action(user, id, type, params) {
 }
 
 function actions(user, id, rawActions) {
+    const submittedAt = Date.now();
     const hasEndTurn = Array.isArray(rawActions) && rawActions.some(a => a && a.type === 'endTurn');
-    return withGame(id, g => L.actions(g, user.id, rawActions), hasEndTurn ? 'end_turn' : 'move', user);
+    return withGame(id, g => L.actions(g, user.id, rawActions, submittedAt), hasEndTurn ? 'end_turn' : 'move', user);
 }
 
 function place(user, id, o, cell) {

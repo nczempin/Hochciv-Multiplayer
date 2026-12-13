@@ -83,6 +83,16 @@ function pickTech(state, pi) {
     ok(b3 && b3.elapsedMs === 200 && b3.turnElapsedMs === 200 && b3.turnKey === '1:1',
         'recordBatch: new turn resets elapsed baseline', JSON.stringify(b3));
 
+    const pauseState = {};
+    const p1 = Batch.recordBatch(pauseState, { pi: 0, round: 2, cur: 0, count: 1, submittedAt: 10000, turnStartedAt: 0, pausedMs: 0, ok: true });
+    const p2 = Batch.recordBatch(pauseState, { pi: 0, round: 2, cur: 0, count: 1, submittedAt: 140000, turnStartedAt: 0, pausedMs: 120000, ok: true });
+    const p3 = Batch.recordBatch(pauseState, { pi: 0, round: 2, cur: 0, count: 1, submittedAt: 205000, turnStartedAt: 0, pausedMs: 180000, ok: true });
+    ok(p1.elapsedMs === 10000 && p1.turnElapsedMs === 10000
+        && p2.elapsedMs === 10000 && p2.turnElapsedMs === 20000 && p2.pausedMs === 120000
+        && p3.elapsedMs === 5000 && p3.turnElapsedMs === 25000 && p3.pausedMs === 180000,
+    'recordBatch: excludes paused intervals from turnElapsedMs and inter-batch elapsedMs',
+    JSON.stringify({ p1, p2, p3 }));
+
     const capState = {};
     for (let i = 0; i < Batch.MAX_BATCH_LOG + 15; i++) {
         Batch.recordBatch(capState, { pi: 0, round: i, cur: 0, count: 1, submittedAt: i * 100, ok: true });
@@ -173,6 +183,18 @@ function pickTech(state, pi) {
     ok(!!u && !!u.data.state && Array.isArray(u.data.state.batchLog),
         'live: broadcast state includes batchLog');
 
+    // Pause/resume excludes paused time from turnClock.pausedMs and batchLog
+    await call(a, 'game:pause', { pause: true });
+    await sleep(60);
+    await call(a, 'game:pause', { pause: false });
+    const pausedMsAfter = s.turnClock && s.turnClock.pausedMs;
+    res = await call(onTurn(), 'game:actions', { actions: [{ type: 'endTurn', params: {} }] });
+    const pausedEntry = s.state.batchLog[s.state.batchLog.length - 1];
+    ok(res.ok === true && typeof pausedMsAfter === 'number' && pausedMsAfter >= 40
+        && pausedEntry && pausedEntry.pausedMs >= 40,
+    'live: game:pause tracks pausedMs on turnClock and excludes it in batchLog',
+    JSON.stringify({ ok: res.ok, error: res.error, pausedMsAfter, entry: pausedEntry }));
+
     // ── 3. Async logic: async/logic.js actions() ─────────────────────────────
     const u1 = { id: 'user-a', username: 'BotA' };
     const u2 = { id: 'user-b', username: 'BotB' };
@@ -246,6 +268,30 @@ function pickTech(state, pi) {
         'sockets/async: async:actions delegates to service.actions', JSON.stringify(sockRes));
     if (origService) require.cache[servicePath] = origService;
     else delete require.cache[servicePath];
+
+    // ── 5. Account limits: async:actions enforces MOVES / engine_budget ─────
+    const limits = require('../../utils/account-limits');
+    limits.resetAll();
+    const bot = { id: 'bot-limit-test', username: 'LimitBot', accountType: 'bot' };
+    limits.spend(bot, 999);
+    let middleware = null;
+    const limSock = {
+        request: { user: bot },
+        on() {}, emit() {}, disconnect() {},
+        use(fn) { middleware = fn; },
+    };
+    limits.attach(limSock);
+    let limitAck = null;
+    let passedThrough = false;
+    await new Promise(resolve => {
+        middleware(['async:actions', { id: 'g-1', actions: [] }, r => { limitAck = r; resolve(); }], () => {
+            passedThrough = true;
+            resolve();
+        });
+    });
+    ok(!passedThrough && limitAck && limitAck.code === 'engine_budget',
+        'account-limits: async:actions enforces move/engine_budget limits', JSON.stringify(limitAck));
+    limits.resetAll();
 
     clearInterval(io.__syncInterval);
     clearInterval(io.__turnInterval);

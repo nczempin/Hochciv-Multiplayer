@@ -102,6 +102,7 @@ module.exports = function playHandlers(c) {
         const turnKey = `${roundBefore}:${curBefore}`;
         const tc = c.session.turnClock && c.session.turnClock.key === turnKey ? c.session.turnClock : null;
         const turnStartedAt = tc && typeof tc.startedAt === 'number' ? tc.startedAt : undefined;
+        const turnPausedMs = tc && typeof tc.pausedMs === 'number' ? tc.pausedMs : undefined;
         const fromLogSeq = Number.isInteger(c.session.state.logSeq) ? c.session.state.logSeq : null;
 
         engine.attachScenes(c.session.state, c.session);      // what everybody sees played (utils/scenes.js)
@@ -131,6 +132,7 @@ module.exports = function playHandlers(c) {
                 count: applied,
                 submittedAt: receivedAt,
                 turnStartedAt,
+                pausedMs: turnPausedMs,
                 leftMs,
                 totalMs,
                 ok: !err,
@@ -221,12 +223,22 @@ module.exports = function playHandlers(c) {
         const pause = data.pause !== false;
         if (!!c.session.paused === pause) return ack({ ok: true });
         const tc = c.session.turnClock;
+        const now = Date.now();
         if (pause) {
             // the time left of the running turn waits with the game
-            if (tc && tc.deadline) { tc.left = Math.max(0, tc.deadline - Date.now()); tc.deadline = null; }
-            c.session.paused = { by: c.me.name, at: Date.now() };
+            if (tc) {
+                if (tc.deadline) { tc.left = Math.max(0, tc.deadline - now); tc.deadline = null; }
+                if (tc.pausedAt == null) tc.pausedAt = now;
+            }
+            c.session.paused = { by: c.me.name, at: now };
         } else {
-            if (tc && tc.left != null) { tc.deadline = Date.now() + tc.left; tc.left = null; }
+            if (tc) {
+                if (tc.left != null) { tc.deadline = now + tc.left; tc.left = null; }
+                if (tc.pausedAt != null) {
+                    tc.pausedMs = (tc.pausedMs || 0) + Math.max(0, now - tc.pausedAt);
+                    tc.pausedAt = null;
+                }
+            }
             c.session.paused = null;
         }
         sessions.recordActivity(c.sessionId);

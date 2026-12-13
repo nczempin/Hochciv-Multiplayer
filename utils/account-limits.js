@@ -3,7 +3,7 @@
  * per socket or per route; a bot with several sockets, or many bots of one owner, got past them.
  * Here the account (and for games the bot's owner) is counted:
  *
- *   · moves (async:action, :place, :draft, :civdraft): 5/s, burst 30 per account; 10/s per game
+ *   · moves (async:action, :actions, :place, :draft, :civdraft): 5/s, burst 30 per account; 10/s per game
  *   · engine time of a bot's moves (the KI turns they drive included): 10 s per minute, burst 30 s
  *   · game list (GET /api/async): 6/min for bots, 30/min for people – a 304 is not counted
  *   · every other Korrespondenzspiel call of a bot (REST and socket): 30/min
@@ -164,7 +164,7 @@ function asyncRoutes(req, res, next) {
     }, next);
 }
 
-const MOVES = new Set(['async:action', 'async:place', 'async:draft', 'async:civdraft']);
+const MOVES = new Set(['async:action', 'async:actions', 'async:place', 'async:draft', 'async:civdraft']);
 const CHATS = new Set(['async:chat', 'chat:send']);
 
 /** A connected socket: the account's socket count, and the limits on its events. */
