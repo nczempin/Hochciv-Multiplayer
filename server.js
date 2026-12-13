@@ -317,6 +317,10 @@ app.use('/api/scenarios', require('./routes/scenarios'));
 app.use('/api/solo', require('./routes/solo'));
 // Discord Activity (Embedded App SDK)
 app.use('/api/activity', require('./routes/activity'));
+// Repeating live round-robin bot tournaments (#17, utils/tournament-scheduler.js)
+const tournamentScheduler = require('./utils/tournament-scheduler');
+app.use('/api/tournaments', require('./routes/tournaments'));
+tournamentScheduler.start();
 
 // Last: every route error ends as JSON, not as Express's HTML page (utils/http.js, CQ-05)
 app.use(require('./utils/http').errorHandler);
@@ -373,6 +377,7 @@ let stopping = false;
 async function shutdown(signal) {
     if (stopping) return;
     stopping = true;
+    tournamentScheduler.stop();
     console.log(`[Shutdown] ${signal}: live games go on as Korrespondenzspiele`);
     setTimeout(() => process.exit(0), 50 * 1000).unref();          // never hang past Docker's grace period
     try {

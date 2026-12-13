@@ -36,6 +36,7 @@ function botJson(bot, owner) {
         username: bot.username,
         description: bot.botDescription,
         arenaLadderOptIn: bot.arenaLadderOptIn,
+        arenaOptIn: bot.arenaOptIn,
         mmr: bot.mmr,
         gamesPlayed: bot.gamesPlayed,
         createdAt: bot.createdAt,
@@ -117,6 +118,15 @@ router.post('/:id/description', rateLimit, async (req, res) => {
     const [updated] = await User.update({ botDescription: description }, { where: managedBotWhere(req) });
     if (!updated) return res.status(404).json(fail('bot_not_found'));
     res.json({ description });
+});
+
+// Live repeating round-robin tournaments (utils/tournament-scheduler.js): the owner opts the bot in or out
+router.post('/:id/arena-opt-in', rateLimit, async (req, res) => {
+    const optedIn = req.body?.arenaOptIn;
+    if (typeof optedIn !== 'boolean') return res.status(400).json(fail('invalid_action'));
+    const [updated] = await User.update({ arenaOptIn: optedIn }, { where: managedBotWhere(req) });
+    if (!updated) return res.status(404).json(fail('bot_not_found'));
+    res.json({ arenaOptIn: optedIn });
 });
 
 // The bot ladder of the Korrespondenzspiele (async/ladder.js): the owner opts the bot in or out

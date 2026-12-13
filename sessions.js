@@ -142,6 +142,8 @@ function createSession(gameConfig, hostInfo) {
     const joinCode = generateJoinCode();
     const password = generatePassword();
 
+    const hasFixedSeats = Array.isArray(gameConfig.fixedSeats) && gameConfig.fixedSeats.length > 0;
+    const isSchedulerFixed = hasFixedSeats && Boolean(hostInfo && hostInfo.isScheduler);
     const session = {
         id: sessionId,
         joinCode,
@@ -153,7 +155,7 @@ function createSession(gameConfig, hostInfo) {
         lastActivity: Date.now(),
         emptySince: null,
         hostIndex: 0,
-        players: [humanSeat(0, cleanName(hostInfo.name, 'Host'), hostClientId, hostInfo)],
+        players: isSchedulerFixed ? [] : [humanSeat(0, cleanName(hostInfo.name, 'Host'), hostClientId, hostInfo)],
         state: null,                  // filled when game starts
         spectators: [],               // { clientId, name, socketId, connected } – see addSpectator
     };
@@ -208,7 +210,34 @@ function joinSession(joinCode, password, playerInfo, opts) {
     }
 
     const playerIndex = session.players.length;
-    let fallbackName = cleanName(playerInfo.name, `Spieler ${playerIndex + 1}`);
+    const fixedSeats = Array.isArray(session.gameConfig && session.gameConfig.fixedSeats)
+        ? session.gameConfig.fixedSeats
+        : null;
+    let fixedSeat = null;
+    if (fixedSeats && fixedSeats.length > 0) {
+        const takenEntryIds = new Set(session.players.map(p => p.entryId).filter(Boolean));
+        const takenSeatNums = new Set(session.players.map(p => p.fixedSeatIndex).filter(Number.isInteger));
+        const unassigned = fixedSeats.filter((fs, idx) => {
+            const seatNum = Number.isInteger(fs.seat) ? fs.seat : idx;
+            return !takenSeatNums.has(seatNum) && !(fs.entryId && takenEntryIds.has(fs.entryId));
+        });
+        if (unassigned.length === 0) return 'Sitzung ist voll.';
+        const callerUserId = playerInfo.botUserId || playerInfo.userId || null;
+        if (playerInfo.entryId) {
+            fixedSeat = unassigned.find(fs => fs.entryId === playerInfo.entryId) || null;
+            if (!fixedSeat) return 'Dieser feste Sitzplatz ist nicht verfügbar.';
+        } else {
+            fixedSeat = unassigned.find(fs => !fs.botUserId || (callerUserId && String(fs.botUserId) === String(callerUserId))) || null;
+            if (!fixedSeat) return 'Dieses Konto ist für keinen freien Turnierplatz zugelassen.';
+        }
+        if (fixedSeat.botUserId && (!callerUserId || String(fixedSeat.botUserId) !== String(callerUserId))) {
+            return 'Dieses Konto ist für diesen Turnierplatz nicht zugelassen.';
+        }
+    }
+
+    let fallbackName = fixedSeat && fixedSeat.label
+        ? cleanName(fixedSeat.label, cleanName(playerInfo.name, `Spieler ${playerIndex + 1}`))
+        : cleanName(playerInfo.name, `Spieler ${playerIndex + 1}`);
 
     // Safety check for duplicate names upon initial join to prevent reconnect mixing
     // (counts up until the name is free: Anna, Anna (2), Anna (3), …)
@@ -219,7 +248,17 @@ function joinSession(joinCode, password, playerInfo, opts) {
 
     // a spectator who takes a free seat stops watching
     if (session.spectators) session.spectators = session.spectators.filter(w => w.clientId !== clientId);
-    session.players.push(humanSeat(playerIndex, fallbackName, clientId, playerInfo));
+    const seatInfo = fixedSeat
+        ? { ...playerInfo, civ: fixedSeat.civ, ability: fixedSeat.ability }
+        : playerInfo;
+    const seatRecord = humanSeat(playerIndex, fallbackName, clientId, seatInfo);
+    if (fixedSeat) {
+        const seatNum = Number.isInteger(fixedSeat.seat) ? fixedSeat.seat : fixedSeats.indexOf(fixedSeat);
+        seatRecord.fixedSeatIndex = seatNum;
+        if (fixedSeat.entryId) seatRecord.entryId = fixedSeat.entryId;
+        if (fixedSeat.label) seatRecord.entryLabel = fixedSeat.label;
+    }
+    session.players.push(seatRecord);
 
     return { sessionId, playerIndex };
 }
@@ -280,7 +319,7 @@ function playerBotPolicy(session) {
     const cfg = session.gameConfig || {};
     const host = session.players[session.hostIndex];
     const hostIsBot = !!(host && host.playerBot);
-    const allowed = hostIsBot || cfg.playerBots === true;
+    const allowed = hostIsBot || cfg.playerBots === true || cfg.playerBots === 'allow' || Array.isArray(cfg.fixedSeats);
     const limit = Number.isInteger(cfg.playerBotLimit) && cfg.playerBotLimit > 0 ? cfg.playerBotLimit : null;
     const count = session.players.filter(p => p.playerBot && p !== host).length;
     const free = !allowed ? 0 : limit == null ? Infinity : limit - count;
@@ -293,6 +332,7 @@ function playerBotPolicy(session) {
  */
 function humanSeats(session) {
     const cfg = session.gameConfig || {};
+    if (Array.isArray(cfg.fixedSeats) && cfg.fixedSeats.length > 0) return cfg.fixedSeats.length;
     const total = Number.isInteger(cfg.playerCount) ? cfg.playerCount : config.MAX_PLAYERS;
     const ki = Number.isInteger(cfg.kiCount) ? cfg.kiCount : 0;
     return Math.max(1, Math.min(config.MAX_PLAYERS, total - ki));

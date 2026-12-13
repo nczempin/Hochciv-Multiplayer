@@ -59,7 +59,9 @@ function civName(key) {
 
 /** One game as the profile shows it, seen from `userId`. */
 function gameEntry(g, userId) {
-    const me = g.participants.find(p => p.dbUserId === userId || p.replacedUserId === userId) || {};
+    const matches = g.participants.filter(p => p.dbUserId === userId || p.replacedUserId === userId);
+    const selfPlay = matches.length > 1;
+    const me = matches[0] || {};
     return {
         id: g.id,
         matchDate: g.matchDate,
@@ -68,13 +70,15 @@ function gameEntry(g, userId) {
         hasReplay: !!g.get('hasReplay'),      // replay (GET /api/games/:id/replay)
         async: g.participants.some(p => p.async),
         solo: g.participants.some(p => p.solo),           // a single-player game (F28, utils/solo.js)
-        ranked: g.participants.some(p => p.mmrShift != null),
-        won: !!me.isWinner && me.dbUserId === userId,
-        replaced: me.replacedUserId === userId,
-        civ: civName(me.civ),
-        civEn: CivNames.label(me.civ).en || civName(me.civ),     // the client picks by language (#213)
-        points: me.points || 0,
-        mmrShift: me.mmrShift != null ? me.mmrShift : null,
+        ranked: selfPlay ? false : g.participants.some(p => p.mmrShift != null),
+        selfPlay,
+        ...(selfPlay ? { accountOutcome: 'self-play' } : {}),
+        won: selfPlay ? null : (!!me.isWinner && me.dbUserId === userId),
+        replaced: selfPlay ? false : (me.replacedUserId === userId),
+        civ: selfPlay ? null : civName(me.civ),
+        civEn: selfPlay ? null : (CivNames.label(me.civ).en || civName(me.civ)),     // the client picks by language (#213)
+        points: selfPlay ? null : (me.points || 0),
+        mmrShift: selfPlay ? null : (me.mmrShift != null ? me.mmrShift : null),
         players: g.participants.map(p => ({
             name: p.name,
             userId: p.dbUserId || null,
