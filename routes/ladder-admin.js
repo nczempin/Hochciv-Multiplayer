@@ -4,7 +4,7 @@ const router = express.Router();
 
 // Scope the ladder's permissions to this router so an organizer need not inherit global Admin.
 function ladderAccess(user) {
-    if (user.role === 'admin' || user.role === 'superadmin') return 'manage';
+    if (user.role === 'arena-director' || user.role === 'admin' || user.role === 'superadmin') return 'manage';
     if (user.role === 'reviewadmin') return 'read';
     return null;
 }

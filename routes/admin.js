@@ -29,7 +29,7 @@ async function detachBotsOf(io, ownerId) {
     }
 }
 
-const ROLES = ['user', 'botcreator', 'reviewadmin', 'admin', 'superadmin'];
+const ROLES = ['user', 'botcreator', 'arena-director', 'reviewadmin', 'admin', 'superadmin'];
 const isPrivileged = role => role === 'admin' || role === 'superadmin' || role === 'reviewadmin';
 
 /*
