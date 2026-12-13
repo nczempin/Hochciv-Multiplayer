@@ -22,7 +22,6 @@ window.HC_LADDER_ADMIN = {
                 wonders: fields.wonders ? fields.wonders.checked : false,
                 events: fields.events ? fields.events.checked : false,
                 marathon: fields.marathon ? fields.marathon.checked : false,
-                hexTiles: fields.hexTiles ? fields.hexTiles.checked : false,
                 engineVersion: fields.engineVersion ? (fields.engineVersion.value || null) : null,
             };
         }
@@ -68,7 +67,6 @@ window.HC_LADDER_ADMIN = {
                 if (fields.wonders) fields.wonders.checked = Boolean(settings.wonders);
                 if (fields.events) fields.events.checked = Boolean(settings.events);
                 if (fields.marathon) fields.marathon.checked = Boolean(settings.marathon);
-                if (fields.hexTiles) fields.hexTiles.checked = Boolean(settings.hexTiles);
                 if (fields.engineVersion) {
                     const select = fields.engineVersion;
                     const versions = Array.isArray(settings.availableEngineVersions) ? settings.availableEngineVersions : [];

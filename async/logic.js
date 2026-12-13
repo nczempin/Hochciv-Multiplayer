@@ -668,6 +668,7 @@ function createLadderGame(a, b, { ranked = false, turnDays = 1, mapKey = 'plaett
     wonders = false, events = false, marathon = false, hexTiles = false, engineVersion = null } = {}) {
     if (!a.isBot || !b.isBot || a.id === b.id) return fail('arena_needs_two_bots');
     if (!LADDER_MAP_KEYS.includes(mapKey)) return { error: 'Ungültige Karte für die Arena.' };
+    if (hexTiles === true) return { error: 'Hex-Plättchen werden in der Arena für 2-Spieler-Partien nicht unterstützt.' };
     if (engineVersion !== null && !ladderEngineVersions().includes(engineVersion))
         return { error: 'Unbekannte Engine-Version für die Arena.' };
     const effectiveMapKey = marathon ? 'marathon' : mapKey;
@@ -687,7 +688,7 @@ function createLadderGame(a, b, { ranked = false, turnDays = 1, mapKey = 'plaett
             turnDays,
             wonders: !!wonders,
             events: !!events,
-            hexTiles: !!hexTiles && effectiveMapKey === 'plaettchen',
+            hexTiles: false,
         },
     });
     if (made.error) return made;

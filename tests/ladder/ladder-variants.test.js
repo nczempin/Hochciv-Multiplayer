@@ -53,17 +53,17 @@ async function testConfigure() {
             wonders: true,
             events: true,
             marathon: true,
-            hexTiles: true,
+            hexTiles: false,
             engineVersion: oldVersion,
         }, 'tester');
         ok(!saved.error && saved.mapKey === '0' && saved.wonders === true && saved.events === true
-            && saved.marathon === true && saved.hexTiles === true && saved.engineVersion === oldVersion,
+            && saved.marathon === true && saved.hexTiles === false && saved.engineVersion === oldVersion,
         'configure stores all new rule variants and pinned engine version', JSON.stringify(saved));
 
         // Legacy client omitting all new fields preserves saved values
         const legacy = await ladder.configure({ ...baseSettings, enabled: false }, 'legacy-client');
         ok(!legacy.error && legacy.mapKey === '0' && legacy.wonders === true && legacy.events === true
-            && legacy.marathon === true && legacy.hexTiles === true && legacy.engineVersion === oldVersion,
+            && legacy.marathon === true && legacy.hexTiles === false && legacy.engineVersion === oldVersion,
         'omitted variant fields are preserved for legacy clients', JSON.stringify(legacy));
 
         // Explicit null clears pinned engine version back to server default
@@ -77,6 +77,7 @@ async function testConfigure() {
         ok(!!(await ladder.configure({ ...baseSettings, events: 1 })).error, 'non-boolean events rejected');
         ok(!!(await ladder.configure({ ...baseSettings, marathon: 'true' })).error, 'non-boolean marathon rejected');
         ok(!!(await ladder.configure({ ...baseSettings, hexTiles: null })).error, 'null hexTiles rejected');
+        ok(!!(await ladder.configure({ ...baseSettings, hexTiles: true })).error, 'hexTiles: true rejected for 2-seat ladder');
         ok(!!(await ladder.configure({ ...baseSettings, engineVersion: 'v999' })).error, 'unknown engineVersion rejected');
         ok(!!(await ladder.configure({ ...baseSettings, engineVersion: '' })).error, 'empty string engineVersion rejected');
         ok(!!(await ladder.configure({ ...baseSettings, engineVersion: 123 })).error, 'non-string engineVersion rejected');
@@ -94,18 +95,22 @@ function testCreateLadderGame() {
         && def.g.config.events === false && def.g.config.hexTiles === false && def.g.config.ranked === true,
     'default createLadderGame uses plaettchen, placement, current engine, and false variant flags');
 
-    // Tile map with wonders, events, hexTiles
+    // Tile map with wonders and events
     const tileVariants = L.createLadderGame(bot(1), bot(2), {
-        ranked: true, mapKey: 'plaettchen', wonders: true, events: true, hexTiles: true,
+        ranked: true, mapKey: 'plaettchen', wonders: true, events: true, hexTiles: false,
     });
     ok(!tileVariants.error && tileVariants.g.status === 'placement'
         && tileVariants.g.config.wonders === true && tileVariants.g.config.events === true
-        && tileVariants.g.config.hexTiles === true,
-    'plaettchen variant applies wonders, events, and hexTiles');
+        && tileVariants.g.config.hexTiles === false,
+    'plaettchen variant applies wonders and events with hexTiles disabled');
+
+    // hexTiles: true is rejected for 2-seat ladder games
+    ok(!!L.createLadderGame(bot(1), bot(2), { mapKey: 'plaettchen', hexTiles: true }).error,
+        'createLadderGame rejects unsupported hexTiles: true');
 
     // Classic map '0'
     const classic = L.createLadderGame(bot(1), bot(2), {
-        ranked: true, mapKey: '0', wonders: true, events: true, hexTiles: true,
+        ranked: true, mapKey: '0', wonders: true, events: true,
     });
     ok(!classic.error && classic.g.status === 'playing' && classic.g.config.mapKey === '0'
         && classic.g.config.ranked === false && classic.g.config.hexTiles === false
@@ -166,10 +171,96 @@ function testEligibleForRules() {
     ok(!ladder.eligibleForRules(null, {}), 'null bot is not eligible');
 }
 
+function testCapabilityAdvertisement() {
+    const optedInBot = { ...bot(10), arenaLadderOptIn: true };
+    const optedOutBot = { ...bot(11), arenaLadderOptIn: false };
+
+    ok(JSON.stringify(ladder.normalizeCapabilities(['marathon', 'marathon'])) === JSON.stringify({ capabilities: ['marathon'] }),
+        'normalizeCapabilities deduplicates valid array flags');
+    ok(JSON.stringify(ladder.normalizeCapabilities({ marathon: true })) === JSON.stringify({ capabilities: ['marathon'] }),
+        'normalizeCapabilities accepts valid object flags');
+    ok(JSON.stringify(ladder.normalizeCapabilities({ marathon: false })) === JSON.stringify({ capabilities: [] }),
+        'normalizeCapabilities handles false flags');
+    ok(!!ladder.normalizeCapabilities(['unknown']).error, 'normalizeCapabilities rejects unknown array flag');
+    ok(!!ladder.normalizeCapabilities({ unknown: true }).error, 'normalizeCapabilities rejects unknown object flag');
+    ok(!!ladder.normalizeCapabilities({ marathon: 'yes' }).error, 'normalizeCapabilities rejects non-boolean flag value');
+    ok(!!ladder.normalizeCapabilities('marathon').error, 'normalizeCapabilities rejects non-array/object input');
+
+    ok(!!ladder.advertiseCapabilities(optedOutBot, ['marathon']).error,
+        'advertiseCapabilities rejects bot not opted in to ladder');
+    const adv = ladder.advertiseCapabilities(optedInBot, ['marathon']);
+    ok(!adv.error && adv.capabilities.includes('marathon'),
+        'advertiseCapabilities accepts valid flags for opted-in bot');
+    // Polling via seen() must preserve previously advertised capabilities
+    ladder.seen(optedInBot);
+}
+
+async function testAvailableBotsAttachesCapabilities() {
+    const { User, AsyncGame } = require('../../models');
+    const origUserFindAll = User.findAll;
+    const origGameFindAll = AsyncGame.findAll;
+    const origCount = User.count;
+    const origFindByPk = Setting.findByPk;
+
+    const optedBot = { id: 'cap-bot-1', username: 'CapBot1', isBot: true, accountType: 'bot',
+        arenaLadderOptIn: true, isActive: true, ownerId: 'owner-1', isBanned: false };
+    const basicBot = { id: 'cap-bot-2', username: 'BasicBot2', isBot: true, accountType: 'bot',
+        arenaLadderOptIn: true, isActive: true, ownerId: 'owner-1', isBanned: false };
+    const owner = { id: 'owner-1', username: 'Owner1', role: 'botcreator', isActive: true, isBanned: false };
+
+    User.findAll = async ({ where }) => {
+        if (where && where.accountType === 'bot') return [ { ...optedBot }, { ...basicBot } ];
+        return [owner];
+    };
+    User.count = async () => 2;
+    AsyncGame.findAll = async () => [];
+    Setting.findByPk = async () => ({ value: JSON.stringify({ ...baseSettings, marathon: true }) });
+
+    try {
+        ladder.advertiseCapabilities(optedBot, ['marathon']);
+        ladder.seen(optedBot); // preserves marathon capability
+        ladder.seen(basicBot);
+        const st = await ladder.status();
+        ok(st.available === 1, 'status() counts only bots with advertised marathon capability when marathon is enabled',
+            JSON.stringify(st));
+    } finally {
+        User.findAll = origUserFindAll;
+        AsyncGame.findAll = origGameFindAll;
+        User.count = origCount;
+        Setting.findByPk = origFindByPk;
+    }
+}
+
+function testMarathonStandingsOutcome() {
+    const seats4 = [
+        { userId: 'b1', name: 'Bot1' },
+        { userId: 'b2', name: 'Bot2' },
+        { userId: null, name: 'KI-1' },
+        { userId: null, name: 'KI-2' },
+    ];
+    const table = ladder.standingsOf([
+        // Both KI share victory -> both losing bots get a loss (not a draw)
+        { status: 'finished', result: { gameId: 'm1', winners: ['KI-1', 'KI-2'] }, seats: seats4 },
+        // Bot1 shares victory with KI-1 -> Bot1 gets a draw, Bot2 gets a loss
+        { status: 'finished', result: { gameId: 'm2', winners: ['Bot1', 'KI-1'] }, seats: seats4 },
+        // No winners -> existing draw handling preserved for both bots
+        { status: 'finished', result: { gameId: 'm3', winners: [] }, seats: seats4 },
+    ]);
+    const b1 = table.find(r => r.name === 'Bot1');
+    const b2 = table.find(r => r.name === 'Bot2');
+    ok(b1 && b1.games === 3 && b1.wins === 0 && b1.draws === 2 && Math.abs(b1.score - 2 / 6) < 1e-9,
+        'tied winners award draw only to tied bot (Bot1)', JSON.stringify(b1));
+    ok(b2 && b2.games === 3 && b2.wins === 0 && b2.draws === 1 && Math.abs(b2.score - 1 / 6) < 1e-9,
+        'losing bot receives loss when two KI tie and draw only when no winners', JSON.stringify(b2));
+}
+
 (async () => {
     await testConfigure();
     testCreateLadderGame();
     testEligibleForRules();
+    testCapabilityAdvertisement();
+    await testAvailableBotsAttachesCapabilities();
+    testMarathonStandingsOutcome();
     console.log(failed ? `\n${failed} check(s) failed` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(err => { console.error(err); process.exit(1); });

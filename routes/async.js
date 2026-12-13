@@ -7,6 +7,7 @@ const router = express.Router();
 const service = require('../async/service');
 const serverState = require('../utils/serverState');
 const ladder = require('../async/ladder');
+const Bots = require('../utils/bots');
 
 router.use(require('../utils/auth').requireLogin('async_login_needed'));
 // per account: creating games and inviting send e-mails and push messages
@@ -32,6 +33,14 @@ router.get('/code/:code', (req, res) => send(res, service.info(req.user, null, r
 
 // The bot ladder (async/ladder.js): standings and the latest games of a game version
 router.get('/ladder', (req, res) => send(res, ladder.report(req.query.version)));
+
+// Bot capability advertisement for ladder rule matching (e.g. marathon draft support)
+router.post('/ladder/capabilities', (req, res) => {
+    if (!Bots.isBot(req.user)) return res.status(403).json({ error: 'Nur für Bots.' });
+    const result = ladder.advertiseCapabilities(req.user, (req.body || {}).capabilities);
+    if (result.error) return res.status(400).json(result);
+    res.json(result);
+});
 
 // Notification preference
 router.post('/notify', (req, res) => send(res, service.setNotifyEmail(req.user, !!(req.body || {}).email)));
