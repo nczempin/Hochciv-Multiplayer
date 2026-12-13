@@ -253,6 +253,8 @@
         'Für diese Version gibt es noch keine Arena-Partien.': 'No arena games for this version yet.',
         'Partien der Arena kann man nur aufgeben.': 'Arena games can only be resigned.',
         'Arena-Verwaltung': 'Arena management',
+        'Arena-Verwaltung ›': 'Arena management ›',
+        'Arena-Verwaltung - Hochciv Multiplayer': 'Arena management – Hochciv Multiplayer',
         'Arena-Verwaltung öffnen ›': 'Open arena management ›',
         'Einstellungen und Status der Bot-Arena für Rundenspiele.': 'Settings and status of the turn-based bot arena.',
         'Einstellungen, Status und Steuerung der Arena befinden sich jetzt in der eigenen Arena-Verwaltung.': 'Arena settings, status and controls now live in the dedicated arena management view.',
