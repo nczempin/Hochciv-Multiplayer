@@ -482,5 +482,100 @@ test('validateNationsLeagueRequest accepts valid unranked payload', () => {
     assert.equal(res.options.maxConcurrent, 2);
 });
 
+// ── fixed map duplicate civ & custom map rejection (#54 review fixes) ────────────
+test('validateNationRoster rejects duplicate civs on fixed maps and allows them on free-nation maps', () => {
+    const entries = T.buildNationEntries(SAMPLE_BOT, [
+        { civ: 'griechenland', ability: 'basis' },
+        { civ: 'griechenland', ability: 'philosophie' },
+    ]);
+    assert.equal(entries.ok, true);
+
+    const fixedMap = T.validateNationRoster(entries.entries, { mapKey: '0', wonders: false, expCivs: false }, AVAILABLE_CIVS);
+    assert.equal(fixedMap.ok, false);
+    assert.match(fixedMap.error, /fixed map/i);
+
+    const randomMap = T.validateNationRoster(entries.entries, { mapKey: 'random', wonders: false, expCivs: false }, AVAILABLE_CIVS);
+    assert.equal(randomMap.ok, true);
+
+    const tileMap = T.validateNationRoster(entries.entries, { mapKey: 'plaettchen', wonders: false, expCivs: false }, AVAILABLE_CIVS);
+    assert.equal(tileMap.ok, true);
+});
+
+test('validateNationRoster rejects unsupported custom map ("eigene")', () => {
+    const entries = T.buildNationEntries(SAMPLE_BOT, [
+        { civ: 'griechenland', ability: 'basis' },
+        { civ: 'rom', ability: 'basis' },
+    ]);
+    const res = T.validateNationRoster(entries.entries, { mapKey: 'eigene', wonders: false, expCivs: false }, AVAILABLE_CIVS);
+    assert.equal(res.ok, false);
+    assert.match(res.error, /eigene|custom/i);
+});
+
+test('sessions.createSession and joinSession wire fixedSeats without a synthetic host seat', () => {
+    const sessions = require('../../sessions');
+    const created = sessions.createSession({
+        isPublic: true,
+        isArenaTournament: true,
+        isNationsLeague: true,
+        selfPlay: true,
+        mapKey: 'random',
+        maxPlayers: 2,
+        playerBots: 'allow',
+        fixedSeats: [
+            { seat: 0, entryId: 'griechenland:basis', label: 'Greece (basis)', civ: 'griechenland', ability: 'basis', botUserId: SAMPLE_BOT.id, botUsername: SAMPLE_BOT.username },
+            { seat: 1, entryId: 'rom:basis', label: 'Rome (basis)', civ: 'rom', ability: 'basis', botUserId: SAMPLE_BOT.id, botUsername: SAMPLE_BOT.username },
+        ],
+    }, {
+        clientId: 'arena-scheduler-nl-1-fix-1',
+        name: 'Bot Arena',
+        isScheduler: true,
+    });
+    assert.equal(typeof created, 'object');
+    const session = sessions.getSession(created.sessionId);
+    assert.equal(session.players.length, 0);
+
+    // Wrong bot account is rejected
+    const bad = sessions.joinSession(created.joinCode, created.password, {
+        clientId: 'other-bot-client',
+        name: 'OtherBot',
+        civ: 'aegypten',
+        ability: 'basis',
+        botUserId: 'other-bot-id',
+        botUsername: 'OtherBot',
+    });
+    assert.equal(typeof bad, 'string');
+    assert.equal(session.players.length, 0);
+
+    // Authorized bot takes both fixed seats with fixed civ/ability/entryId
+    const j1 = sessions.joinSession(created.joinCode, created.password, {
+        clientId: 'bot-seat-1',
+        name: 'DonBot',
+        civ: 'aegypten',
+        ability: 'random',
+        botUserId: SAMPLE_BOT.id,
+        botUsername: SAMPLE_BOT.username,
+    });
+    assert.equal(typeof j1, 'object');
+    assert.equal(session.players[0].entryId, 'griechenland:basis');
+    assert.equal(session.players[0].civ, 'griechenland');
+    assert.equal(session.players[0].ability, 'basis');
+
+    const j2 = sessions.joinSession(created.joinCode, created.password, {
+        clientId: 'bot-seat-2',
+        name: 'DonBot',
+        civ: 'aegypten',
+        ability: 'random',
+        botUserId: SAMPLE_BOT.id,
+        botUsername: SAMPLE_BOT.username,
+    });
+    assert.equal(typeof j2, 'object');
+    assert.equal(session.players[1].entryId, 'rom:basis');
+    assert.equal(session.players[1].civ, 'rom');
+    assert.equal(session.players[1].ability, 'basis');
+
+    // Clean up in-memory session
+    sessions.removeSession(created.sessionId);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

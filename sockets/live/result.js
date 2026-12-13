@@ -40,6 +40,8 @@ async function processGameOverMmr(session, io, isRanked = false) {
                 civ: lp.civ,
                 ability: lp.ability,
                 drafted: lp.drafted || null,
+                ...(lp.entryId ? { entryId: lp.entryId } : {}),
+                ...(lp.entryLabel ? { entryLabel: lp.entryLabel } : {}),
                 isBot: isBotSeat(lp),
                 botAccount: !!lp.playerBot,
                 points: points,

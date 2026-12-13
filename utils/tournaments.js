@@ -135,6 +135,10 @@ function validateNationRoster(entries, config = {}, availableCivs = null) {
         return { ok: false, error: 'Nations leagues and self-play fixtures must be unranked.' };
     }
     const mapKey = config.mapKey || 'random';
+    if (mapKey === 'eigene') {
+        return { ok: false, error: 'Custom maps ("eigene") are not supported for nations leagues yet.' };
+    }
+    const freeCivs = mapKey === 'plaettchen' || mapKey === 'random';
     const wonders = Boolean(config.wonders);
     const expCivs = Boolean(config.expCivs);
     if (expCivs && !CivDraft.expCivsOn({ ...config, mapKey, expCivs: true, ranked: false })) {
@@ -148,6 +152,7 @@ function validateNationRoster(entries, config = {}, availableCivs = null) {
 
     const seenIds = new Set();
     const seenCombos = new Set();
+    const seenCivs = new Set();
     for (const entry of entries) {
         if (!entry || typeof entry !== 'object') {
             return { ok: false, error: 'Invalid nation entry.' };
@@ -166,8 +171,12 @@ function validateNationRoster(entries, config = {}, availableCivs = null) {
         if (seenCombos.has(comboKey)) {
             return { ok: false, error: `Duplicate nation/ability entry: ${civ} (${ability})` };
         }
+        if (!freeCivs && seenCivs.has(civ)) {
+            return { ok: false, error: `Duplicate nation "${civ}" is not allowed on fixed map "${mapKey}".` };
+        }
         seenIds.add(entryId);
         seenCombos.add(comboKey);
+        seenCivs.add(civ);
 
         if (wonderRequired.has(civ) && !wonders) {
             return { ok: false, error: `Nation "${civ}" requires wonders to be enabled.` };

@@ -270,6 +270,13 @@ async function createNationsLeague(body, by) {
         ranked: false,
     };
     const availableCivs = availableCivsForConfig(provisionalConfig);
+    if (!Array.isArray(availableCivs)) {
+        return {
+            ok: false,
+            status: 503,
+            error: 'Authoritative nation catalog is unavailable; cannot validate nations league.',
+        };
+    }
     const validated = T.validateNationsLeagueRequest(body, availableCivs);
     if (!validated.ok) return { ok: false, status: 400, error: validated.error };
 
