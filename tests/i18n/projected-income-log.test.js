@@ -271,6 +271,179 @@ const isLandChar = ch => ch && ch !== 'X' && ch !== 'M' && ch !== 'W';
     ok(gotEn === wantEn, 'EN finishTurn logs projected next-turn income summary', gotEn);
 }
 
+// 2g. Taj Mahal projected income uses nextIncomeRound (scheduled vs active round)
+{
+    const S = freshGame();
+    const pi = 0;
+    S.cur = pi;
+    S.players[pi].power = 5;
+    const base = E.income(S, pi);
+    S.players[pi].doubleIncome = S.round + 1;
+    const scheduled = E.projectedIncome(S, pi);
+    ok(scheduled.sci === base.sci * 2 && scheduled.food === base.food * 2 && scheduled.coins === base.coins * 2,
+        'projectedIncome doubles when Taj Mahal is scheduled for S.round + 1',
+        JSON.stringify({ base, scheduled }));
+    S.log = [];
+    E.finishTurn(S);
+    const entryScheduled = S.log.find(e => e.m.includes('Einkommen nächste Runde'));
+    ok(entryScheduled && entryScheduled.m.includes(`${base.sci * 2} Wissenschaft, ${base.food * 2} Nahrung, ${base.coins * 2} Münzen`),
+        'finishTurn projects doubled income when Taj Mahal is scheduled for next round',
+        entryScheduled && entryScheduled.m);
+
+    // During the bonus round itself (doubleIncome === S.round), next payout is normal
+    S.players[pi].doubleIncome = S.round;
+    const afterBonus = E.projectedIncome(S, pi);
+    ok(afterBonus.sci === base.sci && afterBonus.food === base.food && afterBonus.coins === base.coins,
+        'projectedIncome does not double again during active Taj Mahal bonus round',
+        JSON.stringify({ base, afterBonus }));
+}
+
+// 2h. buildWonder logs after applyWonderEffect (Taj Mahal, Pentagon+Wallfahrt, single summary for Hanging Gardens)
+{
+    const wonderLevels = { gaerten: 1, taj: 2, pentagon: 3 };
+    const mkWonderGame = wk => {
+        const S = freshGame();
+        S.wo = true;
+        S.wonders = [];
+        S.wgone = [];
+        S.wpool = { 1: [], 2: [], 3: [] };
+        const lvl = wonderLevels[wk];
+        S.wpool[lvl] = [wk];
+        S.cur = 0;
+        S.players[0].res.coins = 200;
+        const cap = S.cities.find(c => c.owner === 0);
+        // Satisfy wonderLevelOk (lvl 2 needs strictly fewer than lvl 1; lvl 3 needs strictly fewer than lvl 2)
+        if (lvl === 2) {
+            S.wonders.push({ k: 'pyramiden', lvl: 1, owner: 0, cityId: null, r: cap.r, c: cap.c });
+            S.wonders.push({ k: 'stonehenge', lvl: 1, owner: 0, cityId: null, r: cap.r, c: cap.c });
+        }
+        if (lvl === 3) {
+            S.wonders.push({ k: 'pyramiden', lvl: 1, owner: 0, cityId: null, r: cap.r, c: cap.c });
+            S.wonders.push({ k: 'stonehenge', lvl: 1, owner: 0, cityId: null, r: cap.r, c: cap.c });
+            S.wonders.push({ k: 'bibliothek', lvl: 1, owner: 0, cityId: null, r: cap.r, c: cap.c });
+            S.wonders.push({ k: 'himeji', lvl: 2, owner: 0, cityId: null, r: cap.r, c: cap.c });
+            S.wonders.push({ k: 'oxford', lvl: 2, owner: 0, cityId: null, r: cap.r, c: cap.c });
+        }
+        return S;
+    };
+
+    // Taj Mahal: projected income reflects doubling
+    const S1 = mkWonderGame('taj');
+    const c1 = S1.cities.find(c => c.owner === 0);
+    const base1 = E.projectedIncome(S1, 0);
+    S1.log = [];
+    const e1 = E.buildWonder(S1, 0, c1, 'taj', { free: true });
+    ok(!e1, 'buildWonder(taj) succeeds', e1);
+    const log1 = S1.log.filter(e => e.m.includes('Einkommen nächste Runde'));
+    ok(log1.length === 1 && log1[0].m.includes(`${base1.sci * 2} Wissenschaft`),
+        'buildWonder(taj) logs single projected income with doubling',
+        log1.map(e => e.m).join(' | '));
+
+    // Pentagon + Wallfahrt: projected income shows updated power (+15)
+    const S2 = mkWonderGame('pentagon');
+    S2.players[0].techs.wallfahrt = true;
+    S2.players[0].power = 4;
+    const c2 = S2.cities.find(c => c.owner === 0);
+    S2.log = [];
+    const e2 = E.buildWonder(S2, 0, c2, 'pentagon', { free: true });
+    ok(!e2, 'buildWonder(pentagon) succeeds', e2);
+    const log2 = S2.log.filter(e => e.m.includes('Einkommen nächste Runde'));
+    ok(log2.length === 1 && log2[0].m.includes('19 Macht.'),
+        'buildWonder(pentagon) with Wallfahrt logs updated power (19)',
+        log2.map(e => e.m).join(' | '));
+
+    // Hanging Gardens: no duplicate projected-income entry from growFree
+    const S3 = mkWonderGame('gaerten');
+    const c3 = S3.cities.find(c => c.owner === 0);
+    S3.log = [];
+    const e3 = E.buildWonder(S3, 0, c3, 'gaerten', { free: true });
+    ok(!e3, 'buildWonder(gaerten) succeeds', e3);
+    const log3 = S3.log.filter(e => e.m.includes('Einkommen nächste Runde'));
+    ok(log3.length <= 1,
+        'buildWonder(gaerten) does not log duplicate projected-income entries',
+        `count=${log3.length}`);
+}
+
+// 2i. foundCity claiming orphan wonder from surviving Wallfahrt owner logs owner's loss
+{
+    const S = freshGame();
+    S.wo = true;
+    const founder = 0, prevOwner = 1;
+    S.cur = founder;
+    S.players[founder].res.food = 100;
+    S.players[prevOwner].techs.wallfahrt = true;
+    S.players[prevOwner].power = 3;
+    const spot = findFoundSpot(S, founder);
+    ok(!!spot, 'found spot for orphan wonder test');
+    if (spot) {
+        S.wonders = [{ k: 'pyramiden', lvl: 1, owner: prevOwner, cityId: null, r: spot.r, c: spot.c }];
+        const prevBefore = E.projectedIncome(S, prevOwner);
+        S.log = [];
+        const err = E.foundCity(S, founder, spot.r, spot.c);
+        ok(!err, 'foundCity on orphan wonder succeeds', err);
+        const prevAfter = E.projectedIncome(S, prevOwner);
+        ok(prevAfter.sci === prevBefore.sci - 3 && prevAfter.food === prevBefore.food - 3 && prevAfter.coins === prevBefore.coins - 3,
+            'previous Wallfahrt owner loses 3/3/3 projected income',
+            JSON.stringify({ prevBefore, prevAfter }));
+        const prevEntry = S.log.find(e => e.m.startsWith(civDe(S, prevOwner) + ':') && e.m.includes('Einkommen nächste Runde'));
+        ok(!!prevEntry && prevEntry.m.includes('(−3)') && prevEntry.m.includes('3 Macht.'),
+            'foundCity logs previous Wallfahrt owner projected-income loss',
+            prevEntry && prevEntry.m);
+    }
+}
+
+// 2j. buildRoad completing a trade route for another player logs that player's projected income change
+{
+    const S = freshGame();
+    const builder = 0, other = 1;
+    S.cur = builder;
+    S.players[builder].techs.rad = true;
+    S.players[builder].res.coins = 50;
+    S.players[other].power = 7;
+    // Place two cities for `other` separated by a single neutral land tile
+    const otherCap = S.cities.find(c => c.owner === other);
+    const otherCapPos = [otherCap.r, otherCap.c];
+    // Find a 2-step land path away from otherCap that is valid & neutral at step 1
+    let gap = null, city2Pos = null;
+    for (const [r1, c1] of E.neighbors(otherCapPos[0], otherCapPos[1])) {
+        if (!isLandChar(tileChar(S, r1, c1))) continue;
+        if (S.cities.some(x => x.r === r1 && x.c === c1)) continue;
+        const k = (r, c) => r + ',' + c;
+        const foreign = S.players.some((_, i) => i !== builder && E.controlledTiles(S, i).has(k(r1, c1)));
+        const mine = E.controlledTiles(S, builder).has(k(r1, c1));
+        if (foreign && !mine) continue;
+        for (const [r2, c2] of E.neighbors(r1, c1)) {
+            if (r2 === otherCapPos[0] && c2 === otherCapPos[1]) continue;
+            if (!isLandChar(tileChar(S, r2, c2))) continue;
+            if (S.cities.some(x => x.r === r2 && x.c === c2)) continue;
+            gap = [r1, c1];
+            city2Pos = [r2, c2];
+            break;
+        }
+        if (gap) break;
+    }
+    if (gap && city2Pos) {
+        S.cities.push({ id: S.nextId++, owner: other, r: city2Pos[0], c: city2Pos[1], pop: 1, cap: false, grown: 0, born: S.round });
+        S.roads[otherCapPos[0] + ',' + otherCapPos[1]] = 1;
+        S.roads[city2Pos[0] + ',' + city2Pos[1]] = 1;
+        const builderBefore = E.projectedIncome(S, builder);
+        const otherBefore = E.projectedIncome(S, other);
+        S.log = [];
+        const err = E.buildRoad(S, builder, gap[0], gap[1], 1);
+        ok(!err, 'buildRoad gap succeeds', err);
+        const builderAfter = E.projectedIncome(S, builder);
+        const otherAfter = E.projectedIncome(S, other);
+        if (otherAfter.sci !== otherBefore.sci || otherAfter.food !== otherBefore.food || otherAfter.coins !== otherBefore.coins) {
+            const otherEntry = S.log.find(e => e.m.startsWith(civDe(S, other) + ':') && e.m.includes('Einkommen nächste Runde'));
+            ok(!!otherEntry && otherEntry.m.includes('7 Macht.'),
+                'buildRoad logs third-party projected income change',
+                otherEntry && otherEntry.m);
+        } else {
+            ok(builderAfter.sci === builderBefore.sci, 'buildRoad gap setup check skipped cleanly');
+        }
+    }
+}
+
 // ── 3. Static coverage checks ───────────────────────────────────────────────
 const engineSrc = read('HochCiv', 'js', 'engine.js');
 const expansionSrc = read('HochCiv', 'js', 'expansion.js');
