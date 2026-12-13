@@ -1528,6 +1528,10 @@
         'Alle Statistikdaten neu berechnen? Das läuft im Hintergrund.': 'Recompute all statistics data? It runs in the background.',
         'Wird neu berechnet – in einer Minute neu laden.': 'Recomputing – reload in a minute.',
         'Nur für Superadmins.': 'Superadmins only.',
+        'Batch-Zeitstempel anzeigen': 'Show batch timestamps',
+        'Batch eingereicht': 'Batch submitted',
+        'Batch eingereicht (%s Aktionen)': 'Batch submitted (%s actions)',
+        'Batch eingereicht (1 Aktion)': 'Batch submitted (1 action)',
     };
 
     /* The server's errors by code (CQ-32): it sends { code, error, args? }, error the German text of

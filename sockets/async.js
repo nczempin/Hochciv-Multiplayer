@@ -47,6 +47,7 @@ module.exports = function registerAsyncHandlers(io) {
         });
 
         on('async:action', data => service.action(user(), data.id, data.type, data.params));
+        on('async:actions', data => service.actions(user(), data.id, data.actions));
         on('async:place', data => service.place(user(), data.id, data.o, data.cell));
         on('async:draft', data => service.draftPick(user(), data.id, data.abilityId));
         on('async:civdraft', data => service.civDraftPick(user(), data.id, data.pick, data.ability));
