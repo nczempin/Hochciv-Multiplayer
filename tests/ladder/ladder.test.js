@@ -103,6 +103,106 @@ function unit() {
     ok(row('B').games === 3 && row('B').wins === 0 && row('B').score === 0, 'a KI takeover is a loss, also when the KI wins');
     ok(row('C').games === 2 && row('C').draws === 1 && row('C').wins === 0, 'the opponent of a replaced bot does not win by the takeover alone');
     ok(row('D').games === 0 && row('D').score === null, 'a bot whose games are still running is listed without a score');
+
+    // Double-headers: linked 2-leg swapped-seat creation, mirrored setup, cancellation without KI substitution
+    ok(!!L.createLadderGame(bot(1), bot(2), { pairId: 'p-bad', leg: 3 }).error
+        && !!L.createLadderGame(bot(1), bot(2), { pairId: 'p-bad', leg: 1, pairSeed: 0 }).error
+        && !!L.createLadderGame(bot(1), bot(2), { pairId: 'p-bad', leg: 1, pairSeed: -5 }).error
+        && !!L.createLadderGame(bot(1), bot(2), { pairId: 'p-bad', leg: 1, pairSeed: 1.5 }).error,
+    'double-header rejects invalid leg or non-positive pairSeed');
+    const pairSeed = 424242;
+    const leg1 = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1, pairId: 'pair-1', leg: 1, pairSeed }).g;
+    const leg2 = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1, pairId: 'pair-1', leg: 2, pairSeed }).g;
+    ok(leg1 && leg2 && leg1.status === 'placement' && leg2.status === 'placement', 'both double-header legs start in placement');
+    ok(leg1.seats[0].userId === 'b1' && leg1.seats[1].userId === 'b2'
+        && leg2.seats[0].userId === 'b2' && leg2.seats[1].userId === 'b1',
+    'double-header leg 2 swaps entrants between slots 0 and 1');
+    ok(leg1.seats[0].civ === leg2.seats[0].civ && leg1.seats[1].civ === leg2.seats[1].civ
+        && leg1.seats[0].ability === leg2.seats[0].ability && leg1.seats[1].ability === leg2.seats[1].ability
+        && leg1.seats[0].civ !== leg1.seats[1].civ,
+    'double-header pins distinct nations and abilities to slots across both legs');
+    ok(leg1.config.startPlayer === 0 && leg2.config.startPlayer === 0
+        && JSON.stringify(leg1.config.order) === '[0,1]' && JSON.stringify(leg2.config.order) === '[0,1]',
+    'double-header keeps startPlayer = 0 and order [0, 1] in both legs');
+    ok(JSON.stringify(leg1.config.setup) === JSON.stringify(leg2.config.setup)
+        && JSON.stringify(leg1.pre.plan) === JSON.stringify(leg2.pre.plan),
+    'double-header reuses identical tilePlan and rollSetup starting deal');
+    const v1 = L.view(leg1, 'b1');
+    ok(v1.config.arenaPair && v1.config.arenaPair.pairId === 'pair-1' && v1.config.arenaPair.leg === 1
+        && v1.config.pairSeed === undefined && v1.config.seed === undefined,
+    'view exposes arenaPair metadata without leaking pairSeed or seed');
+    const toRes = L.timeout(leg1);
+    ok(toRes.pairCancelled === true && toRes.replaced.length === 0 && toRes.penalized.length === 0
+        && leg1.status === 'cancelled' && leg1.config.arenaPair.cancelled === true
+        && leg1.seats.every(s => s.kind === 'human' && !s.replaced),
+    'double-header timeout in placement cancels without KI substitution');
+    const legPlay = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1, pairId: 'pair-resign', leg: 1, pairSeed: 777 }).g;
+    legPlay.status = 'playing';
+    legPlay.state = { players: [{ slot: 0, kind: 'human' }, { slot: 1, kind: 'human' }], cur: 0, round: 1, over: null };
+    const resignRes = L.resign(legPlay, 'b1');
+    ok(resignRes.pairCancelled === true && resignRes.penalized === null
+        && legPlay.status === 'cancelled' && legPlay.config.arenaPair.cancelled === true
+        && legPlay.seats.every(s => s.kind === 'human' && !s.replaced),
+    'double-header resign cancels without KI substitution');
+
+    // Double-header matchup selection counts a completed pair once
+    const pGame = (pairId, leg, a, b, winners, extra = {}) => ({
+        status: 'finished', participantIds: [a, b],
+        result: { gameId: `${pairId}-${leg}`, winners },
+        config: { arenaPair: { pairId, leg } },
+        seats: seats(a, b, extra.replaced),
+        ...extra,
+    });
+    ok(ids(ladder.selectMatchups([B('a'), B('b'), B('c')],
+        [pGame('p1', 1, 'a', 'b', ['A']), pGame('p1', 2, 'b', 'a', ['B'])], true)).includes('c'),
+    'completed double-header pair counts as one matchup in selectMatchups');
+    ok(ids(ladder.selectMatchups([B('a'), B('b')],
+        [pGame('p-inc', 1, 'a', 'b', ['A'])], true)) === 'a-b',
+    'incomplete double-header pair (missing leg 2) does not block rematch');
+    ok(ids(ladder.selectMatchups([B('a'), B('b')],
+        [pGame('p-can', 1, 'a', 'b', ['A']), { status: 'cancelled', result: null, participantIds: ['b', 'a'], config: { arenaPair: { pairId: 'p-can', leg: 2, cancelled: true } }, seats: seats('b', 'a') }], true)) === 'a-b',
+    'cancelled double-header pair does not block rematch');
+    ok(ids(ladder.selectMatchups([B('a'), B('b')],
+        [pGame('p-rep', 1, 'a', 'b', ['A']), pGame('p-rep', 2, 'b', 'a', ['B'], { seats: seats('b', 'a', true) })], true)) === 'a-b',
+    'replaced double-header pair does not block rematch');
+
+    // Double-header leg 2 preserves leg 1 engine version when provided
+    const pinned = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1, pairId: 'pair-eng', leg: 2, pairSeed: 4242, engine: 'v999' });
+    ok(!pinned.error && pinned.g.engine === 'v999', 'createLadderGame preserves passed engine version for leg 2');
+
+    // Account deletion cancels paired placement instead of rejecting with IN_PREPHASE
+    const pairPlace = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1, pairId: 'pair-del', leg: 1, pairSeed: 4343 }).g;
+    const delErr = L.removeUser(pairPlace, 'b1');
+    ok(delErr === null && pairPlace.status === 'cancelled' && pairPlace.config.arenaPair.cancelled === true,
+        'removeUser cancels paired placement instead of returning IN_PREPHASE');
+    const singlePlace = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1 }).g;
+    ok(L.removeUser(singlePlace, 'b1') === L.IN_PREPHASE && singlePlace.status === 'placement',
+        'removeUser still rejects ordinary (non-paired) placement with IN_PREPHASE');
+
+    // Double-header standings
+    const pairTable = ladder.standingsOf([
+        // p1: split 1-1 => draw for A and B
+        pGame('p1', 1, 'a', 'b', ['A']), pGame('p1', 2, 'b', 'a', ['B']),
+        // p2: A wins leg 1, leg 2 draw => 1.5 - 0.5 => win for A over C
+        pGame('p2', 1, 'a', 'c', ['A']), pGame('p2', 2, 'c', 'a', ['A', 'C']),
+        // p3: only leg 1 finished => not counted yet for D or B
+        pGame('p3', 1, 'd', 'b', ['D']),
+        // p4: leg 1 finished, leg 2 cancelled => pair invalidated
+        pGame('p4', 1, 'd', 'c', ['D']),
+        { status: 'cancelled', result: null, config: { arenaPair: { pairId: 'p4', leg: 2, cancelled: true } }, seats: seats('c', 'd') },
+        // p5: leg 1 finished, leg 2 had KI replacement => pair invalidated
+        pGame('p5', 1, 'd', 'c', ['D']),
+        pGame('p5', 2, 'c', 'd', ['C'], { seats: seats('c', 'd', true) }),
+    ]);
+    const prow = n => pairTable.find(r => r.name === n);
+    ok(prow('A').games === 2 && prow('A').wins === 1 && prow('A').draws === 1 && Math.abs(prow('A').score - 0.75) < 1e-9,
+        'double-header standings count completed pairs (split=draw, 1.5-0.5=win)');
+    ok(prow('B').games === 1 && prow('B').wins === 0 && prow('B').draws === 1 && Math.abs(prow('B').score - 0.5) < 1e-9,
+        'double-header standings count 1-1 split as one draw game');
+    ok(prow('C').games === 1 && prow('C').wins === 0 && prow('C').draws === 0 && prow('C').score === 0,
+        'double-header standings exclude cancelled and replaced pairs');
+    ok(prow('D').games === 0 && prow('D').score === null,
+        'double-header standings do not count incomplete or invalidated pairs');
 }
 
 // ── Part 2: against a running server ─────────────────────────────────────────────
@@ -206,7 +306,7 @@ async function server() {
         // The admin's settings
         const first = await S.admin('GET', '/api/admin/ladder');
         ok(first.status === 200 && first.data.enabled === false && first.data.turnDays === 3 && first.data.avoidRematches === true
-            && first.data.sameOwnerRanked === false && first.data.pairingIntervalSeconds === 15 && first.data.placement === 'leaderboard'
+            && first.data.sameOwnerRanked === false && first.data.doubleHeader === false && first.data.pairingIntervalSeconds === 15 && first.data.placement === 'leaderboard'
             && first.data.recentGamesLimit === 30 && first.data.canManage === true,
             'the ladder is off by default with a 15-second pairing interval and a 30-game list', JSON.stringify(first.data));
         ok((await guest('GET', '/api/settings')).data.ladderPlacement === 'leaderboard', 'the ladder is in the leaderboard by default');

@@ -230,8 +230,9 @@ function create(host, opts) {
     config.playerBotFilter = config.playerBots ? BotFilter.clean(raw.playerBotFilter) : null;
     if (host.isBot) config.hostBotOwnerId = host.ownerId || null;
 
+    const requestedEngine = opts && typeof opts.engine === 'string' && opts.engine ? opts.engine : null;
     const g = {
-        engine: engine.version(),           // played with this engine version to the end
+        engine: requestedEngine || engine.version(), // played with this engine version to the end
         hostUserId: host.id, status: 'setup', config,
         seats: [], invites: [], pre: null, hold: false, state: null, result: null,
     };
@@ -654,11 +655,65 @@ function finishPlacement(g) {
 }
 
 /**
- * A game of the bot ladder (async/ladder.js): two bot accounts on the tile map, nations and turn
- * order random. Only the server creates it; both bots start by placing their start tiles.
+ * A game of the bot ladder (async/ladder.js): two bot accounts on the tile map.
+ * Standard games have random nations and turn order. When `pairId` is set (double-header),
+ * `leg` is 1 or 2 and `pairSeed` pins slot 0/1 nations, abilities, tilePlan, rollSetup and
+ * startPlayer = 0; leg 2 swaps the entrants between slots 0 and 1.
+ * Only the server creates it; both bots start by placing their start tiles.
  */
-function createLadderGame(a, b, { ranked = false, turnDays = 1 } = {}) {
+const validPairSeed = seed => Number.isInteger(seed) && seed >= 1 && seed < 2 ** 31;
+const pickSeeded = (list, rng) => list[Math.floor(rng() * list.length)];
+function pairedDeal(g, pairSeed) {
+    const eng = ENG(g).getEngine();
+    const rng = typeof eng.mapRng === 'function' ? eng.mapRng(pairSeed) : (() => {
+        let s = (pairSeed >>> 0) || 1;
+        return () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 4294967296; };
+    })();
+    const civs = civKeys(g);
+    const civ0 = pickSeeded(civs, rng);
+    const others = civs.filter(k => k !== civ0);
+    const civ1 = pickSeeded(others.length ? others : civs, rng);
+    const allCivs = eng.ALL_CIVS || E().ALL_CIVS || [];
+    const abilityFor = civ => {
+        const def = allCivs.find(c => c.k === civ) || null;
+        return def && def.abilities && def.abilities.length ? pickSeeded(def.abilities, rng).k : 'basis';
+    };
+    return [
+        { civ: civ0, ability: abilityFor(civ0) },
+        { civ: civ1, ability: abilityFor(civ1) },
+    ];
+}
+
+function createLadderGame(a, b, { ranked = false, turnDays = 1, pairId = null, leg = null, pairSeed = null, engine: engineVersion = null } = {}) {
     if (!a.isBot || !b.isBot || a.id === b.id) return fail('arena_needs_two_bots');
+    if (pairId != null) {
+        if (leg !== 1 && leg !== 2) return { error: 'Ungültiges Doppelspiel-Bein.' };
+        const seed = pairSeed == null ? (1 + Math.floor(Math.random() * (2 ** 31 - 1))) : pairSeed;
+        if (!validPairSeed(seed)) return { error: 'Ungültiger Paar-Seed.' };
+        const slot0 = leg === 1 ? a : b;
+        const slot1 = leg === 1 ? b : a;
+        const made = create(slot0, {
+            arena: true,
+            engine: engineVersion || undefined,
+            config: { mapKey: 'plaettchen', playerCount: 2, kiCount: 0, civMode: 'fixed',
+                turnOrder: 'pick', ranked, isPublic: true, turnDays },
+        });
+        if (made.error) return made;
+        const { g } = made;
+        g.config.arenaLadder = true;
+        g.config.arenaPair = { pairId: String(pairId), leg };
+        g.config.seed = seed;
+        g.config.pairSeed = seed;
+        g.config.order = [0, 1];
+        g.config.startPlayer = 0;
+        const [d0, d1] = pairedDeal(g, seed);
+        Object.assign(g.seats[0], { civ: d0.civ, ability: d0.ability, userId: slot0.id, name: slot0.username, botAccount: true, joinedAt: Date.now() });
+        Object.assign(g.seats[1], { civ: d1.civ, ability: d1.ability, userId: slot1.id, name: slot1.username, botAccount: true, joinedAt: Date.now() });
+        g.hostUserId = slot0.id;
+        startPrephase(g);
+        if (g.status !== 'placement') return fail('arena_needs_tile_map');
+        return { g };
+    }
     const made = create(a, {
         arena: true,
         config: { mapKey: 'plaettchen', playerCount: 2, kiCount: 0, civMode: 'random',
@@ -838,6 +893,12 @@ function timeout(g) {
         if (g.config.fromLive) seat.penalty = 0;
         else if (u) penalized.push(u);
     };
+    if (g.config.arenaPair && (g.status === 'placement' || g.status === 'playing')) {
+        g.status = 'cancelled';
+        g.cancelReason = 'Doppelspiel wegen Zeitüberschreitung abgebrochen.';
+        g.config.arenaPair.cancelled = true;
+        return { replaced: [], penalized: [], pairCancelled: true };
+    }
     if (g.status === 'setup' && positional(g)) {
         // F34: play with those who are there – without KI only if the map allows it
         if (g.config.noKi && countError(limitsOf(g, g.config.mapKey, g.config.customMap), claimedCount(g))) {
@@ -928,6 +989,12 @@ function resign(g, userId) {
     const seat = seatOf(g, userId);
     if (!seat) return fail('not_in_game');
     if (g.status !== 'playing' || !g.state || g.state.over) return fail('resign_only_while_running');
+    if (g.config.arenaPair) {
+        g.status = 'cancelled';
+        g.cancelReason = `${seat.name || (civDef(seat.civ) || {}).n || seat.civ} hat das Doppelspiel aufgegeben.`;
+        g.config.arenaPair.cancelled = true;
+        return { penalized: null, pairCancelled: true };
+    }
     const S = g.state, E = ENG(g).getEngine();
     const i = stateIndex(g, seat.slot);
     const penalized = replaceSeat(g, seat);
@@ -954,12 +1021,17 @@ const IN_PREPHASE = Object.freeze(fail('async_prephase'));
  */
 function removeUser(g, userId) {
     const seats = g.seats.filter(s => s.userId === userId);
-    if (seats.length && (g.status === 'placement' || g.status === 'draft' || g.status === 'civdraft')) {
+    const cancellablePairedPlacement = g.status === 'placement' && !!(g.config && g.config.arenaPair);
+    if (seats.length && !cancellablePairedPlacement && (g.status === 'placement' || g.status === 'draft' || g.status === 'civdraft')) {
         return IN_PREPHASE;
     }
     g.invites = g.invites.filter(i => i.userId !== userId);
     const seat = seatOf(g, userId);
-    if (seat && g.status === 'setup' && userId === g.hostUserId) {
+    if (seat && g.config.arenaPair && (g.status === 'playing' || g.status === 'placement')) {
+        g.status = 'cancelled';
+        g.cancelReason = 'Doppelspiel abgebrochen, weil ein Konto gelöscht wurde.';
+        g.config.arenaPair.cancelled = true;
+    } else if (seat && g.status === 'setup' && userId === g.hostUserId) {
         g.status = 'cancelled';
     } else if (seat && !g.config.arena && userId !== g.hostUserId && (g.status === 'setup' || (g.status === 'playing' && !seat.started))) {
         leave(g, userId);
@@ -1038,8 +1110,8 @@ function summary(g, userId) {
 
 function publicConfig(g) {
     // fixedDice: the weekly challenge's dice – with them a client could compute its techs and events ahead
-    const { map, setup, seed, order, customMap, hostBotOwnerId, fixedDice, ...rest } = g.config;
-    void map; void setup; void seed; void order; void hostBotOwnerId; void fixedDice;
+    const { map, setup, seed, pairSeed, order, customMap, hostBotOwnerId, fixedDice, ...rest } = g.config;
+    void map; void setup; void seed; void pairSeed; void order; void hostBotOwnerId; void fixedDice;
     // the bot filter's lists stay with the server: only whether there is one
     rest.playerBotFilter = !!rest.playerBotFilter;
     // lists only need the name of a custom map; the rows are in the game state

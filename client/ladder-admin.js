@@ -16,6 +16,7 @@ window.HC_LADDER_ADMIN = {
             return {
                 enabled: fields.enabled.checked, turnDays: Number(fields.turnDays.value),
                 avoidRematches: fields.avoidRematches.checked, sameOwnerRanked: fields.sameOwnerRanked.checked,
+                doubleHeader: fields.doubleHeader.checked,
                 pairingIntervalSeconds: fields.pairingIntervalSeconds.valueAsNumber, placement: fields.placement.value,
                 recentGamesLimit: fields.recentGamesLimit.valueAsNumber,
             };
@@ -55,6 +56,7 @@ window.HC_LADDER_ADMIN = {
                 fields.turnDays.value = settings.turnDays;
                 fields.avoidRematches.checked = settings.avoidRematches;
                 fields.sameOwnerRanked.checked = settings.sameOwnerRanked;
+                fields.doubleHeader.checked = Boolean(settings.doubleHeader);
                 fields.pairingIntervalSeconds.value = settings.pairingIntervalSeconds;
                 fields.placement.value = settings.placement;
                 fields.recentGamesLimit.value = settings.recentGamesLimit;
