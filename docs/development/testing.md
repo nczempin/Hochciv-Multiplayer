@@ -42,44 +42,44 @@ The server limits logins and other requests per minute, so tests run back to bac
 | `alerts/alerts.test.js` | sound and tab alerts: tones for join, ready, start, turn and chat, the blinking title of a hidden tab, the sound switch | default |
 | `auth/code-resume.test.js` | a step waiting for an e-mailed code (activation, password reset) survives a reload of the tab, also in the game's login dialog; logging in to an account not activated yet opens its activation form | default |
 | `auth/google-app-login.test.js` | Android Google sign-in (`/api/auth/google/*`) | override file with a token stub (see header) |
-| `invite/invite.test.js` | invite links: copying, the preview, joining a private lobby and a Rundenspiel, watching a running game, guests, English | default |
+| `invite/invite.test.js` | invite links: copying, the preview, joining a private lobby and a Korrespondenzspiel, watching a running game, guests, English | default |
 | `ladder/ladder.test.js` | bot ladder: pairing and standings (without a server); with the server's address also the owner's opt-in, the admin's settings and the pairing of bots that ask for their games, the standings table (it resets the limits before each poll of the game list) | `LADDER_TICK_MS=500`, a freshly started server (the ladder's last check is kept in memory) |
-| `limits/limits.test.js` | limits per account: the buckets (without a server); with the server's address the game list and its `304`, a bot's other calls, sockets per account, moves per account and per game, open Rundenspiele per owner, the suspension of a bot with its report | default (`ACCOUNT_LIMITS_SCALE` empty or 1) |
-| `lobbies/lobby-filter.test.js` | filters of the open games: every lobby setting in `/api/public-sessions`, each filter and combinations on live lobbies and Rundenspiele, search, reset, kept filters, phone | default |
-| `bots/bots.test.js` | bot accounts: tokens, owners, limits, the *Meine Bots* tab; player-bots in lobbies, Rundenspiele and matchmaking groups; a bot as friend, invited into a lobby and a Rundenspiel | default |
+| `limits/limits.test.js` | limits per account: the buckets (without a server); with the server's address the game list and its `304`, a bot's other calls, sockets per account, moves per account and per game, open Korrespondenzspiele per owner, the suspension of a bot with its report | default (`ACCOUNT_LIMITS_SCALE` empty or 1) |
+| `lobbies/lobby-filter.test.js` | filters of the open games: every lobby setting in `/api/public-sessions`, each filter and combinations on live lobbies and Korrespondenzspiele, search, reset, kept filters, phone | default |
+| `bots/bots.test.js` | bot accounts: tokens, owners, limits, the *Meine Bots* tab; player-bots in lobbies, Korrespondenzspiele and matchmaking groups; a bot as friend, invited into a lobby and a Korrespondenzspiel | default |
 | `bots/description.test.js` | bot descriptions: owner and admin permissions, length validation, editing and clearing in *Meine Bots*, escaped and wrapped public profile text | default |
 | `chat/chat.test.js` | chat, emotes, pings, blocks | default |
 | `challenge/challenge.test.js` | weekly challenge: weeks and setup, starting from the menu, the running attempt, refused shortcuts, the result after resigning, the leaderboard order (best attempt per player), play again, start over (one running attempt, also across weeks), past weeks (playable, closed leaderboard, none before the first played week), English | default |
-| `scenario/scenario.test.js` | challenges made by players (#144): goals and the cleaned state (unit); from a real replay (`tests/stats/finish-async.js`), in the container (`scenario/play-scenario.js`): what creating refuses, the stored state, hidden until published, by code, an attempt from the challenge's round with its fixed dice (none in the view), no leaving or cancelling, survive won and win-within lost by ending turns only, starting again resigns, the leaderboard, plays, unpublish, delete, the browser (published only, by name, author and goal), favourites (counted once, not of unpublished ones), reports (once, not one's own), an admin unlisting, the editor's changes (what it refuses, a city, an army, a technology and the stock stored), merged and deleted accounts; the routes; in the browser saving a replay turn, publishing, the shared link, starting, the list label, by code, ★ and ⚑ in the dialog, the challenge browser's search, favourites and own tabs, the editor (tap a tile, a refused city, undo, technologies, back to the form, the attempt starts edited), English | default |
-| `deadline/deadline.test.js` | time per turn of Rundenspiele: the form, the open games and the filter, the deadline in the list, the takeover after 1 "day" while a 7-day game still waits | `ASYNC_TIMEOUT_MS=70000 ASYNC_REMINDER_MS=50000 ASYNC_SWEEP_MS=1000` |
+| `scenario/scenario.test.js` | challenges made by players (#144): *+ Challenge erstellen* in the hub (own games with a replay, opened at the last turn with the save dialog and the editor); goals and the cleaned state (unit); from a real replay (`tests/stats/finish-async.js`), in the container (`scenario/play-scenario.js`): what creating refuses, the stored state, hidden until published, by code, an attempt from the challenge's round with its fixed dice (none in the view), no leaving or cancelling, survive won and win-within lost by ending turns only, starting again resigns, the leaderboard, plays, unpublish, delete, the browser (published only, by name, author and goal), favourites (counted once, not of unpublished ones), reports (once, not one's own), an admin unlisting, the editor's changes (what it refuses, a city, an army, a technology and the stock stored), merged and deleted accounts; the routes; in the browser saving a replay turn, publishing, the shared link, starting, the list label, by code, ★ and ⚑ in the dialog, the challenge browser's search, favourites and own tabs, the editor (tap a tile, a refused city, undo, technologies, back to the form, the attempt starts edited), English | default |
+| `deadline/deadline.test.js` | time per turn of Korrespondenzspiele: the form, the open games and the filter, the deadline in the list, the takeover after 1 "day" while a 7-day game still waits | `ASYNC_TIMEOUT_MS=70000 ASYNC_REMINDER_MS=50000 ASYNC_SWEEP_MS=1000` |
 | `filter/filter.test.js` | word filter, guests emote-only | `CHAT_MUTE_MS=4000` |
 | `terms/terms.test.js` | consent to the terms of use: popup for accounts and guests, declining, the server's refusals, new versions | `TERMS_CHECK=on` |
-| `friends/friends.test.js` | friends list: requests, accepting, crossing requests, refusals and blocks, suggestions, profile button, live invitation into a lobby, Rundenspiel names, removing, offline, account deletion, English | default |
+| `friends/friends.test.js` | friends list: requests, accepting, crossing requests, refusals and blocks, suggestions, profile button, live invitation into a lobby, Korrespondenzspiel names, removing, offline, account deletion, English | default |
 | `i18n/english.test.js` | every screen in English, no German left | default |
 | `i18n/label.test.js` | „waiting for“ (`HC_I18N.label`): German texts become English, player names stay and are not reported missing (static) | default |
 | `i18n/log.test.js` | the game log (Protokoll, `logSince`) in English from the server's parts (`e.t`), German unchanged, the compressed WebSocket | default |
 | `i18n/victory.test.js` | the end screen in English: every victory text the engine writes, points comparisons with several claims, resign texts, via state and `game:over`; German unchanged | default |
 | `layout/hud.test.js` | multiplayer HUD layout on several screen sizes | default |
-| `maps/maps.test.js` | map browser: browsing, search, sorting, favorites, the detail view, picking a map for a lobby and a Rundenspiel, map reports and the admin's unpublish, the editor's drag painting and undo, phone layout, account merge and deletion | default |
+| `maps/maps.test.js` | map browser: browsing, search, sorting, favorites, the detail view, picking a map for a lobby and a Korrespondenzspiel, map reports and the admin's unpublish, the editor's drag painting and undo, phone layout, account merge and deletion | default |
 | `loading/loading.test.js` | fast page load: content hashes, year-long caching, gzip, page files without session queries | default |
 | `match/match.test.js` | ranked matchmaking | `MATCH_GROUP_WAIT_MS=3000 MATCH_CONFIRM_MS=5000` |
 | `mobile/mobile.test.js` | mobile layer (touch, zoom, narrow layout) | default |
-| `nextgame/nextgame.test.js` | "next game" in Rundenspiele: hidden on one's turn, the count, opening the next game, none left, English, leaving | default |
+| `nextgame/nextgame.test.js` | "next game" in Korrespondenzspiele: hidden on one's turn, the count, opening the next game, none left, English, leaving | default |
 | `push/push.test.js` | push notifications | override file with an FCM stub (see header) |
-| `resign/resign.test.js` | resigning: when it ends the game, a ranked live duel (MMR, match record), a live game with KI, Rundenspiele | default |
+| `resign/resign.test.js` | resigning: when it ends the game, a ranked live duel (MMR, match record), a live game with KI, Korrespondenzspiele | default |
 | `ready/ready.test.js` | lobby ready check: status column, the count on the start button, settings clear the ticks, the host's question, English | default |
 | `placement/world.test.js` | the "Welt" button while start tiles are placed in a live game | default |
-| `placement/hex.test.js` | the tile map shapes in lobbies and Rundenspiele (14 triangles with four empires; no experimental entry since v111) | default |
-| `reload/reload.test.js` | a reload of the tab keeps the player in their lobby, live game (also as a spectator) or Rundenspiel; leaving on purpose, closing the lobby with ✕, a kick, an unknown game or a guest with a Rundenspiel noted all end in the menu | default |
+| `placement/hex.test.js` | the tile map shapes in lobbies and Korrespondenzspiele (14 triangles with four empires; no experimental entry since v111) | default |
+| `reload/reload.test.js` | a reload of the tab keeps the player in their lobby, live game (also as a spectator) or Korrespondenzspiel; leaving on purpose, closing the lobby with ✕, a kick, an unknown game or a guest with a Korrespondenzspiel noted all end in the menu | default |
 | `rematch/rematch.test.js` | rematch of a live game | default |
 | `report/report.test.js` | in-game player list: turn order and positions; the player report (score, rank, victory progress, empire, abilities, read-only tech tree, trend via `game:trend` without income), English | default |
 | `replay/replay.test.js` | replays | default |
 | `reports/reports.test.js` | chat reports and their admin section | default |
-| `scenes/scenes.test.js` | what the others did, played on the map: recording, live game, Rundenspiel | default |
+| `scenes/scenes.test.js` | what the others did, played on the map: recording, live game, Korrespondenzspiel | default |
 | `turns/engine-log.test.js` | the engine log in `async_log`: a running game's `state` without its log, a game loaded again keeps its entries and adds only new ones, a row with its log still in `state` is split, the last 600 only, the log back in `state` at the end; runs in the server container (`docker exec`) | default |
 | `turns/end-turn.test.js` | ending a turn with something left (v109): the game's "Zug beenden?" dialog, nothing sent until its button, "Zurück" keeps the turn, asked once per turn | default |
 | `techs/tech-tree-refresh.test.js` | the open tech tree redraws from the server's state after researching (the next age's roll), other modals stay | default |
-| `score/win-bonus.test.js` | the winner's points doubled (live, Rundenspiel, end screen) | default |
+| `score/win-bonus.test.js` | the winner's points doubled (live, Korrespondenzspiel, end screen) | default |
 | `seasons/seasons.test.js` | seasons, leaderboard and badges: tiers, the running and a closed season, the soft reset, profile badges, the page (it restores seasons and every MMR afterwards) | default |
 | `security/security.test.js` | origin check, TOTP limits, auth fixes | default |
 | `security/params.test.js` | action parameters: coordinates and ids must be integers on the map (R-01); runs without a server | – |
@@ -92,7 +92,7 @@ The server limits logins and other requests per minute, so tests run back to bac
 | `db/migrations.test.js` | database roles and migrations on an empty database: the setup, every migration, models matching the schema, what the server's role may not do | no server – an empty PostgreSQL (see header); runs on every pull request |
 | `security/regression.test.js` | findings of the security audit of 2026-11-16: passkey login, ranked seats, parallel code guesses, sockets after a password change, invitation e-mails, password-change limit (waits a minute three times for the auth limits) | `TURN_TIMER_SCALE=0.05` |
 | `spectators/spectators.test.js` | spectator mode | default |
-| `stats/overall.test.js` | overall statistics: facts from the engine and a real Rundenspiel, aggregation, API, menu overlay, admin page | default |
+| `stats/overall.test.js` | overall statistics: facts from the engine and a real Korrespondenzspiel, aggregation, API, menu overlay, admin page | default |
 | `stats/stats.test.js` | post-game statistics | default |
 | `summary/summary.test.js` | "since your last turn" | default |
 | `timer/turn-timer.test.js` | turn timer of live games | `TURN_TIMER_SCALE=0.05 TURN_TIMER_AFK_AFTER=2` |
@@ -125,7 +125,7 @@ Some tests need the same variable on the test side too (`filter`, `timer`) – t
 | bot accounts, player-bots | `bots`, `match`, `security` |
 | limits per account (`utils/account-limits.js`) | `limits`, `security/abuse`, `bots`, `ladder` |
 | the bot ladder (`async/ladder.js`), `arena_standings` | `ladder` (on a freshly started server), `bots`, `db/migrations` |
-| saving Rundenspiele (`async/service.js` flush, `async_chat`, `async_log`) | `turns` (`engine-log`), `chat`, `stats`, `replay`, `scenes`, `summary`, `resign`, `restart`, `deadline`, `db/migrations` |
+| saving Korrespondenzspiele (`async/service.js` flush, `async_chat`, `async_log`) | `turns` (`engine-log`), `chat`, `stats`, `replay`, `scenes`, `summary`, `resign`, `restart`, `deadline`, `db/migrations` |
 | live-game sync (`broadcastState`, `state:rev`, `state:request`) | `sync`, `timer`, `pause`, `spectators`, `restart`, `rematch` |
 | `server.js` middleware order, `inject.js`, `utils/game-page.js`, static files | `loading`, `quality/serve` |
 | `mp.js`, `client/mp/` (the parts' order, globals, `MP` members) | `quality/client`, `i18n`, `lobby`, `mobile`, `layout` |

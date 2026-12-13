@@ -10,10 +10,10 @@
  *   Chronik        all key moments of the game in order, and its end
  *   Zeitraffer     the game once more, round by round: the map, the points and the log side by
  *                  side (Civ IV's replay), from the stored match (client/replay.js; live games and
- *                  Rundenspiele – single-player games keep no frames)
+ *                  Korrespondenzspiele – single-player games keep no frames)
  *
  * Loaded on the game page after client/stats.js and client/solo.js (inject.js). Multiplayer
- * (live, Rundenspiel, replay): mp.js's gameOver() patch calls STATS.addToEndScreen, which lands
+ * (live, Korrespondenzspiel, replay): mp.js's gameOver() patch calls STATS.addToEndScreen, which lands
  * here – with the statistics, or without them while 'game:stats' is still on its way (then once
  * more when it comes). Single-player games: this file's gameOver() patch, with the points
  * client/solo.js recorded on this device. Demografie and Wunder & Städte read the final state S.

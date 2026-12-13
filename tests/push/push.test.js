@@ -67,10 +67,10 @@ async function login(u) {
     if (r.status !== 200) throw new Error('login failed: ' + JSON.stringify(r.body));
     return c;
 }
-/** Sends a "your turn" notification through utils/notify.js, as the Rundenspiele do. */
+/** Sends a "your turn" notification through utils/notify.js, as the Korrespondenzspiele do. */
 function notifyTurn(userId, gameId) {
     inServer(`require('./utils/notify').notify(['${userId}'], { type: 'turn', gameId: '${gameId}', subject: 'Du bist am Zug',
-        text: 'Du bist in deinem Rundenspiel am Zug (Runde 3).' }).then(() => process.exit(0))`);
+        text: 'Du bist in deinem Korrespondenzspiel am Zug (Runde 3).' }).then(() => process.exit(0))`);
 }
 const sent = () => fs.existsSync(SENT)
     ? fs.readFileSync(SENT, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
@@ -99,7 +99,7 @@ const post = (c, p, body) => c(p, { method: 'POST', body: JSON.stringify(body) }
     ok(sql(`SELECT count(*) FROM device_tokens WHERE token = '${phone}'`) === '1', 'registering again keeps one row');
 
     const list = await ca('/api/async');
-    ok(list.status === 200 && list.body.notifyPush === true, 'Rundenspiele list reports the push setting', list.body && list.body.notifyPush);
+    ok(list.status === 200 && list.body.notifyPush === true, 'Korrespondenzspiele list reports the push setting', list.body && list.body.notifyPush);
 
     // ---- "your turn" reaches the phone
     notifyTurn(a.id, 'game-1');

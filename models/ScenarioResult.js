@@ -2,7 +2,7 @@ const { DataTypes } = require('sequelize');
 
 /**
  * An attempt at a player-made challenge (#144, utils/scenario.js), like ChallengeResult for the
- * weekly one: made when the attempt starts (asyncId: its Rundenspiel), filled in when it ends.
+ * weekly one: made when the attempt starts (asyncId: its Korrespondenzspiel), filled in when it ends.
  * `rounds`: the rounds played since the challenge's start. Goes with its challenge (ON DELETE
  * CASCADE).
  */

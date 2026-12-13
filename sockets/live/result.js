@@ -25,10 +25,10 @@ async function processGameOverMmr(session, io, isRanked = false) {
             // Map lobby player to state player (indexes can differ due to sorting/barbarians)
             const finalIndex = engine.stateIndexOf(session.state, i, lp);
 
-            // winner, victory score and points (× WIN_FACTOR for the winner), as in a Rundenspiel
+            // winner, victory score and points (× WIN_FACTOR for the winner), as in a Korrespondenzspiel
             const { isWinner, scoreDetails, points } = seatResult(engine.getEngine(), session.state, finalIndex, lp.civ);
 
-            // a player who resigned is out of the rating, like a Rundenspiel seat the KI took over
+            // a player who resigned is out of the rating, like a Korrespondenzspiel seat the KI took over
             const gaveUp = !!lp.resigned;
             playersData.push({
                 dbUserId: gaveUp ? null : lp.dbUserId,

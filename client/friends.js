@@ -5,7 +5,7 @@
  *     out, friends with online status and what they do (join a public lobby, watch a public
  *     game), suggestions from recent games ("Zuletzt gespielt mit")
  *   • in a live lobby: "👥 Freunde einladen" – online friends get an invitation card
- *   • friend names to pick when inviting to a Rundenspiel (create form, invite dialog)
+ *   • friend names to pick when inviting to a Korrespondenzspiel (create form, invite dialog)
  *   • the player profile (client/profile.js): add, accept, or "Freund" – bots too; a bot's
  *     program accepts the request, and a bot friend can be invited like any other
  *
@@ -212,7 +212,7 @@
             $('mp-friend-card-x').onclick = () => { card.hidden = true; };
         },
 
-        // ── Rundenspiele: pick friends to invite ────────────────────────────────────
+        // ── Korrespondenzspiele: pick friends to invite ────────────────────────────────────
         /** Buttons with friend names that fill `inputId` (`many`: a comma list). */
         chipsHtml: function (inputId, many) {
             const d = this.data;

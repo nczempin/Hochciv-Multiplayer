@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Gegenprobe (v113, nur für die Entwicklung): Ändert eine Änderung etwas, das sie nicht ändern soll?
    Spielt dieselben Partien und zeichnet dieselben Bildschirme mit zwei Fassungen und vergleicht.
 

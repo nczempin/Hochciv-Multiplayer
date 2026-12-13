@@ -1,12 +1,12 @@
 /**
- * In-game chat of live games (sockets/game.js) and Rundenspiele (async/service.js): message
+ * In-game chat of live games (sockets/game.js) and Korrespondenzspiele (async/service.js): message
  * checks, the rate limit and the message format. Both keep a short history until the game ends
  * (live: only in memory, until the rematch or the end of the lobby); pings are not
  * stored (they only mark a hex for a few seconds).
  *
  *   message = { id, t, slot, name, uid?, kind: 'text' | 'emote' | 'ping', text?, emote?, r?, c? }
  *
- * `slot` is the sender's seat (lobby index / Rundenspiel slot) – the client takes the colour
+ * `slot` is the sender's seat (lobby index / Korrespondenzspiel slot) – the client takes the colour
  * from it. `uid` is the sender's account (none for guests): blocking and reporting go by it
  * (utils/reports.js). Texts are plain text: the client escapes them.
  */

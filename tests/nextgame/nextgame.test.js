@@ -1,15 +1,15 @@
 /**
- * "Next game" in Rundenspiele (F20: mp.js refreshNext / drawNextGame / openNextGame) against the
+ * "Next game" in Korrespondenzspiele (F20: mp.js refreshNext / drawNextGame / openNextGame) against the
  * local docker setup:
  *
  *   docker compose -f docker-compose.local.yml up -d --build
  *   npm i --no-save playwright-core
  *   node tests/nextgame/nextgame.test.js [http://localhost:3000]
  *
- * A has three Rundenspiele against B, all on A's turn. In the first one the button is hidden
+ * A has three Korrespondenzspiele against B, all on A's turn. In the first one the button is hidden
  * while A plays; after A's turn it shows "Nächstes Spiel (2)" and opens another game on A's
  * turn, then "(1)", and after the last game nothing is left. Leaving the game hides it, and so
- * does joining a live lobby from the game (an invitation, matchmaking): it is no Rundenspiel.
+ * does joining a live lobby from the game (an invitation, matchmaking): it is no Korrespondenzspiel.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
  * it is not found.
@@ -122,7 +122,7 @@ const ok = (cond, name, info) => {
             .then(() => ok(true, 'B joins the live lobby'), () => ok(false, 'B joins the live lobby'));
         await pb.waitForTimeout(1500);
         const live = await pb.evaluate(() => ({ asyncId: MP.asyncId, hidden: document.getElementById('mp-next-game').hidden }));
-        ok(live.hidden && !live.asyncId, 'a live lobby: no "next game" button, the Rundenspiel is left', JSON.stringify(live));
+        ok(live.hidden && !live.asyncId, 'a live lobby: no "next game" button, the Korrespondenzspiel is left', JSON.stringify(live));
         await ca.close();
     } catch (err) {
         ok(false, 'test run', err.stack);

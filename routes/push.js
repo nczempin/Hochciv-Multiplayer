@@ -4,7 +4,7 @@
  *   POST   /api/push/token   { token, platform }  this device gets the user's notifications
  *                                                (another account's device: only once its login ended)
  *   DELETE /api/push/token   { token }            ... not any more (app logout)
- *   POST   /api/push/notify  { on }               push on/off for the user (Rundenspiele list)
+ *   POST   /api/push/notify  { on }               push on/off for the user (Korrespondenzspiele list)
  */
 const crypto = require('crypto');
 const express = require('express');

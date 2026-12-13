@@ -5,7 +5,7 @@ echo "======================================"
 echo "Starting Hochciv Multiplayer Server"
 echo "======================================"
 
-# The game ships with this repository (HochCiv/, HochCiv-v113/, HochCiv-v112/, HochCiv-v108/, HochCiv-v107/); the
+# The game ships with this repository (HochCiv/, HochCiv-v114/, HochCiv-v113/, HochCiv-v112/, HochCiv-v108/, HochCiv-v107/); the
 # server serves it straight from there (utils/game-page.js). No download, no git, no build.
 
 # Database migrations, as the owner role (MIGRATION_DATABASE_URL). The server itself only gets the

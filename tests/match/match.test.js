@@ -76,14 +76,14 @@ function windowRule() {
         'window: ±100, +50 every 15 s, at most ±1000');
     const c = matchConfig();
     ok(c.mapKey === 'random' && c.randomCivs && c.ranked && c.turnTime === 180 && c.playerCount === 2 && c.kiCount === 0 && matchConfig(false, 3).playerCount === 3 && matchConfig(false, 4).playerCount === 3, 'settings of a matched game: tile map, one empire per player, at most 3', JSON.stringify(c));
-    // ranked games have at most three empires – Rundenspiele too (live lobbies: sockets/game.js at the start)
+    // ranked games have at most three empires – Korrespondenzspiele too (live lobbies: sockets/game.js at the start)
     const Async = require('../../async/logic');
     const host = { id: crypto.randomUUID(), username: 'rankcheck' };
     const four = Async.create(host, { config: { mapKey: 'plaettchen', ranked: true, playerCount: 4, kiCount: 2 }, civ: 'england' });
     const three = Async.create(host, { config: { mapKey: 'plaettchen', ranked: true, playerCount: 3, kiCount: 1 }, civ: 'england' });
-    ok(/höchstens 3 Reiche/.test(four.error || '') && !three.error, 'Rundenspiel: ranked with 4 empires refused, with 3 allowed', `${four.error} / ${three.error || 'ok'}`);
+    ok(/höchstens 3 Reiche/.test(four.error || '') && !three.error, 'Korrespondenzspiel: ranked with 4 empires refused, with 3 allowed', `${four.error} / ${three.error || 'ok'}`);
     const original = Async.create(host, { config: { mapKey: '0', ranked: true, playerCount: 2, kiCount: 0 }, civ: 'england' });
-    ok(/Plättchenkarte/.test(original.error || ''), 'Rundenspiel: ranked on the original map refused', original.error);
+    ok(/Plättchenkarte/.test(original.error || ''), 'Korrespondenzspiel: ranked on the original map refused', original.error);
 }
 
 (async () => {

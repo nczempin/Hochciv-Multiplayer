@@ -449,7 +449,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <td>${esc(b.gamesPlayed)}</td>
                     <td>
                         <button class="btn small" data-bot-description="${id}">${tx('Beschreibung bearbeiten')}</button>
-                        <label class="acc-check"><input type="checkbox" data-bot-ladder-opt-in="${id}" ${b.arenaLadderOptIn ? 'checked' : ''}> ${tx('An der Arena für Rundenspiele teilnehmen')}</label>
+                        <label class="acc-check"><input type="checkbox" data-bot-ladder-opt-in="${id}" ${b.arenaLadderOptIn ? 'checked' : ''}> ${tx('An der Arena für Korrespondenzspiele teilnehmen')}</label>
                         <button class="btn small" data-bot-token="${id}">${tx('Neues Token')}</button>
                         <button class="btn small" data-bot-transfer="${id}">${tx('Übergeben')}</button>
                         <button class="btn small error" data-bot-delete="${id}">${tx('Löschen')}</button>
@@ -470,7 +470,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
     });
     document.getElementById('bots-all').addEventListener('change', loadBots);
-    // The bot ladder of the Rundenspiele (async/ladder.js): the owner opts a bot in or out
+    // The bot ladder of the Korrespondenzspiele (async/ladder.js): the owner opts a bot in or out
     document.getElementById('table-bots').addEventListener('change', async e => {
         const field = e.target, id = field.dataset.botLadderOptIn;
         if (!id) return;

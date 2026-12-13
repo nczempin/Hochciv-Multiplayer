@@ -17,7 +17,7 @@ module.exports = (sequelize) => {
         kind: { type: DataTypes.STRING, allowNull: false, defaultValue: 'chat' },
         // 'open' → 'resolved' (action taken) or 'dismissed' (nothing wrong)
         status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'open' },
-        // 'live' (session id) or 'async' (Rundenspiel id) – where the chat took place
+        // 'live' (session id) or 'async' (Korrespondenzspiel id) – where the chat took place
         source: { type: DataTypes.STRING, allowNull: false },
         sourceId: { type: DataTypes.STRING, allowNull: false },
         reporterId: { type: DataTypes.UUID, allowNull: true },        // null: a guest

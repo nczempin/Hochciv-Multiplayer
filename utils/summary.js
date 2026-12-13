@@ -10,8 +10,8 @@
  *               lost: [{ by, n }], gained: [{ from, n }],          // cities (by: -1 = destroyed)
  *               wonders: [{ pi, k }], log: [entries after the mark] }
  *
- * Live games keep the marks in the session, Rundenspiele with the game. The popup is drawn by
- * mp.js; e-mails and push messages of Rundenspiele get a short text (text()).
+ * Live games keep the marks in the session, Korrespondenzspiele with the game. The popup is drawn by
+ * mp.js; e-mails and push messages of Korrespondenzspiele get a short text (text()).
  */
 const { snapshot } = require('./stats');
 

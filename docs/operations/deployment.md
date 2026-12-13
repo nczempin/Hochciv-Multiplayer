@@ -37,7 +37,7 @@ Optional next steps:
 | Container | Image | Purpose |
 |---|---|---|
 | `hochciv-multiplayer` | `peterswode/hochciv-multiplayer:${HOCHCIV_IMAGE_TAG:-latest}` | the server |
-| `hochciv-db` | `postgres:15-alpine` | accounts, matches, Rundenspiele, sessions; data in the Docker volume `pgdata` or the folder in `POSTGRES_DATA` |
+| `hochciv-db` | `postgres:15-alpine` | accounts, matches, Korrespondenzspiele, sessions; data in the Docker volume `pgdata` or the folder in `POSTGRES_DATA` |
 | `hochciv-db-setup` | as the server | one-shot at every `docker compose up`: the database roles of the server (exits after a few seconds – `Exited (0)` is normal) |
 | `hochciv-watchtower` | `nickfedor/watchtower` | updates `hochciv-multiplayer` when a new image is published (scope `hochciv`) |
 
@@ -51,7 +51,7 @@ The database schema comes from migrations, which the server container applies be
 * **Game version:** comes with the server image (`HochCiv/` in this repository) – updating the server updates the game.
 * **A specific release:** set `HOCHCIV_IMAGE_TAG` (e.g. `v1.4.2`) in `.env` and run `docker compose up -d`. Setting it back to `latest` returns to the newest release.
 
-Live games are kept in memory: recreating the container ends running live games – also when Watchtower does it. Rundenspiele are in the database and continue.
+Live games are kept in memory: recreating the container ends running live games – also when Watchtower does it. Korrespondenzspiele are in the database and continue.
 
 ### Switching to the database roles (from 2026-11)
 
@@ -87,7 +87,7 @@ MONITORING_CONFIG=./data/monitoring
 
 | Folder | Contents | Back up |
 |---|---|---|
-| `data/postgres` | the database: accounts, matches, replays, Rundenspiele, settings | yes (better: `pg_dump`) |
+| `data/postgres` | the database: accounts, matches, replays, Korrespondenzspiele, settings | yes (better: `pg_dump`) |
 | `data/prometheus` | metric history (`PROMETHEUS_RETENTION`) | no |
 | `data/grafana` | Grafana's own users and saved dashboard copies | optional |
 | `data/monitoring` | copy of `monitoring/` from the image, rewritten at every start | no |

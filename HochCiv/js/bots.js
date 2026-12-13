@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Bot-Züge nach den Bot-Regeln des Regelhefts.
    Bots zahlen keine Ressourcen – alles läuft über Würfelproben gegen den
    Schwierigkeitsgrad. Ihr Machtwert ist immer ihre Gesamtbevölkerung. */
@@ -36,7 +38,7 @@ function botTurn(S, pi) {
 
   // 1 Bevölkerungswachstum
   for (const city of citiesOf(S, pi))
-    if (botTry(S, p, 'Wachstum')) { city.pop++; log(S, 'act', T('%s: Stadt wächst auf %s.', civOf(p).n, city.pop)); }
+    if (botTry(S, p, 'Wachstum')) { city.pop++; log(S, 'act', T('%s: %s wächst auf %s.', civOf(p).n, cityName(city), city.pop)); }
 
   // 2 Siedeln
   if (capital && botTry(S, p, 'Siedeln')) botSettle(S, pi, capital);
@@ -47,7 +49,7 @@ function botTurn(S, pi) {
   // 3 Armee bauen
   if (capital && botTry(S, p, T('Armee bauen')) && !armyAt(S, capital.r, capital.c)) {
     S.armies.push({ id: S.nextId++, owner: pi, r: capital.r, c: capital.c, mp: 0, born: S.round });
-    log(S, 'act', T('%s: neue Armee in der Hauptstadt.', civOf(p).n));
+    log(S, 'act', T('%s: neue Armee in %s.', civOf(p).n, cityName(capital)));
   }
 
   // 4 Armeen bewegen: erst die abgestimmten Prioritäten 1–6, dann jede übrige für sich
@@ -140,8 +142,9 @@ function botSettle(S, pi, capital) {
     if (settleable(S, pi, r, c)) {
       if (d6(S, 'Siedeln? (3+)') >= 3) {
         const pop = isAbil(p, 'siedler') ? 2 : 1;
-        S.cities.push({ id: S.nextId++, owner: pi, r, c, pop, cap: false, grown: 0, born: S.round });
-        log(S, 'act', T('%s: Siedler gründet Stadt auf %s/%s.', civOf(p).n, r, c));
+        const stadt = { id: S.nextId++, owner: pi, r, c, pop, cap: false, grown: 0, born: S.round, nm: nextCityName(S, pi) };
+        S.cities.push(stadt);
+        log(S, 'act', T('%s: Siedler gründet %s auf %s/%s.', civOf(p).n, cityName(stadt), r, c));
         return;
       }
     }
@@ -207,11 +210,8 @@ function botStep(S, pi, army, goal, why) {
   log(S, 'act', T('%s: Armee %s → %s/%s.', civOf(S.players[pi]).n, why, goal[0], goal[1]));
   return true;
 }
-/* Eine Stadt gilt als belagert, sobald der Bot an ihr einen Kampf gewonnen hat und der Zähler
-   läuft: an einer gewöhnlichen Stadt der letzte Zugkampf – der nächste Erfolg erobert sie
-   (S.sieges zählt bis 2) –, an der Hauptstadt seit v114 irgendeiner, denn ihre Treffer bleiben
-   (drei, auch mit Pausen; siegeHitsNeeded). „Eine begonnene Belagerung abschließen" (Prio 1 und 6)
-   heißt dort: weiter angreifen, bis der dritte sitzt. */
+/* Eine Stadt gilt als belagert, wenn der letzte Zugkampf gewonnen wurde – der nächste
+   Erfolg erobert sie (S.sieges zählt bis 2). */
 function siegeReady(S, pi, city) { return (S.sieges[pi + '|' + city.id] || 0) >= 1; }
 /* Wie viele eigene Armeen in Reichweite nötig wären, damit der Angriff durchkommt.
    null, wenn es auch mit allen nicht reicht. */
@@ -236,12 +236,10 @@ function botFlankOk(S, pi, army, e, t) {
 }
 /* Feindliche Armeen, die diese eigene Stadt bedrohen.
    Maßstab ist keine Kraftrechnung, sondern die **laufende Belagerung**: Erst wenn ein
-   Gegner den ersten Kampf gewonnen hat (Zähler 1/2, an der Hauptstadt 1/3), wird verteidigt.
-   Das genügt, weil eine Eroberung zwei erfolgreiche Züge in Folge braucht (die Hauptstadt seit
-   v114 drei, auch mit Pausen). Zieht man Verteidiger ab und beginnt dadurch überhaupt erst eine
-   Belagerung, bleibt immer noch eine volle Runde, um sie zurückzuholen – dieselbe Vorwarnzeit,
-   die auch der Mensch hat. An der Hauptstadt bleibt der Zähler stehen: Wer dort einmal getroffen
-   hat, gilt als Bedrohung, sobald er wieder in Reichweite steht. */
+   Gegner den ersten Kampf gewonnen hat (Zähler 1/2), wird verteidigt.
+   Das genügt, weil eine Eroberung zwei erfolgreiche Züge in Folge braucht. Zieht man
+   Verteidiger ab und beginnt dadurch überhaupt erst eine Belagerung, bleibt immer noch
+   eine volle Runde, um sie zurückzuholen – dieselbe Vorwarnzeit, die auch der Mensch hat. */
 function threateningArmies(S, pi, city) {
   const out = [];
   for (let i = 0; i < S.players.length; i++) {

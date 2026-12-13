@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Version erhöhen – und dabei den Inhalt der zwischengespeicherten Dateien festhalten.
 
    Warum es das gibt: Der Service Worker liefert **zuerst aus dem Cache** und legt einen

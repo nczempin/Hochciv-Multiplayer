@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright 2026 Thomas Pantle
 """Baut hochzeivilization-einzeldatei.html: css + js inline in index.html.
 Welche Skripte in welcher Reihenfolge, steht nur in index.html (v102) – hier wird jedes
 <script src="…"> durch seinen Inhalt ersetzt."""

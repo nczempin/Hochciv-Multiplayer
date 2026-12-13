@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Hexraster – spitze Ecke oben ("pointy top"), Zeilen versetzt (odd-r).
    Würfelrichtungen wie im Regelheft: 1=rechts, 2=rechts unten, 3=links unten,
    4=links, 5=links oben, 6=rechts oben (im Uhrzeigersinn). */

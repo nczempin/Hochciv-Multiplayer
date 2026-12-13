@@ -1,7 +1,7 @@
 /**
  * Post-game statistics (F6): the score of every empire over the rounds, key moments and the
  * numbers as a table. Data from utils/stats.js – live games send it as 'game:stats', a finished
- * Rundenspiel has it in its view, the match history loads it from GET /api/games/:id.
+ * Korrespondenzspiel has it in its view, the match history loads it from GET /api/games/:id.
  * Loaded on the game page after mp.js (inject.js), and on the account page for the match history
  * (with TX, TXS and escHtml defined there; nation names and colours then come with the match).
  *

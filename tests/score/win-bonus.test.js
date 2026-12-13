@@ -1,5 +1,5 @@
 /**
- * The winner's doubled points (utils/score.js, WIN_FACTOR = 2) in live games, Rundenspiele and on
+ * The winner's doubled points (utils/score.js, WIN_FACTOR = 2) in live games, Korrespondenzspiele and on
  * the end screen (mp.js), against the local docker setup.
  *
  *   docker compose -f docker-compose.local.yml up -d --build

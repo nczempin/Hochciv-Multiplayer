@@ -9,7 +9,7 @@
  * game's log position (S.logSeq) when the frame was taken – the marks of "since your last turn"
  * (utils/summary.js) use the same numbers, so a player's away time is `seq > mark.seq`.
  *
- * Live games keep the log in the session, Rundenspiele in their data. A state carries its log
+ * Live games keep the log in the session, Korrespondenzspiele in their data. A state carries its log
  * under a symbol (attach), not as a property: it is neither sent nor stored with the state, and
  * the KI's planning copies (kiClone) do not get it.
  *

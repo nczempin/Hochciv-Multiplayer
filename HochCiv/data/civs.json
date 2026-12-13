@@ -17,7 +17,15 @@
     "Weltwunder – das Reich gibt es nur in Partien mit Weltwundern.",
     "",
     "order = Zugreihenfolge (kleinste Zahl zuerst). Englische Namen und Wirkungstexte",
-    "stehen in js/i18n.js unter DATA_EN.civ und DATA_EN.abil."
+    "stehen in js/i18n.js unter DATA_EN.civ und DATA_EN.abil.",
+    "",
+    "staedte (v115, Anweisung des Autors) = Stadtnamen in der Reihenfolge der Gründung, die",
+    "ersten zehn aus Civilization IV (civilization.fandom.com, Category:Cities (Civ4)) in",
+    "deutscher Form; danach geht es mit „Neu-…“ von vorn los (nextCityName, js/engine.js). Die",
+    "englischen Formen – so, wie die Liste sie schreibt – stehen in js/i18n.js unter",
+    "DATA_EN.staedte. Venedig gibt es in Civilization IV nicht; es gründet ohnehin keine Städte",
+    "und hat nur seine Hauptstadt. Die Barbaren gründen nie – ihre Liste braucht nur ein alter",
+    "Spielstand, in dem sie schon eine Stadt halten (migrateState)."
   ],
   "civs": [
     {
@@ -26,6 +34,7 @@
       "sym": "star",
       "color": "#2f6f8f",
       "order": 2,
+      "staedte": ["Athen", "Sparta", "Korinth", "Theben", "Argos", "Knossos", "Mykene", "Pharsalos", "Ephesos", "Halikarnassos"],
       "abilities": [
         { "k": "basis", "n": "Günstige Forschung", "e": "Techs 1/1/2/2/5 günstiger (je Zeitalter)" },
         { "k": "gratistech", "n": "Freie Forschung", "e": "2× pro Partie, höchstens 1× pro Runde: eine erforschbare Technologie beliebigen Zeitalters umsonst erforschen, auch die Singularität" },
@@ -38,6 +47,7 @@
       "sym": "cross",
       "color": "#8f2f3f",
       "order": 3,
+      "staedte": ["London", "York", "Nottingham", "Hastings", "Canterbury", "Coventry", "Warwick", "Newcastle", "Oxford", "Liverpool"],
       "abilities": [
         { "k": "basis", "n": "Handelsreich", "e": "Münzen = Nahrung für alle Belange (1:1 in beide Richtungen)" },
         { "k": "gruenden", "n": "Kolonisten", "e": "Städte gründen kostet nur die Hälfte (aufgerundet). Bevölkerungswachstum kostet doppelt" },
@@ -50,6 +60,7 @@
       "sym": "square",
       "color": "#3f6f3f",
       "order": 1,
+      "staedte": ["Moskau", "Sankt Petersburg", "Nowgorod", "Rostow", "Jaroslawl", "Jekaterinburg", "Jakutsk", "Wladiwostok", "Smolensk", "Orenburg"],
       "abilities": [
         { "k": "basis", "n": "Taiga", "e": "Jedes Feld bringt mindestens 1 Nahrung" },
         { "k": "wachstum", "n": "Fruchtbarkeit", "e": "Bevölkerungswachstum kostet keine Nahrung; 1× zusätzliches Wachstum pro Stadt" },
@@ -62,6 +73,7 @@
       "sym": "triangle",
       "color": "#6f4f8f",
       "order": 4,
+      "staedte": ["Nidaros", "Uppsala", "Haithabu", "Birka", "Bjørgvin", "Jelling", "Roskilde", "Tønsberg", "Sigtuna", "Lödöse"],
       "abilities": [
         { "k": "basis", "n": "Berserker", "e": "Kostenlose Armee am Start; eine Armee zählt nicht für Baukosten von Armeen" },
         { "k": "kampfertrag", "n": "Beutezüge", "e": "Steht eine Armee neben einer gegnerischen Armee oder Stadt, bringt sie je Punkt Überlegenheit 1 Wissenschaft, Nahrung und Münze" },
@@ -75,6 +87,7 @@
       "color": "#b55a1e",
       "order": 5,
       "exp": true,
+      "staedte": ["Rom", "Antium", "Cumae", "Neapolis", "Pisae", "Ravenna", "Arretium", "Mediolanum", "Arpinum", "Circei"],
       "abilities": [
         { "k": "basis", "n": "Legion", "e": "Jede Armee hat +50 % Macht (abgerundet) je angrenzender eigener Armee" },
         { "k": "viaappia", "n": "Via Appia", "e": "Das Rad (Straßen) ist immer erforschbar; Handelsrouten bringen doppelt" }
@@ -87,6 +100,7 @@
       "color": "#17807a",
       "order": 6,
       "exp": true,
+      "staedte": ["Venedig"],
       "abilities": [
         { "k": "basis", "n": "Lagunenrepublik", "e": "3× pro Runde ein herrenloses Feld beanspruchen wie mit Kolonialismus (mit ihm zusammen 6×). Gründet keine Städte. Bevölkerungswachstum kostet nichts, und Städte wachsen doppelt so oft" }
       ]
@@ -99,6 +113,7 @@
       "order": 7,
       "exp": true,
       "wo": true,
+      "staedte": ["Tenochtitlan", "Teotihuacan", "Tlatelolco", "Texcoco", "Tlaxcala", "Calixtlahuaca", "Xochicalco", "Tlacopan", "Atzcapotzalco", "Tzintzuntzan"],
       "abilities": [
         { "k": "basis", "n": "Blumenkriege", "e": "Je eigenem Weltwunder zählt eine Armee nicht für die Baukosten von Armeen" }
       ]
@@ -111,6 +126,7 @@
       "order": 8,
       "exp": true,
       "wo": true,
+      "staedte": ["Theben", "Memphis", "Heliopolis", "Elephantine", "Alexandria", "Pi-Ramesse", "Gizeh", "Byblos", "Achet-Aton", "Hierakonpolis"],
       "abilities": [
         { "k": "basis", "n": "Pharaonen", "e": "Weltwunder kosten 1 Münze weniger je erforschter Technologie" }
       ]
@@ -122,6 +138,7 @@
       "color": "#404040",
       "order": 9,
       "exp": true,
+      "staedte": ["Berlin", "Hamburg", "München", "Köln", "Frankfurt", "Essen", "Dortmund", "Stuttgart", "Düsseldorf", "Bremen"],
       "abilities": [
         { "k": "basis", "n": "Ingenieurskunst", "e": "Gleichartige Technologien addieren sich: Mathematik und Elektrizität bringen Wald zusammen 3 Wissenschaft. Mit beiden: Machtverlust = 1/6 · 2 Münzen = 1 Macht · Bewegung = 12 · Armeekosten 1 × Anzahl · +1 Bevölkerung beim Erobern · >%s der Bevölkerung zum Sieg" }
       ]
@@ -133,6 +150,7 @@
       "color": "#5f8a1a",
       "order": 11,
       "exp": true,
+      "staedte": ["Mutal", "Lakamha", "Chichen Itza", "Uxmal", "Mayapan", "Calakmul", "Oxhuitza", "Xukpi", "Quirigua", "Izancanac"],
       "abilities": [
         { "k": "basis", "n": "Kakaobohnen", "e": "Startet mit 10 Münzen zusätzlich (im ersten Zug)" }
       ]
@@ -144,6 +162,7 @@
       "color": "#c43a3a",
       "order": 12,
       "exp": true,
+      "staedte": ["Peking", "Shanghai", "Guangzhou", "Nanjing", "Xi’an", "Chengdu", "Hangzhou", "Tianjin", "Macau", "Shandong"],
       "abilities": [
         { "k": "basis", "n": "Mandat des Himmels", "e": "Einmal je Partie: sofort das Einkommen einsammeln, zusätzlich zum Einkommen zu Zugbeginn" }
       ]
@@ -155,10 +174,12 @@
       "color": "#34408f",
       "order": 13,
       "exp": true,
+      "staedte": ["Washington", "New York", "Boston", "Philadelphia", "Atlanta", "Chicago", "Seattle", "San Francisco", "Los Angeles", "Houston"],
       "abilities": [
         { "k": "basis", "n": "Amerikanischer Traum", "e": "+1 Münze nach jeder Forschung, Stadtgründung, jedem Wachstum, Armee- und Weltwunderbau" }
       ]
     }
   ],
-  "barbaren": { "k": "barbaren", "n": "Barbaren", "sym": "skull", "color": "#7a6a55" }
+  "barbaren": { "k": "barbaren", "n": "Barbaren", "sym": "skull", "color": "#7a6a55",
+    "staedte": ["Cherokee", "Anasazi", "Teoihuacan", "Olmec", "Zapotec", "Chinook", "Apache", "Chehalis", "Illinois", "Navajo"] }
 }

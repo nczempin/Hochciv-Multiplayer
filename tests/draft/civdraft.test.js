@@ -26,7 +26,7 @@ const CIVS = engine.getEngine().CIVS;
 // ── 1. Modes ─────────────────────────────────────────────────────────────────────
 ok(JSON.stringify(CD.modesOf({})) === '{"civMode":"fixed","turnOrder":"classic"}', 'no setting: everybody picks, classic order');
 ok(CD.modesOf({ randomCivs: true }).civMode === 'random', 'a lobby from before F34: randomCivs is the random mode');
-ok(CD.modesOf({ civMode: 'random' }).turnOrder === 'classic', 'a Rundenspiel from before F34 (civMode random) keeps the classic order');
+ok(CD.modesOf({ civMode: 'random' }).turnOrder === 'classic', 'a Korrespondenzspiel from before F34 (civMode random) keeps the classic order');
 ok(CD.modesOf({ civMode: 'draft', turnOrder: 'classic' }).turnOrder === 'random', 'a draft never has the classic order (it needs positions first)');
 ok(CD.modesOf({ civMode: 'draft', turnOrder: 'pick' }).turnOrder === 'pick', 'a draft with picked positions');
 ok(CD.modesOf({ civMode: 'nonsense', turnOrder: 'x' }).civMode === 'fixed', 'unknown values fall back');

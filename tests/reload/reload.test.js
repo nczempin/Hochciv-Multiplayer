@@ -13,7 +13,7 @@
  *   4. The lobby dialog closed with ✕: a reload doesn't bring it back.
  *   5. Kicked: a reload shows the menu.
  *   6. A game the server doesn't know (any more): the menu, the note is removed.
- *   7. A Rundenspiel: a reload opens it again; closed, it stays closed. A guest with one noted
+ *   7. A Korrespondenzspiel: a reload opens it again; closed, it stays closed. A guest with one noted
  *      (logged out meanwhile) gets the menu.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
@@ -174,7 +174,7 @@ const KEY = 'mp-current-game';
         await reload(e);
         await stays(e, 'a broken note: the menu');
 
-        // 7. A Rundenspiel
+        // 7. A Korrespondenzspiel
         const u = makeUser(), u2 = makeUser();
         const r = await newPage('R', u), r2 = await newPage('R2', u2);
         const g = await r.evaluate(() => ASYNC.api('', { config: { mapKey: '0', playerCount: 2, kiCount: 0, isPublic: false } }));
@@ -182,16 +182,16 @@ const KEY = 'mp-current-game';
         const info = await r.evaluate(id => ASYNC.api('/' + id), g.id);
         await r2.evaluate(([id, code]) => ASYNC.api('/' + id + '/join', { code }), [g.id, info.joinCode]);
         await r.evaluate(id => ASYNC.open(id), g.id);
-        ok(await inGame(r) && await r.evaluate(id => MP.asyncId === id, g.id), 'Rundenspiel: open');
+        ok(await inGame(r) && await r.evaluate(id => MP.asyncId === id, g.id), 'Korrespondenzspiel: open');
         await reload(r);
-        ok(await inGame(r) && await r.evaluate(id => MP.asyncId === id, g.id), 'Rundenspiel, reload: open again');
+        ok(await inGame(r) && await r.evaluate(id => MP.asyncId === id, g.id), 'Korrespondenzspiel, reload: open again');
         await r.evaluate(() => { closeModal(); ASYNC.close(); show('screen-menu'); });
-        ok(await noted(r) === null, 'Rundenspiel closed: the note is gone');
+        ok(await noted(r) === null, 'Korrespondenzspiel closed: the note is gone');
         await reload(r);
-        await stays(r, 'Rundenspiel closed, reload: the menu');
+        await stays(r, 'Korrespondenzspiel closed, reload: the menu');
         await e.evaluate(([k, id]) => sessionStorage.setItem(k, JSON.stringify({ asyncId: id })), [KEY, g.id]);
         await reload(e);
-        await stays(e, 'Rundenspiel noted as a guest: the menu');
+        await stays(e, 'Korrespondenzspiel noted as a guest: the menu');
 
         ok(errors.length === 0, 'no page errors', errors.join(' | '));
     } catch (e) {

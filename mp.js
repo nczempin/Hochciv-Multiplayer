@@ -5,7 +5,7 @@
  *                       turn", the turn clock
  *   client/mp/lobby.js  MP: the lobby, the multiplayer menu, joining, invitations, the drafts
  *   client/mp/game.js   the patches of the game's functions: moves go to the server
- *   client/mp/async.js  Rundenspiele (ASYNC) and the custom maps in the account (MAPACCOUNT)
+ *   client/mp/async.js  Korrespondenzspiele (ASYNC) and the custom maps in the account (MAPACCOUNT)
  *   client/mp/ui.js     MP: login and account, the buttons and panels on the page, the language
  *
  * Every part is a plain script: they share MP, ASYNC and the helpers below as globals.
@@ -13,9 +13,9 @@
 /** Escape text for use inside HTML (names come from other players). */
 const escHtml = MPUtil.esc;
 
-/* Older game versions served at /<version>/ for Rundenspiele started on them (GAME_DIRS in
+/* Older game versions served at /<version>/ for Korrespondenzspiele started on them (GAME_DIRS in
    engine-adapter.js), and the version of this page. */
-const OLD_VERSIONS = ['v113', 'v112', 'v108', 'v107'];
+const OLD_VERSIONS = ['v114', 'v113', 'v112', 'v108', 'v107'];
 const APP_VERSION_HERE = typeof APP_VERSION !== 'undefined' ? APP_VERSION : null;
 
 /* Texts in the player's language (client/i18n.js, loaded before this file): TX() for our own
@@ -27,7 +27,7 @@ const MP = {
     socket: null,
     sessionId: null,
     lobbyIndex: null,
-    playerIndex: null,      // own index in the game state (live and Rundenspiel)
+    playerIndex: null,      // own index in the game state (live and Korrespondenzspiel)
     joinCode: null,
     password: null,
     lastTurn: null,
@@ -36,7 +36,7 @@ const MP = {
     gameConfig: {},
     serverUrl: "",
     user: null,
-    asyncId: null,          // id of the open asynchronous game ("Rundenspiel"), else null
+    asyncId: null,          // id of the open asynchronous game ("Korrespondenzspiel"), else null
     lastTurnKey: null,
     // shared with the server (client/constants.js, loaded before this file by inject.js)
     WIN_FACTOR: MP_CONSTANTS.WIN_FACTOR,                // the winner's victoryScore is multiplied by this
@@ -47,7 +47,7 @@ const MP = {
         return (mapKey === 'plaettchen' || mapKey === 'random') && total <= this.MAX_RANKED_EMPIRES;
     },
     turnClock: null,        // live games with a turn timer: { total, deadline (local ms) | null }
-    spectator: false,       // watching without a seat (live game or public Rundenspiel)
+    spectator: false,       // watching without a seat (live game or public Korrespondenzspiel)
     spectatorCount: 0,      // live game: how many are watching
     replay: false,          // the page shows a replay (client/replay.js, ?replay=<id>)
     lastRecord: null,       // the stored match of the game that just ended: { id, replay }
@@ -548,7 +548,7 @@ const MP = {
     syncTurnBlocker: function () {
         MP.drawAfkBanner();
         MP.drawSummaryButton();
-        // Rundenspiele: our turn just ended → which other games wait for us (F20)
+        // Korrespondenzspiele: our turn just ended → which other games wait for us (F20)
         if (MP.asyncId) {
             const mine = MP.isMyTurn();
             MP.refreshNext(MP._wasMyTurn && !mine);
@@ -563,7 +563,7 @@ const MP = {
         }
     },
 
-    // ── "Next game" (F20): the other Rundenspiele that wait for us ───────────
+    // ── "Next game" (F20): the other Korrespondenzspiele that wait for us ───────────
     nextIds: [],
     _nextAt: 0,
     /** Asks the server at most every 20 s (force: right after our turn ended). */
@@ -597,7 +597,7 @@ const MP = {
         el.hidden = !show;
         if (!show) return;
         el.textContent = '▶ ' + TX('Nächstes Spiel (%s)', n);
-        el.title = n === 1 ? TX('Ein anderes Rundenspiel wartet auf deinen Zug.') : TX('%s andere Rundenspiele warten auf deinen Zug.', n);
+        el.title = n === 1 ? TX('Ein anderes Korrespondenzspiel wartet auf deinen Zug.') : TX('%s andere Korrespondenzspiele warten auf deinen Zug.', n);
         // below the banners at the top, if one is shown
         const banner = $('mp-afk-banner');
         const top = banner && !banner.hidden ? banner.getBoundingClientRect().bottom + 6 : null;

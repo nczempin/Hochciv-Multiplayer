@@ -1,5 +1,5 @@
 /**
- * Which player-bots (bot accounts, utils/bots.js) may join a live lobby or a Rundenspiel – the
+ * Which player-bots (bot accounts, utils/bots.js) may join a live lobby or a Korrespondenzspiel – the
  * host's bot filter, on top of "Spieler-Bots erlauben" and the limit (sessions.js playerBotPolicy,
  * async/logic.js playerBotRoom):
  *
@@ -16,7 +16,7 @@
  * (botFriend, set at the join and again before the start – refreshSeats – as the host may have
  * changed). Checked when a bot joins (sessions.joinSession), when it is invited (utils/friends.js)
  * and at the start (sockets/game.js beginGame: a bot that joined before the filter was set has to
- * be kicked first, like with the limit). A Rundenspiel keeps its filter from the creation
+ * be kicked first, like with the limit). A Korrespondenzspiel keeps its filter from the creation
  * (config.playerBotFilter) and checks it when a bot joins or is invited (async/logic.js
  * playerBotRoom).
  */

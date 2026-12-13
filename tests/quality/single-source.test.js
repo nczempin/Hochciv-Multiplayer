@@ -29,8 +29,8 @@ function cq02() {
     ok(require('../../utils/score').WIN_FACTOR === C.WIN_FACTOR && require('../../utils/score').finalPoints({ total: 10 }, true) === 10 * C.WIN_FACTOR,
         'CQ-02 utils/score.js: WIN_FACTOR');
     ok(require('../../utils/resign').MMR_PENALTY === C.MMR_PENALTY && require('../../async/logic').MMR_PENALTY === C.MMR_PENALTY,
-        'CQ-02 resign and Rundenspiel: one MMR_PENALTY');
-    ok(require('../../async/logic').KI_TAKEOVER_LEVEL === C.KI_TAKEOVER_LEVEL, 'CQ-02 Rundenspiel: KI_TAKEOVER_LEVEL');
+        'CQ-02 resign and Korrespondenzspiel: one MMR_PENALTY');
+    ok(require('../../async/logic').KI_TAKEOVER_LEVEL === C.KI_TAKEOVER_LEVEL, 'CQ-02 Korrespondenzspiel: KI_TAKEOVER_LEVEL');
     ok(require('../../utils/rating').BASE_MMR === C.BASE_MMR, 'CQ-02 utils/rating.js: BASE_MMR');
     const Presets = require('../../utils/presets');
     ok(C.TURN_TIMES.every(t => Presets.cleanSettings({ turnTime: t }).turnTime === t) && Presets.cleanSettings({ turnTime: 61 }).turnTime === undefined,

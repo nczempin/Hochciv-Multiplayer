@@ -7,9 +7,9 @@
  *   node tests/admin/running-games.test.js [http://localhost:3000]
  *
  * Starts a live game (lobby → game:start over Socket.IO, as the game page does), stores
- * Rundenspiele on v83 (no version recorded), v98 and the current version plus a finished
+ * Korrespondenzspiele on v83 (no version recorded), v98 and the current version plus a finished
  * one, then logs in as a test admin and reads the tab: the counts per version, the live game
- * and the Rundenspiele with their versions. A normal user gets 403. Test accounts, games and
+ * and the Korrespondenzspiele with their versions. A normal user gets 403. Test accounts, games and
  * the lobby are removed afterwards.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
@@ -46,9 +46,9 @@ function makeUser(role) {
     return { name, id };
 }
 
-/* Rundenspiele in every version. "playing" games wait on the host, so the server's sweep for
+/* Korrespondenzspiele in every version. "playing" games wait on the host, so the server's sweep for
    automatic turns (waitingIds empty) leaves them alone. */
-function makeRundenspiele(host) {
+function makeKorrespondenzspiele(host) {
     const out = inServer(`const { AsyncGame } = require('./models'); const engine = require('./engine-adapter');
         const mk = (code, eng, status) => AsyncGame.create({
             joinCode: code, hostUserId: '${host.id}', status, participantIds: ['${host.id}'],
@@ -65,7 +65,7 @@ function makeRundenspiele(host) {
 (async () => {
     const { chromium } = require('playwright-core');
     const admin = makeUser('admin'), user = makeUser('user');
-    const rs = makeRundenspiele(admin);
+    const rs = makeKorrespondenzspiele(admin);
     const before = rs.current;
     const browser = await chromium.launch({ executablePath: BROWSER });
     let live = null;
@@ -114,8 +114,8 @@ function makeRundenspiele(host) {
         const count = v => { const r = versions.find(r => r[0].startsWith(v)); return r ? [+r[1], +r[2]] : null; };
         ok(versions.length && versions[0][0].startsWith(before) && /aktuell/.test(versions[0][0]), 'current version listed first', versions[0] && versions[0][0]);
         ok(count(before)[0] >= 1, 'current version: the live game counts', JSON.stringify(count(before)));
-        ok(count(before)[1] >= 1, 'current version: the Rundenspiel in setup counts, the finished one not');
-        for (const v of ['v83', 'v98']) ok(count(v) && count(v)[1] >= 1, `${v}: its Rundenspiel counts`, JSON.stringify(count(v)));
+        ok(count(before)[1] >= 1, 'current version: the Korrespondenzspiel in setup counts, the finished one not');
+        for (const v of ['v83', 'v98']) ok(count(v) && count(v)[1] >= 1, `${v}: its Korrespondenzspiel counts`, JSON.stringify(count(v)));
 
         const liveRows = await rows('#table-admin-live');
         const lr = liveRows.find(r => r[0] === live.joinCode);
@@ -126,11 +126,11 @@ function makeRundenspiele(host) {
 
         const asyncRows = await rows('#table-admin-running');
         const ar = code => asyncRows.find(r => r[0].startsWith(code));
-        ok(ar('TV83') && ar('TV83')[1] === 'v83', 'Rundenspiel without version shows v83');
-        ok(ar('TV98') && ar('TV98')[1] === 'v98', 'Rundenspiel v98 shows v98');
+        ok(ar('TV83') && ar('TV83')[1] === 'v83', 'Korrespondenzspiel without version shows v83');
+        ok(ar('TV98') && ar('TV98')[1] === 'v98', 'Korrespondenzspiel v98 shows v98');
         ok(ar('TD98') && ar('TD98')[1] === 'v98' && ar('TD98')[2] === 'Draft', 'draft on v98 shows v98 and its status');
-        ok(ar('TCUR') && ar('TCUR')[1] === before, 'new Rundenspiel shows the current version');
-        ok(!ar('TFIN'), 'finished Rundenspiel is not listed');
+        ok(ar('TCUR') && ar('TCUR')[1] === before, 'new Korrespondenzspiel shows the current version');
+        ok(!ar('TFIN'), 'finished Korrespondenzspiel is not listed');
         ok(ar('TV98') && ar('TV98')[4] === admin.name && /vor 2 T\./.test(ar('TV98')[6]), 'waiting for / since shown', ar('TV98') && ar('TV98').slice(4).join(' | '));
 
         // the finished-games tab no longer has the running table, and still loads

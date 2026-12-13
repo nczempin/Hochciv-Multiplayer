@@ -13,16 +13,17 @@
  *
  * A real match with a replay (tests/stats/finish-async.js), then in the container
  * (tests/scenario/play-scenario.js): what creating refuses; a challenge stored cleaned; hidden
- * until published, then found by its code; an attempt is a Rundenspiel from the challenge's round
+ * until published, then found by its code; an attempt is a Korrespondenzspiel from the challenge's round
  * with its fixed dice, no seed or dice in the view, no leaving or cancelling; played out by only
  * ending turns – survive 1 round is won, win within 1 round runs out of time; starting again
  * resigns; the leaderboard (each player's best); plays counted for others only; unpublish,
  * delete only by the author; merged and deleted accounts.
  *
+ * Create: "+ Challenge erstellen" lists the own games with a replay and opens one at its last turn with the save dialog and the editor.
  * HTTP: the routes (guests: by code and a published challenge only; login for the rest).
  * Browser: in the replay A saves the shown turn as a challenge (🎯 in the bar, not at the end),
  * publishes it and gets a code; B opens the shared link ?scenario=<id>, starts an attempt and is
- * in the Rundenspiel, labelled in the list; the 🎯 Challenges menu opens it by code; English.
+ * in the Korrespondenzspiel, labelled in the list; the 🎯 Challenges menu opens it by code; English.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
  * it is not found.
@@ -152,6 +153,33 @@ function unit() {
         ok(del.status() === 401, 'HTTP: deleting needs a login');
         await ctxA.request.delete(BASE + '/api/scenarios/' + mj.scenario.id);
         await ctxA.close(); await guest.close();
+
+        // ── Browser: "+ Challenge erstellen" in the hub – an own game, its replay with the save dialog and the editor ──
+        {
+            const cc = await browser.newContext({ locale: 'de-DE' });
+            await cc.request.post(BASE + '/api/auth/login', { data: { username: C.name, password: PASSWORD } });
+            const pc = await cc.newPage();
+            pc.on('pageerror', e => errors.push(`C: ${e.message}`));
+            await pc.goto(BASE + '/');
+            await pc.waitForFunction(() => typeof SCENARIO !== 'undefined' && MP.user);
+            await pc.evaluate(() => SCENARIO.openHub());
+            await pc.click('#sc-create');
+            await pc.waitForSelector('#sc-games .sc-game, #sc-games .mph-empty');
+            const links = await pc.$$eval('#sc-games .sc-game', as => as.map(a => a.getAttribute('href')));
+            ok(links.some(h => h.includes(gameId) && h.includes('challenge=1')), 'create: the hub lists the own game with a replay', links.join(' '));
+            await pc.click(`#sc-games a[href*="${gameId}"]`);
+            await pc.waitForSelector('#sc-save', { timeout: 20000 });
+            const at = await pc.evaluate(() => ({ at: REPLAY.at, last: REPLAY.doc.frames.length - 1, over: !!REPLAY.doc.frames[REPLAY.at].over }));
+            ok(!at.over && at.at >= at.last - 1, 'create: the replay opens at the last turn with the save dialog', JSON.stringify(at));
+            await pc.click('#sc-edit-btn');
+            await pc.waitForSelector('#sc-ed-bar:not([hidden])');
+            ok(true, 'create: the editor opens from there');
+            await pc.evaluate(() => SCENARIO.openHub());
+            await pc.click('#sc-create');
+            await pc.click('#sc-create-back');
+            ok(await pc.evaluate(() => !!document.querySelector('#sc-box .sc-tab')), 'create: back to the challenges');
+            await cc.close();
+        }
 
         // ── Browser: save from the replay, share, play ──
         const ca = await browser.newContext({ locale: 'de-DE' });

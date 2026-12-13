@@ -1,5 +1,5 @@
 /**
- * In-game chat for live games and Rundenspiele (server: utils/chat.js, sockets/game.js,
+ * In-game chat for live games and Korrespondenzspiele (server: utils/chat.js, sockets/game.js,
  * async/service.js). Loaded on the game page after mp.js (inject.js).
  *
  *   · a panel at the bottom left, collapsible to a "💬 Chat" pill with the number of unread messages;
@@ -13,8 +13,8 @@
  *     (utils/reports.js) – the input field says so.
  *
  * The server sends the history as 'chat:history' after joining (live: session:connect,
- * Rundenspiel: async:open), new messages as 'chat:msg' (live) / 'async:chat' (Rundenspiel).
- * A Rundenspiel remembers per device which messages were seen ('hochciv.chat.seen.<id>').
+ * Korrespondenzspiel: async:open), new messages as 'chat:msg' (live) / 'async:chat' (Korrespondenzspiel).
+ * A Korrespondenzspiel remembers per device which messages were seen ('hochciv.chat.seen.<id>').
  */
 const CHAT = {
     list: [],
@@ -252,7 +252,7 @@ const CHAT = {
         this.menuMsg = null;
     },
 
-    // ── Seen / unread (Rundenspiele remember it per device) ─────────────────────────
+    // ── Seen / unread (Korrespondenzspiele remember it per device) ─────────────────────────
     seenKey: () => 'hochciv.chat.seen.' + (MP.asyncId || 'live'),
     seen: function () {
         if (!MP.asyncId) return Infinity;      // live: the history from before joining counts as read

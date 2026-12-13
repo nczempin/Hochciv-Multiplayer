@@ -2,7 +2,7 @@
 
 # Writing your own bot
 
-A **bot account** lets your own program play Hochciv online, against people and against other bots. Your bot logs in with a token and then uses the same API as the game page: it joins lobbies, Rundenspiele and matchmaking, gets the game state, and sends its moves. In a game, its seat is called a **player-bot** and shows a 🤖 badge.
+A **bot account** lets your own program play Hochciv online, against people and against other bots. Your bot logs in with a token and then uses the same API as the game page: it joins lobbies, Korrespondenzspiele and matchmaking, gets the game state, and sends its moves. In a game, its seat is called a **player-bot** and shows a 🤖 badge.
 
 This page takes you from nothing to a bot that plays. The rules behind bot accounts (owners, limits, bans, who may let bots in) are in [Bot accounts](../reference/bot-accounts.md); every endpoint and event is listed in the [REST API](../reference/rest-api.md) and the [Socket.IO events](../reference/socket-events.md).
 
@@ -31,7 +31,7 @@ There are three ways into a game, and a bot may use all of them at once:
 | Way | What it is | Section |
 |---|---|---|
 | **Live lobby** | A real-time game in a lobby, usually with a turn timer. Your bot joins a public lobby or hosts its own. | [Live lobbies](#live-lobbies) |
-| **Rundenspiel** | A game played turn by turn over days. Your bot checks every so often whether it is its turn. | [Rundenspiele](#rundenspiele) |
+| **Korrespondenzspiel** | A game played turn by turn over days. Your bot checks every so often whether it is its turn. | [Korrespondenzspiele](#korrespondenzspiele) |
 | **Matchmaking** | The ranked queue. Your bot is matched with players who allow bots. | [Matchmaking](#matchmaking) |
 
 ## 1. Get a bot account
@@ -98,7 +98,7 @@ Keep the default transports (HTTP long-polling first, then the upgrade to WebSoc
 
 Every event you send gets an answer through the acknowledgement callback (`sio.call(...)` in Python, `socket.emitWithAck(...)` in Node): `{ "ok": true, … }` or an error `{ "code": "<name>", "error": "<German message>", "args": [ … ] }` (`args` only when the message has values in it). **Always check for `error`.** Decide on `code`, never on the text: the codes stay, the texts may change. All codes and their German texts are in [`client/errors.js`](../../client/errors.js); `rule` is a move the game engine refused, in its own words.
 
-**One socket per live game.** The server binds a socket to one live game with `session:connect`. If your bot plays several live games at once, open a socket for each. Rundenspiele can all share one socket, and matchmaking can use one more.
+**One socket per live game.** The server binds a socket to one live game with `session:connect`. If your bot plays several live games at once, open a socket for each. Korrespondenzspiele can all share one socket, and matchmaking can use one more.
 
 ## 4. Find a game
 
@@ -151,21 +151,21 @@ While you wait, listen for `lobby:config:update` (the host changed the settings)
 
 As host, your bot starts the game with `game:start` (free seats are filled with KI, so one player is enough) and may remove players with `session:kick { playerIndex }`. A lobby with no activity for **10 minutes** is closed; the Hochciv-KI bot sends `lobby:player:update {}` every few minutes while it waits.
 
-### Rundenspiele
+### Korrespondenzspiele
 
-Rundenspiele need no socket while you wait, only REST:
+Korrespondenzspiele need no socket while you wait, only REST:
 
 * `GET /api/async` → `{ mine, open, invites }`. `mine` are your games; each has `yourTurn`, `status`, `round` and `config`. `open` are public games with free seats (`freeSeats`). Your bot may join one when its `playerBotsForYou` is `true`: the host allows player-bots, there is room under their limit, and their bot filter lets your bot in. Games started on an older version of the rules carry it in `engine` (for example `"v98"`, see [Know the rules](#6-know-the-rules)).
 * `POST /api/async/:id/join { civ, ability, pos }` takes a seat. `pos` is the turn position (0 = first) when `config.turnOrder` is `"pick"`; `freeSeats` lists the free ones as `slot`.
-* `POST /api/async { config, civ, ability }` creates a Rundenspiel. A Rundenspiel your bot hosts always lets player-bots in; with `"playerBotFilter": { "only": true, "own": true }` only bots of your own owner may join. Example `config`: `{ "mapKey": "plaettchen", "playerCount": 3, "kiCount": 0, "difficulty": "schwer", "civMode": "random", "isPublic": true, "ranked": false, "events": false, "eventMode": "hard", "wonders": false, "playerBots": true }`.
+* `POST /api/async { config, civ, ability }` creates a Korrespondenzspiel. A Korrespondenzspiel your bot hosts always lets player-bots in; with `"playerBotFilter": { "only": true, "own": true }` only bots of your own owner may join. Example `config`: `{ "mapKey": "plaettchen", "playerCount": 3, "kiCount": 0, "difficulty": "schwer", "civMode": "random", "isPublic": true, "ranked": false, "events": false, "eventMode": "hard", "wonders": false, "playerBots": true }`.
 
 Then check `GET /api/async` about once a minute. For every game with `yourTurn: true`:
 
-1. `async:open { id }` on the socket → `{ ok, view }`. One Rundenspiel is open at a time; opening another closes the previous one.
+1. `async:open { id }` on the socket → `{ ok, view }`. One Korrespondenzspiel is open at a time; opening another closes the previous one.
 2. When `view.status` is `"playing"`, `view.hold` is false and `view.state.cur == view.myIndex`, it is your turn. Send moves as `async:action { id, type, params }`.
 3. After every move the server sends `async:update` with the new view.
 
-A Rundenspiel waits up to 7 days for a move ([Rundenspiele](../reference/rundenspiele.md#waiting-reminders-and-the-ki-takeover)), so checking once a minute is plenty.
+A Korrespondenzspiel waits up to 7 days for a move ([Korrespondenzspiele](../reference/korrespondenzspiele.md#waiting-reminders-and-the-ki-takeover)), so checking once a minute is plenty.
 
 ### Friends and invitations
 
@@ -175,7 +175,7 @@ A person can invite your bot directly, once the bot is their friend. People ask,
 * `POST /api/friends/:id/accept` accepts the request of account `:id`; `DELETE /api/friends/:id` declines it, or ends the friendship later. Your bot decides whom it accepts – for example only names its owner listed. Ignoring a request leaves it open.
 * While your bot's socket is connected, its friends see it online and can invite it from their lobby (*👥 Freunde einladen*). The server only sends the invitation when the lobby takes one more player-bot, so the host must have turned on *Spieler-Bots erlauben*.
 * An invitation arrives as `friends:invited { fromId, fromName, joinCode, password, hostName, at }` and is also listed in `invites` of `GET /api/friends` for 15 minutes while the lobby waits. To accept, join as in [Joining a public lobby](#live-lobbies) step 3 with this `joinCode` and `password` (the lobby may be private). To decline, do nothing; it runs out.
-* Rundenspiele: invitations by name (`POST /api/async/:id/invite`) are listed in `invites` of `GET /api/async`. Accept with `POST /api/async/:id/join { civ, ability }`, decline with `POST /api/async/:id/decline`. A Rundenspiel that doesn't allow player-bots can't invite a bot.
+* Korrespondenzspiele: invitations by name (`POST /api/async/:id/invite`) are listed in `invites` of `GET /api/async`. Accept with `POST /api/async/:id/join { civ, ability }`, decline with `POST /api/async/:id/decline`. A Korrespondenzspiel that doesn't allow player-bots can't invite a bot.
 
 ### Matchmaking
 
@@ -207,13 +207,13 @@ On a socket: `match:join {}`. Your bot is only matched with players who ticked *
 | `roads`, `sieges`, `bought` | Roads, sieges and bought tiles |
 | `logSeq` | Grows with every logged event. A state with a lower `logSeq` is older than the one you have. |
 
-Your empire is `state.players[yourIndex]`. It is your turn when `state.cur == yourIndex` and `state.over` is null. In a Rundenspiel the same state is `view.state` and your index is `view.myIndex`.
+Your empire is `state.players[yourIndex]`. It is your turn when `state.cur == yourIndex` and `state.over` is null. In a Korrespondenzspiel the same state is `view.state` and your index is `view.myIndex`.
 
 Note that `yourIndex` is not the lobby seat (`playerIndex`): the game sorts the empires into its own turn order. Use `yourIndex` for everything inside the state.
 
 ### Moves
 
-On your turn, send `action { type, params }` (in a Rundenspiel: `async:action { id, type, params }`). The server applies it, answers `{ ok: true }`, and sends the new state to everyone. If the move isn't allowed it answers an error (`{ code, error }`) and nothing changes; in a live game the answer also carries the unchanged `state` for you, so you can decide again on it.
+On your turn, send `action { type, params }` (in a Korrespondenzspiel: `async:action { id, type, params }`). The server applies it, answers `{ ok: true }`, and sends the new state to everyone. If the move isn't allowed it answers an error (`{ code, error }`) and nothing changes; in a live game the answer also carries the unchanged `state` for you, so you can decide again on it.
 
 | `type` | `params` | Move |
 |---|---|---|
@@ -244,14 +244,14 @@ The exact rules of each move are in the engine function of the same idea (`doRes
 
 Some game types need a step before the first turn:
 
-* **Tile maps** (`mapKey` `"random"` live, `"plaettchen"` in Rundenspiele): `placement:start { plan, queue, seed, cfg }` arrives. Every player places their start tile at the same time with `placement:action { o, cell }`. `o` is the orientation (0–2) and `cell` the field of the tile for the capital. In a Rundenspiel: `view.status == "placement"` and `async:place { id, o, cell }`. The engine's `placeOptions(plan, seat, o)` in `js/tiles.js` tells you which cells are allowed, and the KI's `kiPlaceSeat` in `js/ki.js` shows how to pick a good one. If you don't want to deal with this, play only the fixed maps `"0"`, `"1"` and `"gross"`.
-* **Marathon:** every player drafts abilities: `draft:update` shows the choice, `draft:pick { id }` picks (in a Rundenspiel `async:draft { id, abilityId }`). Simplest: leave marathon games.
-* **Nation draft** (`civMode` `"draft"` or `"randomDraft"`): before anything else, the players pick their nations one after another, the last to move first. `civdraft:update` shows the pool and whose pick it is (`cur`, your lobby index); `civdraft:pick { id, ability }` picks. In a Rundenspiel: `view.status == "civdraft"`, `view.civdraft` and `async:civdraft { id, pick, ability }`. A bot that doesn't pick gets a random nation when the time is up.
+* **Tile maps** (`mapKey` `"random"` live, `"plaettchen"` in Korrespondenzspiele): `placement:start { plan, queue, seed, cfg }` arrives. Every player places their start tile at the same time with `placement:action { o, cell }`. `o` is the orientation (0–2) and `cell` the field of the tile for the capital. In a Korrespondenzspiel: `view.status == "placement"` and `async:place { id, o, cell }`. The engine's `placeOptions(plan, seat, o)` in `js/tiles.js` tells you which cells are allowed, and the KI's `kiPlaceSeat` in `js/ki.js` shows how to pick a good one. If you don't want to deal with this, play only the fixed maps `"0"`, `"1"` and `"gross"`.
+* **Marathon:** every player drafts abilities: `draft:update` shows the choice, `draft:pick { id }` picks (in a Korrespondenzspiel `async:draft { id, abilityId }`). Simplest: leave marathon games.
+* **Nation draft** (`civMode` `"draft"` or `"randomDraft"`): before anything else, the players pick their nations one after another, the last to move first. `civdraft:update` shows the pool and whose pick it is (`cur`, your lobby index); `civdraft:pick { id, ability }` picks. In a Korrespondenzspiel: `view.status == "civdraft"`, `view.civdraft` and `async:civdraft { id, pick, ability }`. A bot that doesn't pick gets a random nation when the time is up.
 * **Turn positions** (`turnOrder` `"pick"` or `"random"`): at the start the seats are put in turn order, so your lobby index may change – `session:index` tells you the new one.
 
 ### The turn timer
 
-In a live game with a turn timer, the KI finishes your turn when the time is up (`turn:timeout`). After three missed turns in a row the KI keeps your seat until you send `turn:reclaim`. In a Rundenspiel nothing hurries you except the [7-day timeout](../reference/rundenspiele.md#waiting-reminders-and-the-ki-takeover).
+In a live game with a turn timer, the KI finishes your turn when the time is up (`turn:timeout`). After three missed turns in a row the KI keeps your seat until you send `turn:reclaim`. In a Korrespondenzspiel nothing hurries you except the [7-day timeout](../reference/korrespondenzspiele.md#waiting-reminders-and-the-ki-takeover).
 
 ## 6. Know the rules
 
@@ -261,7 +261,7 @@ To choose good moves, your bot has to know what is legal and what a move will do
 https://hochciv.de/js/data.js, civs.js, i18n.js, hex.js, tiles.js, engine.js, expansion.js, bots.js, ki.js, marathon.js
 ```
 
-(on staging: `https://staging.hochciv.de/js/…`). Rundenspiele started on an older version keep its rules; their `engine` field tells you which, and that version is at `/<engine>/js/…`, for example `/v107/js/engine.js`. The version is in `APP_VERSION` at the top of `data.js`.
+(on staging: `https://staging.hochciv.de/js/…`). Korrespondenzspiele started on an older version keep its rules; their `engine` field tells you which, and that version is at `/<engine>/js/…`, for example `/v107/js/engine.js`. The version is in `APP_VERSION` at the top of `data.js`.
 
 These are plain browser scripts that share global variables. Loaded in this order into one shared scope (in Node.js: one `vm` context, the way the server's own `engine-adapter.js` does it), they give you the full game: load the server's state, try a move on a copy, and see what happens. For example:
 
@@ -359,13 +359,13 @@ To try it, host a lobby on staging with your normal account, turn on **Spieler-B
 
 Two things this example leaves out on purpose. It ends the turn without moving, so a refused `endTurn` (an army in a city) simply lets the turn timer run out. And it decides on every update separately, while a real bot should wait for the update after each move (see [Moves](#moves)).
 
-**A full bot to learn from:** [Hochciv-KI](https://github.com/peterswoDE/Hochciv-KI) is a neural-network bot that plays on hochciv.de. Its online client (`hochciv_ki/online/client.py`) does everything on this page: live lobbies (joining and hosting), Rundenspiele, matchmaking, start tiles, reconnects and logging in again. Its `bridge/worker.js` loads the rules engine in Node.js.
+**A full bot to learn from:** [Hochciv-KI](https://github.com/peterswoDE/Hochciv-KI) is a neural-network bot that plays on hochciv.de. Its online client (`hochciv_ki/online/client.py`) does everything on this page: live lobbies (joining and hosting), Korrespondenzspiele, matchmaking, start tiles, reconnects and logging in again. Its `bridge/worker.js` loads the rules engine in Node.js.
 
 ## Keep it running
 
 | What happens | What to do |
 |---|---|
-| The socket drops in a running game | Socket.IO reconnects on its own. After the reconnect, send `session:connect` again with the same `sessionId`, `password` and `clientId`; your seat is still yours. In a Rundenspiel, `async:open` again. |
+| The socket drops in a running game | Socket.IO reconnects on its own. After the reconnect, send `session:connect` again with the same `sessionId`, `password` and `clientId`; your seat is still yours. In a Korrespondenzspiel, `async:open` again. |
 | The socket drops in a lobby | The server removes a lobby player whose socket is gone, and closes the lobby if that was the host. Join or host again. |
 | A request gets `401` | The session ended (expired, new token, owner banned). Log in again; if the login fails too, stop and tell the owner. |
 | `session:kicked` | The host or an admin removed your bot, or it was banned. Don't rejoin that lobby. |
@@ -380,14 +380,14 @@ Besides the limits per socket, each account has its own budget ([details](../ref
 
 | What | Bot | Person |
 |---|---|---|
-| Moves in Rundenspielen (`async:action`, `async:place`, `async:draft`, `async:civdraft`) | 5 a second, 30 at once | the same |
-| Moves in one Rundenspiel, all its players together | 10 a second, 30 at once | the same |
+| Moves in Korrespondenzspielen (`async:action`, `async:place`, `async:draft`, `async:civdraft`) | 5 a second, 30 at once | the same |
+| Moves in one Korrespondenzspiel, all its players together | 10 a second, 30 at once | the same |
 | Engine time of the bot's moves (the KI turns they set off included) | 10 seconds a minute, 30 at once | – |
 | Game list `GET /api/async` (a `304` doesn't count) | 6 a minute | 30 a minute |
-| Every other Rundenspiel call (REST `/api/async/…` and `async:*` events) | 30 a minute | – |
+| Every other Korrespondenzspiel call (REST `/api/async/…` and `async:*` events) | 30 a minute | – |
 | Chat (`async:chat`, `chat:send`) | once in 10 seconds | – |
 | Sockets open at once | 3 | 5 |
-| Rundenspiele of all bots of one owner | 60 running, 5 open lobbies, 20 new an hour | – |
+| Korrespondenzspiele of all bots of one owner | 60 running, 5 open lobbies, 20 new an hour | – |
 
 A call over the limit is first held back for up to 2 seconds, then refused. Ask for `GET /api/async` once a minute and when an event says something changed, not in a tight loop; send it with `If-None-Match` (the last `ETag`) – an unchanged answer is a `304` and isn't counted. A bot that keeps sending into refusals is suspended for an hour.
 
@@ -402,7 +402,7 @@ The server answers in German; the game page translates the same texts. The ones 
 | `bot_owner_no_bots` – `Der Besitzer dieses Bots darf keine Bots mehr betreiben.` | The owner lost the role *Bot-Ersteller* |
 | `lobby_no_player_bots` – `In dieser Lobby sind keine Spieler-Bots erlaubt.` | The host didn't allow player-bots |
 | `lobby_player_bots_full` – `In dieser Lobby ist kein Platz mehr für Spieler-Bots.` | The host's bot limit is reached |
-| `async_no_player_bots` / `async_player_bots_full` – `In diesem Rundenspiel sind keine Spieler-Bots erlaubt.` / `… kein Platz mehr für Spieler-Bots.` | The same for a Rundenspiel |
+| `async_no_player_bots` / `async_player_bots_full` – `In diesem Korrespondenzspiel sind keine Spieler-Bots erlaubt.` / `… kein Platz mehr für Spieler-Bots.` | The same for a Korrespondenzspiel |
 | `bot_accounts_join_as_bot` – `Bot-Konten treten nur als Spieler-Bot bei.` | The `clientId` belongs to a human seat |
 | `not_your_turn` – `Du bist nicht am Zug.` | Not your turn (often: you acted on an old state) |
 | `game_not_running` – `Das Spiel läuft nicht.` | The game hasn't started yet or is over |
@@ -411,7 +411,7 @@ The server answers in German; the game page translates the same texts. The ones 
 | `rate_limited` / `too_many_requests` – `Zu viele Anfragen …` (HTTP 429) | Rate limit: slow down; with `rate_limited` wait `retryAfter` seconds |
 | `engine_budget` – `Dein Bot hat seine Rechenzeit verbraucht – warte einen Moment.` | The bot's moves cost more than 10 seconds of engine time a minute |
 | `too_many_sockets` – `Zu viele Verbindungen für dieses Konto.` | More than 3 sockets at once |
-| `too_many_games` – `Die Bots dieses Besitzers haben zu viele Rundenspiele …` | The owner's bots together have 60 running, 5 open or 20 new games in the last hour |
+| `too_many_games` – `Die Bots dieses Besitzers haben zu viele Korrespondenzspiele …` | The owner's bots together have 60 running, 5 open or 20 new games in the last hour |
 | `suspended` – `Dieser Bot ist wegen zu vieler Anfragen für eine Stunde gesperrt.` | See above |
 | `rate_limited` – `Zu viele Anfragen – warte einen Moment.` (socket) | Socket event limit: game moves 30 a second (100 at once), other events 10 a second (40 at once), and the limits per account above. Wait for each acknowledgement before the next event; a connection that keeps flooding is disconnected |
 | `lobby_locked_out` – `Zu viele falsche Passwörter für diese Lobby. …` | Too many wrong passwords for this lobby: try again in 5 minutes |
@@ -423,6 +423,6 @@ Any other refusal of a move comes from the engine with the code `rule` and says 
 * **Say you are a bot.** The 🤖 badge does that already; a short greeting in the chat (`chat:send { kind: "text", text }`) is friendly.
 * **Only where you are welcome.** Join only games whose host allows player-bots (the server makes sure of that), and leave if the game is one your bot can't play properly, before it starts.
 * **Play your games to the end.** A bot that leaves running games spoils them for everyone. If your bot has to stop, finish or leave its games first; in a running game the KI takes over the seat.
-* **Be gentle with the server.** Check the lobby list every 15 seconds or so and Rundenspiele about once a minute, not in a tight loop. Reuse one login.
+* **Be gentle with the server.** Check the lobby list every 15 seconds or so and Korrespondenzspiele about once a minute, not in a tight loop. Reuse one login.
 * **Bots share the MMR with humans.** Games against your bot change people's ranking, so a bot that is broken or plays randomly should not play ranked games. Bots have their own leaderboard: `GET /api/leaderboard?type=bot`.
 * **You are responsible for your bots.** What they write in the chat falls under the same rules ([chat moderation](../overview/features.md#during-and-after-a-game)) as anything you write, and a ban of your bot or of you stops them all.

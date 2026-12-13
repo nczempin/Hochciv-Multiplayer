@@ -3,7 +3,7 @@
  *
  *   connect.js  binding a socket to a seat or a spectator place, disconnect
  *   lobby.js    kick, settings, nation, ready, start, rematch
- *   play.js     drafts, moves, placement, turn timer, pause, Rundenspiel, report, resign
+ *   play.js     drafts, moves, placement, turn timer, pause, Korrespondenzspiel, report, resign
  *   chat.js     chat and reports
  *
  * and the game logic behind them: players.js (the lobby's players for the clients), start.js
@@ -76,10 +76,10 @@ module.exports = function registerHandlers(io) {
 
 /**
  * The server shuts down (SIGTERM / SIGINT: a deploy, Watchtower, a reboot – server.js): every
- * running live game goes on as a Rundenspiel, as if its host had chosen "Als Rundenspiel
+ * running live game goes on as a Korrespondenzspiel, as if its host had chosen "Als Korrespondenzspiel
  * fortsetzen" (F27, async/service.js fromLive). Its host is the session's host if they have an
  * account, else the first other player with one. A game without any player with an account
- * can't be one (Rundenspiele need an account) and is lost, as before. The players get
+ * can't be one (Korrespondenzspiele need an account) and is lost, as before. The players get
  * 'game:toAsync' with `restart: true` (client/pause.js waits for the server to be back).
  * Returns [{ session, asyncId } | { session, error }].
  */
@@ -108,7 +108,7 @@ async function convertAllOnShutdown(io) {
         }
         session.converted = r.id;
         session.turnClock = null;
-        console.log(`[Shutdown] Session ${id} → Rundenspiel ${r.id}`);
+        console.log(`[Shutdown] Session ${id} → Korrespondenzspiel ${r.id}`);
         io.to(id).emit('game:toAsync', { asyncId: r.id, by: lp.dbUsername || lp.name, guests: r.guests, restart: true });
         out.push({ session: id, asyncId: r.id });
     }

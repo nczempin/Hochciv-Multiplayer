@@ -10,7 +10,7 @@
  * Live, ranked duel of two accounts on the tile map: B resigns from the game menu → A wins at once, B is out
  * of the rating with −15 MMR and a played game, the match record says so. Live, two guests and
  * one KI: B resigns on B's turn → the KI plays it, B's actions are refused, A sees "Aufgegeben";
- * then A resigns → the game ends on points. Rundenspiele: a duel ends with the other's win; a
+ * then A resigns → the game ends on points. Korrespondenzspiele: a duel ends with the other's win; a
  * game with KI goes on, the resigned player watches and can't act.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
@@ -194,7 +194,7 @@ function unit() {
         ok(over2 && over2.resign && /Punktvergleich/.test(over2.how), 'nobody human left: the game ends on points', JSON.stringify(over2));
         await c.ctx.close(); await d.ctx.close();
 
-        // ── Rundenspiele ──────────────────────────────────────────────────────────
+        // ── Korrespondenzspiele ──────────────────────────────────────────────────────────
         const uc = makeUser(), ud = makeUser();
         const login = async u => {
             const ctx = await browser.newContext({ locale: 'de-DE' });
@@ -211,11 +211,11 @@ function unit() {
         // a duel: D resigns → C wins
         const g1 = await create({ playerCount: 2, kiCount: 0 });
         const before = await (await cd.request.post(BASE + `/api/async/${g1.id}/resign`)).json();
-        ok(before.ok, 'Rundenspiel duel: D resigns', JSON.stringify(before));
+        ok(before.ok, 'Korrespondenzspiel duel: D resigns', JSON.stringify(before));
         const v1 = await until(async () => { const v = await (await cc.request.get(BASE + '/api/async/' + g1.id)).json(); return v.status === 'finished' ? v : null; }, 15000, 300);
-        ok(v1 && v1.winners.join() === uc.name, 'Rundenspiel duel: C wins at once', v1 && JSON.stringify(v1.winners));
+        ok(v1 && v1.winners.join() === uc.name, 'Korrespondenzspiel duel: C wins at once', v1 && JSON.stringify(v1.winners));
         const gp = sql(`SELECT "gamesPlayed" FROM users WHERE id = '${ud.id}'`);
-        ok(gp === '1', 'Rundenspiel duel: D has one game played', gp);
+        ok(gp === '1', 'Korrespondenzspiel duel: D has one game played', gp);
         // with KI: the game goes on, D watches
         const g2 = await create({ playerCount: 3, kiCount: 1 });
         await until(async () => (await (await cc.request.get(BASE + '/api/async/' + g2.id)).json()).status === 'playing', 10000, 300);
@@ -227,11 +227,11 @@ function unit() {
         await pd.evaluate(() => MP.resign());
         await pd.waitForFunction(() => ASYNC.view && ASYNC.view.resigned, null, { timeout: 15000 });
         const v2 = await pd.evaluate(() => ({ status: ASYNC.view.status, my: ASYNC.view.myIndex, can: MP.canResign(), seat: ASYNC.view.seats.find(s => s.resigned) }));
-        ok(v2.status === 'playing' && v2.my === -1 && !v2.can && v2.seat && v2.seat.kind === 'ki', 'Rundenspiel with KI: goes on, D watches', JSON.stringify(v2));
+        ok(v2.status === 'playing' && v2.my === -1 && !v2.can && v2.seat && v2.seat.kind === 'ki', 'Korrespondenzspiel with KI: goes on, D watches', JSON.stringify(v2));
         const act2 = await pd.evaluate(id => new Promise(r => MP.socket.emit('async:action', { id, type: 'endTurn' }, r)), g2.id);
-        ok(act2 && act2.error, 'Rundenspiel: D\'s actions are refused', act2 && act2.error);
+        ok(act2 && act2.error, 'Korrespondenzspiel: D\'s actions are refused', act2 && act2.error);
         const again = await (await cd.request.post(BASE + `/api/async/${g2.id}/resign`)).json();
-        ok(again.error === 'Du bist nicht in diesem Spiel.', 'Rundenspiel: no second resign', again.error);
+        ok(again.error === 'Du bist nicht in diesem Spiel.', 'Korrespondenzspiel: no second resign', again.error);
         await cc.close(); await cd.close();
     } catch (err) {
         ok(false, 'test run', err.stack);

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Hochzeivilization – Plättchenkarten.
 
    Eine Zufallskarte wird nicht mehr Feld für Feld ausgewürfelt, sondern aus Dreiecken

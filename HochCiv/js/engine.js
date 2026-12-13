@@ -1,12 +1,46 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Hochzeivilization – Regelmaschine.
    Reihenfolge im Zug (Regelheft):
    1 Wissenschaft/Nahrung/Münzen bestimmen · 2 Macht reduzieren · 3 Aktionen
    4 Kampf · 5 Sieg prüfen                                                    */
 
 /* ------------------------------------------------------------ Zufall (seeded) */
-function nextRand(S) {
+/* `key` (v115, Analysebrett): wofür gewürfelt wird, wenn der Wurf nicht an der Reihenfolge hängen
+   soll – die Verfügbarkeit einer Technologie ('a.Reich.Technologie'), die Wahl, wenn keine verfügbar
+   wurde ('p.Reich.erste der Liste'). Alle übrigen Würfe zählen je Zug durch (randKey). In der Partie
+   selbst würfelt weiter S.seed, genau wie bisher; mit Aufzeichnung (S.hist, js/analyse.js) merkt sie
+   sich jeden Wurf unter seinem Schlüssel. Auf dem Analysebrett (S.analyse) kommt derselbe Schlüssel
+   wieder zum selben Wurf – eine andere Reihenfolge der Forschung ändert also nicht, was verfügbar
+   wird. Ein Schlüssel, den die Partie nie hatte (eine neue Variante), würfelt fest aus ihm selbst. */
+function nextRand(S, key) {
+  if (S.analyse) return anRand(S, key);
   S.seed = (S.seed + 0x6D2B79F5) | 0;
   let t = S.seed;
+  t = Math.imul(t ^ t >>> 15, 1 | t);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  const v = ((t ^ t >>> 14) >>> 0) / 4294967296;
+  if (S.hist && !S.kiSim) S.hist.tape[randKey(S, key)] = v;
+  return v;
+}
+// Schlüssel eines Wurfs: mit Anlass je Anlass durchgezählt, sonst je Zug (Runde.Reich.n)
+function randKey(S, key) {
+  if (key) { const z = S.rnA || (S.rnA = {}); z[key] = (z[key] || 0) + 1; return key + '#' + z[key]; }
+  const at = S.round + '.' + S.cur;
+  if (S.rnAt !== at) { S.rnAt = at; S.rn = 0; }
+  S.rn = (S.rn || 0) + 1;
+  return at + '.' + S.rn;
+}
+/* Würfel des Analysebretts: der Wurf der Partie unter diesem Schlüssel, sonst ein fester aus dem
+   Schlüssel (FNV-1a, durchmischt wie nextRand). ANALYSE_WUERFE setzt js/analyse.js beim Öffnen. */
+let ANALYSE_WUERFE = null;
+function anRand(S, key) {
+  const k = randKey(S, key), w = ANALYSE_WUERFE;
+  if (w && w.tape && Object.prototype.hasOwnProperty.call(w.tape, k)) return w.tape[k];
+  let h = 2166136261;
+  const txt = (w ? w.seed : 0) + '|' + k;
+  for (let i = 0; i < txt.length; i++) h = Math.imul(h ^ txt.charCodeAt(i), 16777619);
+  let t = (h + 0x6D2B79F5) | 0;
   t = Math.imul(t ^ t >>> 15, 1 | t);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
   return ((t ^ t >>> 14) >>> 0) / 4294967296;
@@ -33,7 +67,9 @@ function fixedRand(S, key) {
 function d6(S, why, ctx) {
   let v = (typeof ui !== 'undefined' && ui && ui.fg && typeof fgNextDie === 'function') ? fgNextDie(ctx) : null;
   if (!v && S.fixedDice != null && ctx && ctx.fixed) v = 1 + Math.floor(fixedRand(S, ctx.fixed) * 6);
-  if (!v) v = 1 + Math.floor(nextRand(S) * 6);
+  // Anlass des Wurfs (v115): die Verfügbarkeit hängt am Reich und an der Technologie, nicht an der Reihenfolge
+  const key = ctx && ctx.tech ? 'a.' + ctx.pi + '.' + ctx.tech : ctx && ctx.pick ? 'p.' + ctx.pi + '.' + ctx.pick[0] : null;
+  if (!v) v = 1 + Math.floor(nextRand(S, key) * 6);
   log(S, 'roll', '🎲 ' + v + (why ? ' — ' + why : ''));
   return v;
 }
@@ -85,6 +121,37 @@ function checkEconomyRoundEnd(S) {
   }
 }
 const capitalOf = (S, pi) => citiesOf(S, pi).find(x => x.cap);
+/* ------------------------------------------------------------ Stadtnamen (v115) */
+/* Anweisung des Autors: jede Stadt hat einen Namen – je Reich die ersten zehn aus Civilization IV
+   (CITY_NAMES in js/civs.js, englisch DATA_EN.staedte), danach von vorn als „Neu-…" („New …"),
+   nach zwanzig noch einmal („Neu-Neu-…"). Ein Name, den gerade eine Stadt der Partie trägt – in einer
+   der beiden Sprachen –, wird übersprungen wie in Civ4: zwei Theben (Griechenland und Ägypten) oder
+   zwei Moskau (zwei Russlands) gibt es so nicht, und eine zerstörte Stadt gibt ihren Namen wieder frei.
+   Eine eroberte Stadt behält ihren Namen. Im Spielstand steht nur der Schlüssel `nm` ('Reich:Index',
+   mit '+n' für n-mal „Neu-"); angezeigt wird in der eingestellten Sprache. */
+function cityNameIn(lang, nm) {
+  const m = /^([a-z]+):(\d+)(?:\+(\d+))?$/.exec(nm || '');
+  if (!m) return '';
+  const en = lang === 'en' && typeof DATA_EN === 'object' ? DATA_EN.staedte[m[1]] : null;
+  let n = (en || CITY_NAMES[m[1]] || [])[+m[2]] || '';
+  for (let k = +(m[3] || 0); n && k > 0; k--) n = (lang === 'en' ? 'New ' : 'Neu-') + n;
+  return n;
+}
+// Der Name in der eingestellten Sprache – ohne Namen (Wegwerfstadt der KI) die Koordinaten
+const cityName = city => cityNameIn(typeof LANG === 'string' ? LANG : 'de', city.nm) ||
+  T('Stadt auf %s/%s', city.r, city.c);
+// Fürs Protokoll, wo der Besitzer zählt: „München (Deutschland)"
+const cityLabel = (S, city) => `${cityName(city)} (${civOf(S.players[city.owner]).n})`;
+function nextCityName(S, pi) {
+  const civ = S.players[pi].civ, n = (CITY_NAMES[civ] || []).length;
+  if (!n) return null;
+  const belegt = new Set();
+  for (const c of S.cities) if (c.nm) { belegt.add('de:' + cityNameIn('de', c.nm)); belegt.add('en:' + cityNameIn('en', c.nm)); }
+  for (let neu = 0; ; neu++) for (let i = 0; i < n; i++) {
+    const nm = civ + ':' + i + (neu ? '+' + neu : '');
+    if (!belegt.has('de:' + cityNameIn('de', nm)) && !belegt.has('en:' + cityNameIn('en', nm))) return nm;
+  }
+}
 /* Militärsieg im Marathon (v84, Anweisung des Autors): erst mit der zweiten eroberten
    Hauptstadt. Eine eroberte Hauptstadt ist danach eine gewöhnliche Stadt (captureCity) –
    dieselbe kann also nicht zweimal zählen, und wer seine Hauptstadt verloren hat, spielt
@@ -107,7 +174,8 @@ const civOf = p => {
 };
 /* Wer zieht von selbst? Bots nach den Bot-Regeln, die KI nach den Regeln für Menschen
    (js/ki.js). Beide brauchen keine Eingabe – die Oberfläche fragt das hier ab. */
-const isAuto = p => !!p && (p.kind === 'bot' || p.kind === 'ki');
+// Auf dem Analysebrett (v115) zieht niemand von selbst – dort spielt man alle Plätze (anAktiv, js/analyse.js)
+const isAuto = p => !!p && (p.kind === 'bot' || p.kind === 'ki') && !(typeof anAktiv === 'function' && anAktiv());
 // Zusatz hinter dem Reichsnamen im Protokoll: „ (Bot)" bzw. „ (KI)", bei Menschen nichts
 const kindTag = p => p.kind === 'bot' ? T(' (Bot)') : p.kind === 'ki' ? T(' (KI)') : '';
 /* Hauptstadt eines Reiches auf der Karte. Feste Karten führen sie nach Zivilisation,
@@ -436,7 +504,8 @@ function newGame(cfg) {
     if (!pos) return;
     // Russland "Siedlertrecks": auch die Hauptstadt startet mit 2 Bevölkerung
     const startPop = isAbil(p, 'siedler') ? 2 : 1;
-    S.cities.push({ id: S.nextId++, owner: i, r: pos[0], c: pos[1], pop: startPop, cap: true, grown: 0, born: 0 });
+    S.cities.push({ id: S.nextId++, owner: i, r: pos[0], c: pos[1], pop: startPop, cap: true, grown: 0, born: 0,
+      nm: nextCityName(S, i) });
     // Wikinger: kostenlose Armee am Start. Sie erscheint IN der Hauptstadt, genau wie
     // eine gebaute – und muss sie im ersten Zug verlassen (born = aktuelle Runde).
     if (hasAbil(p, 'wikinger', 'basis'))
@@ -576,6 +645,10 @@ function migrateState(S) {
     for (const ct of S.cities) siteKeys(ct.r, ct.c).forEach(k => anStadt.add(k));
     for (const i of Object.keys(S.bought)) S.bought[i] = (S.bought[i] || []).filter(k => !anStadt.has(k));
   }
+  /* Stadtnamen (v115): Städte von vorher bekommen ihren Namen aus der Liste ihres jetzigen Besitzers
+     – wer sie gegründet hat, weiß der Spielstand nicht –, die Hauptstädte zuerst, dann nach Alter. */
+  if (S.cities && S.players) for (const ct of S.cities.slice().sort((a, b) => (b.cap - a.cap) || a.id - b.id))
+    if (!ct.nm && S.players[ct.owner]) ct.nm = nextCityName(S, ct.owner);
   return S;
 }
 function rollSetup(cfg) {
@@ -1526,25 +1599,29 @@ const moveBudget = a => a.halted ? -1 : a.mp;
 
 /* ------------------------------------------------------------ Aktionen */
 /* Wie oft eine Stadt pro Runde wachsen darf und wie oft davon kostenlos: ein bezahlter
-   Schritt, Keramik +1 und seit v89 (Anweisung des Autors) die Dampfmaschine +1 bezahlten
-   (bis v88 strich sie nur die Münzkosten); Verbundwerkstoffe +1 kostenlos. Alle drei
-   zusammen: 3 bezahlte und 1 kostenloser Schritt je Stadt und Runde. Seit v97 (Anweisung des
-   Autors) bringt Russlands Fruchtbarkeit einen bezahlten Schritt mehr, wie Keramik – mit
-   beiden Technologien also 4 bezahlte. Venedig (v114, Anweisung des Autors) wächst doppelt so oft
-   (VENICE_GROWTH): 2, mit Keramik 4, mit der Dampfmaschine dazu 6 – und mit Verbundwerkstoffen 2
-   kostenlose statt 1 (Rückfrage: jede Quelle zählt doppelt), zusammen 8. */
-const GROW_EXTRA_PAID = ['keramik', 'dampfmaschine'];   // je +1 bezahlter Schritt
+   Schritt, Keramik +1 und die Verbundwerkstoffe +1 bezahlten; die Dampfmaschine +1 kostenlos.
+   Seit v115 (Anweisung des Autors) haben Dampfmaschine und Verbundwerkstoffe ihre Wirkung
+   getauscht – bis v114 brachte die Dampfmaschine (seit v89) den bezahlten Schritt samt der
+   Münzfreiheit, die Verbundwerkstoffe den kostenlosen. Alle drei zusammen: 3 bezahlte und 1
+   kostenloser Schritt je Stadt und Runde. Seit v97 (Anweisung des Autors) bringt Russlands
+   Fruchtbarkeit einen bezahlten Schritt mehr, wie Keramik – mit beiden Technologien also 4
+   bezahlte. Venedig (v114, Anweisung des Autors) wächst doppelt so oft (VENICE_GROWTH): 2, mit
+   Keramik 4, mit den Verbundwerkstoffen dazu 6 – und mit der Dampfmaschine 2 kostenlose statt 1
+   (Rückfrage: jede Quelle zählt doppelt), zusammen 8. */
+const GROW_EXTRA_PAID = ['keramik', 'verbundwerkstoffe'];   // je +1 bezahlter Schritt
+const GROW_FREE_TECH = 'dampfmaschine';                     // +1 kostenloser Schritt (v115, vorher Verbundwerkstoffe)
+const GROW_NO_COINS_TECH = 'verbundwerkstoffe';             // Wachsen ohne Münzen (v115, vorher Dampfmaschine)
 function growLimits(S, pi) {
   const p = S.players[pi];
   const f = isVenice(p) ? VENICE_GROWTH : 1;
   const paid = f * (1 + GROW_EXTRA_PAID.filter(k => has(p, k)).length +   // bezahlte Schritte je Runde
     (isAbil(p, 'wachstum') ? 1 : 0));                                      // Fruchtbarkeit (v97)
-  const free = f * (has(p, 'verbundwerkstoffe') ? 1 : 0);   // zusätzlich, und nur kostenlos
+  const free = f * (has(p, GROW_FREE_TECH) ? 1 : 0);   // zusätzlich, und nur kostenlos
   return { max: paid + free, paid, free };
 }
 // Wie viele bezahlte Schritte hat die Stadt diese Runde schon genutzt?
 function paidGrowthUsed(city) { return (city.grown || 0) - (city.freeUsed || 0); }
-/* Steht der Stadt noch ein BEZAHLTES Wachstum zu? Das Kontingent aus Verbundwerkstoffen
+/* Steht der Stadt noch ein BEZAHLTES Wachstum zu? Das Kontingent der Dampfmaschine
    ist ausdrücklich nur für kostenloses Wachstum – es lässt sich nicht in einen zweiten
    bezahlten Schritt umwandeln. */
 function paidGrowthAvailable(S, pi, city) {
@@ -1553,7 +1630,7 @@ function paidGrowthAvailable(S, pi, city) {
 }
 /* Preis für bezahltes Wachstum. Russland "Fruchtbarkeit": keine Nahrungskosten. */
 /* Wachstumskosten: je Bevölkerung 1 Nahrung und 1 Münze.
-   Russlands „Fruchtbarkeit" streicht die Nahrung, die Dampfmaschine die Münzen.
+   Russlands „Fruchtbarkeit" streicht die Nahrung, die Verbundwerkstoffe die Münzen (bis v114 die Dampfmaschine).
    Englands „Kolonisten" (v53) zahlt dagegen **doppelt** – die Fähigkeit macht das
    Gründen fast umsonst, also kostet das Wachsen in diesen Städten mehr.
    Russlands „Siedlertrecks" (seit v97, Anweisung des Autors): Städte beginnen mit 2
@@ -1572,7 +1649,7 @@ function growPrice(S, pi, city) {
   const n = Math.max(0, city.pop - (isAbil(p, 'siedler') ? 1 : 0));   // Siedlertrecks: eine kleiner
   return {
     food: isAbil(p, 'wachstum') ? 0 : n * f,
-    coins: has(p, 'dampfmaschine') ? 0 : n * f,
+    coins: has(p, GROW_NO_COINS_TECH) ? 0 : n * f,
   };
 }
 // Das kostenlose Kontingent ist NICHT an die Reihenfolge gebunden: es zählt, wie viele
@@ -1582,7 +1659,7 @@ function growCost(S, pi, city) {
   if (freeGrowthAvailable(S, pi, city)) return { food: 0, coins: 0, free: true };
   return growPrice(S, pi, city);
 }
-// Steht der Stadt diese Runde noch ein kostenloses Wachstum zu? (Verbundwerkstoffe)
+// Steht der Stadt diese Runde noch ein kostenloses Wachstum zu? (Dampfmaschine, bis v114 Verbundwerkstoffe)
 function freeGrowthAvailable(S, pi, city) {
   if (city.owner !== pi || city.born === S.round) return false;
   const lim = growLimits(S, pi);
@@ -1643,7 +1720,7 @@ function growCity(S, pi, city, mode) {
     if (!freeGrowthAvailable(S, pi, city)) return T('Kein kostenloses Wachstum verfügbar.');
     const blocked = growBlockReason(S, pi, city); if (blocked) return blocked;
     city.pop++; city.grown = (city.grown || 0) + 1; city.freeUsed = (city.freeUsed || 0) + 1;
-    log(S, 'act', T('%s: Stadt wächst kostenlos auf %s.', civOf(S.players[pi]).n, city.pop));
+    log(S, 'act', T('%s: %s wächst kostenlos auf %s.', civOf(S.players[pi]).n, cityName(city), city.pop));
     usaBonus(S, pi);
     return null;
   }
@@ -1652,7 +1729,7 @@ function growCity(S, pi, city, mode) {
     const cost = growPrice(S, pi, city);
     if (!payAll(S, pi, cost)) return 'Zu wenig Mittel.';    // zahlt alles oder nichts
     city.pop++; city.grown = (city.grown || 0) + 1;   // freeUsed bleibt: bezahltes Wachstum verbraucht das Gratis-Kontingent nicht
-    log(S, 'act', T('%s: Stadt wächst auf %s (%s Nahrung, %s Münzen).', civOf(S.players[pi]).n, city.pop, cost.food, cost.coins));
+    log(S, 'act', T('%s: %s wächst auf %s (%s Nahrung, %s Münzen).', civOf(S.players[pi]).n, cityName(city), city.pop, cost.food, cost.coins));
     usaBonus(S, pi);
     return null;
   }
@@ -1661,7 +1738,7 @@ function growCity(S, pi, city, mode) {
   if (!payAll(S, pi, c)) return 'Zu wenig Mittel.';
   city.pop++; city.grown = (city.grown || 0) + 1;
   if (c.free) city.freeUsed = (city.freeUsed || 0) + 1;
-  log(S, 'act', T('%s: Stadt wächst auf %s', civOf(S.players[pi]).n, city.pop) +
+  log(S, 'act', T('%s: %s wächst auf %s', civOf(S.players[pi]).n, cityName(city), city.pop) +
     (c.free ? ' (kostenlos).' : T('(%s Nahrung, %s Münzen).', c.food, c.coins)));
   usaBonus(S, pi);
   return null;
@@ -1675,7 +1752,7 @@ function growFree(S, pi, city, n, why) {
     if (growthBlocked(S, pi, city)) break;
     city.pop++; done++;
   }
-  if (done) log(S, 'act', T('%s: Stadt wächst kostenlos um %s auf %s (%s).', civOf(S.players[pi]).n, done, city.pop, why));
+  if (done) log(S, 'act', T('%s: %s wächst kostenlos um %s auf %s (%s).', civOf(S.players[pi]).n, cityName(city), done, city.pop, why));
   else log(S, 'info', T('%s: kostenloses Wachstum (%s) nicht möglich – Nahrungsgrenze.', civOf(S.players[pi]).n, why));
   return done;
 }
@@ -1687,7 +1764,7 @@ function growFree(S, pi, city, n, why) {
    Gewachsen wird von der kleinsten Stadt an (bei gleicher Größe in der Reihenfolge der
    Städte): Wachstum kostet je Bevölkerung, so wachsen bei knappen Mitteln die meisten. Was
    an einer Stadt scheitert (schon gewachsen, neu, Sturmflut, Nahrungsgrenze, zu wenig
-   Mittel), wird übersprungen; die übrigen wachsen trotzdem. `mode`: 'free' (Verbundwerkstoffe)
+   Mittel), wird übersprungen; die übrigen wachsen trotzdem. `mode`: 'free' (Dampfmaschine)
    oder 'paid'. */
 function growAllOrder(S, pi) {
   return citiesOf(S, pi).map((c, i) => ({ c, i }))
@@ -1711,12 +1788,14 @@ function growAll(S, pi, mode) {
    andere Antwort. Nachrechnen ginge nur mit den Regeln noch einmal: welche Städte wachsen,
    hängt an Vorrat und Nahrungsgrenze nach jedem einzelnen Schritt. (Wachsen alle, ist das
    Bezahlte genau, was costPaid für die Summe sagt – gemessen an 2847 zufälligen Ständen
-   mit England, Alchemie, Gilden, Computertechnik, Fruchtbarkeit und Dampfmaschine.)
+   mit England, Alchemie, Gilden, Computertechnik, Fruchtbarkeit und Dampfmaschine – deren
+   Münzfreiheit haben seit v115 die Verbundwerkstoffe.)
    Dazu `paid`: was tatsächlich von jedem Vorrat abginge. Ändert nichts am Spielstand. Die
    Kopie kommt ohne Protokoll aus – Wachsen würfelt nicht. */
 function stateCopy(S) {
   const flach = {};
-  for (const k in S) flach[k] = k === 'log' ? [] : S[k];
+  // ohne Protokoll und ohne Aufzeichnung (v115, S.hist) – die Kopie rechnet nur
+  for (const k in S) if (k !== 'hist') flach[k] = k === 'log' ? [] : S[k];
   return JSON.parse(JSON.stringify(flach));
 }
 function growAllPlan(S, pi, mode) {
@@ -1939,9 +2018,10 @@ function foundCity(S, pi, r, c) {
   if (!pay(S, pi, 'food', cost)) return T('Zu wenig Nahrung.');
   const pop = isAbil(S.players[pi], 'siedler') ? 2 : 1;   // Russland: Städte mit 2 Bevölkerung
   const city = { id: S.nextId++, owner: pi, r, c, pop, cap: false, grown: 0, born: S.round };
+  if (!S.kiSim) city.nm = nextCityName(S, pi);      // Planspiele der KI brauchen keinen Namen
   S.cities.push(city);
   if (S.bought[pi]) S.bought[pi] = claimsApart(S, pi, r, c);   // eigene Ansprüche werden Felder der Stadt (v104)
-  log(S, 'act', T('%s: Stadt gegründet auf %s/%s (%s Nahrung, Bevölkerung %s).', civOf(S.players[pi]).n, r, c, cost, pop));
+  log(S, 'act', T('%s: %s gegründet auf %s/%s (%s Nahrung, Bevölkerung %s).', civOf(S.players[pi]).n, cityName(city), r, c, cost, pop));
   claimOrphanWonders(S, pi, city);      // Wunder, die ohne Stadt auf dem Feld stehen
   usaBonus(S, pi);                       // USA (v111)
   return null;
@@ -1992,12 +2072,8 @@ function spawnFreeArmies(S, pi) {
     S.armies.push({ id: S.nextId++, owner: pi, r: stadt.r, c: stadt.c,
       mp: moveAllowance(S, pi), born: S.round });
     p.freeArmies--; n++;
-    // Städte haben keine Namen – die Hauptstadt heißt so, jede andere steht bei ihren
-    // Koordinaten, genauso wie beim Gründen im Protokoll.
-    log(S, 'act', stadt.cap
-      ? T('%s: kostenlose Armee in der Hauptstadt – muss sie noch verlassen.', civOf(p).n)
-      : T('%s: kostenlose Armee in der Stadt auf %s/%s – muss sie noch verlassen.',
-        civOf(p).n, stadt.r, stadt.c), 'gratisarmee');
+    // mit dem Namen der Stadt (v115; bis v114 „in der Hauptstadt" bzw. mit Koordinaten)
+    log(S, 'act', T('%s: kostenlose Armee in %s – muss die Stadt noch verlassen.', civOf(p).n, cityName(stadt)), 'gratisarmee');
   }
   if (!p.freeArmies) p.freeArmyCity = null;
   return n;
@@ -2093,7 +2169,7 @@ function sacrifice(S, pi, city) {           // Sklaverei
   const p = S.players[pi];
   const err = sacrificeError(S, pi, city); if (err) return err;
   city.pop--; city.sacrificed = S.round; p.res.coins += SLAVERY_COINS;
-  log(S, 'act', T('%s: Bevölkerung geopfert → +%s Münzen.', civOf(p).n, SLAVERY_COINS));
+  log(S, 'act', T('%s: Bevölkerung in %s geopfert → +%s Münzen.', civOf(p).n, cityName(city), SLAVERY_COINS));
   return null;
 }
 /* Sammelaktion (v87): in jeder eigenen Stadt, in der es geht, je eine Bevölkerung opfern.
@@ -2246,14 +2322,6 @@ function nuke(S, pi, r, c) {                // Atomwaffen
 }
 
 /* ------------------------------------------------------------ Kampf */
-/* Gewonnene Belagerungen bis zur Eroberung (v114, Anweisung des Autors): eine Stadt fällt nach
-   SIEGE_HITS in Folge – ein gescheiterter Angriff oder kein Angreifer in Reichweite setzt den Zähler
-   zurück –, die Hauptstadt nach CAPITAL_SIEGE_HITS, auch mit Pausen dazwischen. Gezählt wird je
-   Angreifer (S.sieges['Angreifer|Stadt']), und die Treffer an einer Hauptstadt verfallen nicht,
-   solange sie Hauptstadt ist (Rückfrage beim Autor, beides). Bis v113 auch sie nach zwei in Folge. */
-const siegeHitsNeeded = city => city.cap ? CAPITAL_SIEGE_HITS : SIEGE_HITS;
-// Wie viele gewonnene Belagerungen dem Reich `pi` an dieser Stadt noch fehlen (KI, Bots, Oberfläche)
-const siegeHitsLeft = (S, pi, city) => siegeHitsNeeded(city) - (S.sieges[pi + '|' + city.id] || 0);
 /* Reichweite, mit der eine Armee ihren Machtwert projiziert: 1, mit Raketentechnik 2.
    Gilt für Angriff auf Städte, Verteidigung von Städten und Flankieren gleichermaßen. */
 function projectRange(S, pi) { return has(S.players[pi], 'raketentechnik') ? 2 : 1; }
@@ -2283,12 +2351,17 @@ function attackValue(S, pi, count, pow, armies) {
   return je(base) * (COMBAT.attackStacks ? count : 1);
 }
 /* Verteidigung je Bevölkerung: 1, mit Maschinengewehr MG_DEFENSE mehr (v107: 3, bis v106 2). Mit der
-   Großen Mauer zählt die Gesamtbevölkerung. Die Hauptstadt verteidigt seit v114 (Anweisung des Autors)
-   wie jede andere Stadt – v108–v113 mit 1 mehr je Bevölkerung (CAPITAL_DEFENSE); dafür fällt sie erst
-   nach drei gewonnenen Belagerungen (siegeHitsNeeded). */
+   Großen Mauer zählt die Gesamtbevölkerung. Die Hauptstadt verdoppelt seit v115 das Ganze
+   (defenseValue, CAPITAL_DEFENSE_FACTOR) – je Bevölkerung zählt hier also nichts extra. */
 const defensePerPop = (S, city) => 1 + (has(S.players[city.owner], 'maschinengewehr') ? MG_DEFENSE : 0);
+// Faktor auf die ganze Verteidigung (v115): die Hauptstadt doppelt, jede andere Stadt einfach
+const capitalFactor = city => city.cap ? CAPITAL_DEFENSE_FACTOR : 1;
 // `helpersIn` (Tempo): die Armeen in Reichweite, falls schon gezählt (kiRisk)
 function defenseValue(S, city, pow, helpersIn) {
+  return defenseBase(S, city, pow, helpersIn) * capitalFactor(city);
+}
+// Verteidigung ohne den Faktor der Hauptstadt – Bevölkerung, Stadtmauern, Burgenbau, Armeen daneben
+function defenseBase(S, city, pow, helpersIn) {
   const o = S.players[city.owner], oi = city.owner;
   if (o.kind === 'barbar') return city.pop;      // Barbarenstädte verteidigen nur mit Bevölkerung
   const macht = pow != null ? pow : powerOf(S, oi);      // v94: in der Kampfphase festgehalten
@@ -2388,31 +2461,28 @@ function combatPhase(S, pi, rec) {
     p.raidPending = raid.sum;
     if (raid.sum) log(S, 'act', T('%s: Beutezüge ergeben %s (%s) – gutgeschrieben zu Beginn der nächsten Runde.', civOf(p).n, raid.sum, raid.parts.join(', ')));
   }
-  // 1 Städte: Belagerung – erobert nach dem zweiten Treffer in Folge, die Hauptstadt seit v114 nach dem
-  //   dritten, auch mit Pausen: ihre Treffer bleiben, wenn ein Angriff scheitert oder keiner kommt
+  // 1 Städte: Belagerung, nach dem zweiten Treffer in Folge erobert
   for (const city of S.cities.slice()) {
     if (city.owner === pi) continue;
-    const sk = pi + '|' + city.id, need = siegeHitsNeeded(city);
+    const sk = pi + '|' + city.id;
     const atk = attackersOn(S, pi, city);
-    if (!atk.length) { if (!city.cap) delete S.sieges[sk]; continue; }
+    if (!atk.length) { delete S.sieges[sk]; continue; }
     const a = attackValue(S, pi, atk.length, macht[pi], atk), d = defenseValue(S, city, macht[city.owner]);
     const e = rec ? combatEntry(S, {
-      art: 'stadt', pi, gegner: city.owner, r: city.r, c: city.c, a, d, sieg: a > d, noetig: need,
+      art: 'stadt', pi, gegner: city.owner, r: city.r, c: city.c, a, d, sieg: a > d,
       von: atk.map(x => [x.r, x.c]),
     }) : null;
     if (a > d) {
       S.sieges[sk] = (S.sieges[sk] || 0) + 1;
-      log(S, 'fight', T('Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Belagerung %s/%s).', civOf(S.players[city.owner]).n, a, d, S.sieges[sk], need));
+      log(S, 'fight', T('Kampf um %s: Angriff %s > Verteidigung %s (Zug %s/2).', cityLabel(S, city), a, d, S.sieges[sk]));
       if (e) e.zug = S.sieges[sk];
-      if (S.sieges[sk] >= need) {
+      if (S.sieges[sk] >= 2) {
         captureCity(S, pi, city);
         if (e) { e.genommen = true; e.zerstoert = !S.cities.includes(city); }
       }
-    } else if (city.cap) {
-      if (S.sieges[sk]) log(S, 'fight', T('Die Hauptstadt hält (Angriff %s ≤ Verteidigung %s), die Belagerung bleibt bei %s/%s.', a, d, S.sieges[sk], need));
     } else {
       if (e) e.gebrochen = !!S.sieges[sk];
-      if (S.sieges[sk]) log(S, 'fight', T('Belagerung gebrochen (Angriff %s ≤ Verteidigung %s).', a, d));
+      if (S.sieges[sk]) log(S, 'fight', T('Belagerung von %s gebrochen (Angriff %s ≤ Verteidigung %s).', cityLabel(S, city), a, d));
       S.sieges[sk] = 0;
     }
     if (e) rec.push(e);
@@ -2473,21 +2543,15 @@ function captureCity(S, pi, city) {
   const wasCapital = city.cap;
   city.pop -= loss;
   delete S.sieges[pi + '|' + city.id];
-  /* Eine Hauptstadt wird mit der Eroberung zur gewöhnlichen Stadt (im Marathon geht es weiter). Was
-     andere Reiche an ihr an Treffern gesammelt hatten – seit v114 auch mit Pausen dazwischen –, gilt
-     dann nicht mehr: an einer gewöhnlichen Stadt zählen nur Treffer in Folge. Ebenso, wenn eine Stadt
-     zerstört wird (dann gibt es nichts mehr zu zählen). */
-  if (wasCapital || city.pop <= 0)
-    for (const k of Object.keys(S.sieges)) if (k.endsWith('|' + city.id)) delete S.sieges[k];
   if (city.pop <= 0) {
     S.cities = S.cities.filter(x => x !== city);
     loseCityWonders(S, city);          // zerstört – oder bleibt stehen (Stonehenge)
-    log(S, 'fight', T('%s zerstört eine Stadt von %s.', civOf(p).n, civOf(loser).n));
+    log(S, 'fight', T('%s zerstört %s von %s.', civOf(p).n, cityName(city), civOf(loser).n));
   } else {
     const old = city.owner;
     city.owner = pi; city.cap = false; city.grown = 99;
     takeCityWonders(S, city, old, pi);  // Wunder samt dauerhafter Effekte wechseln den Besitzer
-    log(S, 'fight', T('%s erobert eine Stadt von %s (Bevölkerung %s).', civOf(p).n, civOf(loser).n, city.pop));
+    log(S, 'fight', T('%s erobert %s von %s (Bevölkerung %s).', civOf(p).n, cityName(city), civOf(loser).n, city.pop));
   }
   // Militärsieg: der einzige Sieg, der sofort und ohne Punktvergleich endet. Er schlägt
   // auch schon angemeldete Siege – wer die Hauptstadt nimmt, gewinnt auf der Stelle.

@@ -7,7 +7,7 @@
  *   node tests/i18n/english.test.js [http://localhost:3000]
  *
  * With English chosen, every screen the multiplayer layer adds is checked for German left
- * over: main menu and login bar, live lobby (hosting), the turn-based games list and form, the
+ * over: main menu and login bar, live lobby (hosting), the correspondence games list and form, the
  * player profile, the portal / login page and the account page with all admin tabs. The flag
  * buttons switch the menu texts both ways, and German stays German. A test admin is created and
  * removed again; the lobby is closed when the browser goes.
@@ -37,7 +37,7 @@ const sql = q => execFileSync('docker', ['exec', 'hochciv-db', 'psql', '-U', 'ho
 
 /* Visible German: umlauts / ß or common German words. Names the test itself chose and the
    German-only legal pages are not texts of ours. */
-const GERMAN = /[äöüÄÖÜß]|\b(und|oder|der|die|das|ein|eine|nicht|mit|für|Spiel|Spiele|Spieler|Runde|Anmelden|Abmelden|Konto|Beitreten|Zurück|Weiter|Warte|warte|Karte|Bitte|Du|Dein|deine|ist|wird|kein|keine|noch|Gast|Lade|Fehler|Passwort|Speichern|Löschen|Abbrechen|Einladen|Erstellen|Öffnen|Laufende|Rundenspiel|Rundenspiele|Mitspieler|Reiche|Menschen|Zufall|Eigene|Benutzername|Aktualisieren|Wartungsmodus|Spielhistorie|Profil|Nationen|gewertet|Gewertet)\b/;
+const GERMAN = /[äöüÄÖÜß]|\b(und|oder|der|die|das|ein|eine|nicht|mit|für|Spiel|Spiele|Spieler|Runde|Anmelden|Abmelden|Konto|Beitreten|Zurück|Weiter|Warte|warte|Karte|Bitte|Du|Dein|deine|ist|wird|kein|keine|noch|Gast|Lade|Fehler|Passwort|Speichern|Löschen|Abbrechen|Einladen|Erstellen|Öffnen|Laufende|Korrespondenzspiel|Korrespondenzspiele|Mitspieler|Reiche|Menschen|Zufall|Eigene|Benutzername|Aktualisieren|Wartungsmodus|Spielhistorie|Profil|Nationen|gewertet|Gewertet)\b/;
 async function germanLeft(page, scope) {
     return page.evaluate(([src, scope]) => {
         const re = new RegExp(src), out = new Set();
@@ -89,7 +89,7 @@ function makeAdmin() {
             auth: document.getElementById('mp-main-auth-container').textContent.replace(/\s+/g, ' ').trim(),
             footer: document.getElementById('mp-legal-footer').textContent.replace(/\s+/g, ' ').trim(),
         }));
-        ok(menu.live === 'Multiplayer' && !menu.async, 'menu: one multiplayer button (turn-based games inside)', menu.live);
+        ok(menu.live === 'Multiplayer' && !menu.async, 'menu: one multiplayer button (correspondence games inside)', menu.live);
         ok(/Guest/.test(menu.auth) && /Log in/.test(menu.auth), 'menu: login bar in English', menu.auth);
         ok(/Privacy policy \(German\)/.test(menu.footer) && /All rights reserved/.test(menu.footer), 'menu: legal footer says the texts are German', menu.footer);
         await clean(page, 'main menu: no German left', '#screen-menu');
@@ -133,7 +133,7 @@ function makeAdmin() {
             await clean(page, `lobby with ${sel.slice(8)} = ${val}`, '#ov-body');
         }
 
-        // ── logged in: turn-based games ──────────────────────────────────────────────────
+        // ── logged in: correspondence games ──────────────────────────────────────────────────
         const login = await ctx.request.post(BASE + '/api/auth/login', { data: { username: admin.name, password: PASSWORD } });
         ok(login.status() === 200, 'admin logs in');
         // the tab would reopen the hosted lobby after the reload (#279): forget it
@@ -142,16 +142,16 @@ function makeAdmin() {
         await page.waitForFunction(() => /Logged in as/.test(document.getElementById('mp-main-auth-container').textContent), null, { timeout: 15000 });
         await clean(page, 'main menu, logged in', '#screen-menu');
         await page.click('#mp-live-btn');
-        await page.waitForFunction(() => /New turn-based game/.test(document.getElementById('ov-body').textContent) && /E-mail/i.test(document.getElementById('ov-body').textContent), null, { timeout: 15000 });
+        await page.waitForFunction(() => /New correspondence game/.test(document.getElementById('ov-body').textContent) && /E-mail/i.test(document.getElementById('ov-body').textContent), null, { timeout: 15000 });
         await page.click('.mph-tab[data-tab="running"]');
-        await clean(page, 'multiplayer menu with turn-based games', '#ov-body');
+        await clean(page, 'multiplayer menu with correspondence games', '#ov-body');
         await page.evaluate(() => ASYNC.showCreate());
-        await clean(page, 'turn-based game form', '#ov-body');
+        await clean(page, 'correspondence game form', '#ov-body');
         for (const [sel, val] of [['#mpa-map', 'plaettchen'], ['#mpa-map', 'marathon'], ['#mpa-civmode', 'random'],
             ['#mpa-civmode', 'draft'], ['#mpa-order', 'pick'], ['#mpa-civmode', 'randomDraft'], ['#mpa-order', 'random']]) {
             await page.selectOption(sel, val);
             await page.waitForTimeout(400);
-            await clean(page, `turn-based form, ${sel.slice(5)} = ${val}`, '#ov-body');
+            await clean(page, `correspondence game form, ${sel.slice(5)} = ${val}`, '#ov-body');
         }
         // a server message comes back in English
         const msg = await page.evaluate(async () => { try { await ASYNC.api('/code/XXXXXX'); return ''; } catch (e) { return e.message; } });

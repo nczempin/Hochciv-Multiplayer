@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* prüft die Einzeldatei in jsdom: lädt, startet ein Spiel mit beiden Erweiterungen.
    Ausgabe (v102): grün eine Zeile („single  ok"), sonst die Fehler; alles mit --verbose. */
 const fs=require('fs'), {JSDOM}=require('jsdom');

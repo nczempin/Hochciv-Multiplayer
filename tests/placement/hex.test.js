@@ -2,7 +2,7 @@
  * The tile map's shapes in multiplayer (sockets/game.js, async/logic.js, mp.js) against the local
  * docker setup. Since game v111 four empires always play the 14 triangles with the start triangles
  * outside, two the 8 triangles; v107–v110 had that as an experimental entry (hexTiles), v99–v106
- * hexagons. The entry is gone; older Rundenspiele keep their stored hexTiles for their engine:
+ * hexagons. The entry is gone; older Korrespondenzspiele keep their stored hexTiles for their engine:
  *
  *   docker compose -f docker-compose.local.yml up -d --build
  *   npm i --no-save playwright-core
@@ -10,7 +10,7 @@
  *
  * Live: no experimental entry in the map picker, and a game of 2, 3, 4, 6 and 8 empires (one human,
  * the rest KI) places a triangle in three rotations and starts on its map – 14 triangles with four.
- * Rundenspiel: no experimental entry in the form, four empires on the tile map get the 14-triangle
+ * Korrespondenzspiel: no experimental entry in the form, four empires on the tile map get the 14-triangle
  * plan, and a fixed map ignores an old hexTiles option.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
@@ -91,7 +91,7 @@ async function rundenspiel(browser, errors, user, second, ids) {
     const ctx = await browser.newContext({ locale: 'de-DE' });
     await ctx.request.post(BASE + '/api/auth/login', { data: { username: user.name, password: PASSWORD } });
     const page = await ctx.newPage();
-    page.on('pageerror', e => errors.push(`Rundenspiel: ${e.message}`));
+    page.on('pageerror', e => errors.push(`Korrespondenzspiel: ${e.message}`));
     await page.goto(BASE + '/');
     await page.waitForFunction(() => typeof MP !== 'undefined' && typeof ASYNC !== 'undefined');
     await page.evaluate(() => MP.fetchUser());
@@ -110,19 +110,19 @@ async function rundenspiel(browser, errors, user, second, ids) {
 
     const r = await rest({ config: { mapKey: 'plaettchen', civMode: 'random', playerCount: 4, kiCount: 2, difficulty: 'leicht', isPublic: true } });
     const id = r.id || (r.game && r.game.id);
-    ok(!!id, 'Rundenspiel on the tile map created', JSON.stringify(r).slice(0, 200));
+    ok(!!id, 'Korrespondenzspiel on the tile map created', JSON.stringify(r).slice(0, 200));
     ids.push(id);
     const ctx2 = await browser.newContext({ locale: 'de-DE' });
     await ctx2.request.post(BASE + '/api/auth/login', { data: { username: second.name, password: PASSWORD } });
     const joined = await ctx2.request.post(`${BASE}/api/async/${id}/join`, { data: {} });
-    ok(joined.ok(), 'Rundenspiel: the second player joins', await joined.text());
+    ok(joined.ok(), 'Korrespondenzspiel: the second player joins', await joined.text());
     const plan = sql(`SELECT data->'pre'->'plan'->>'shapeKey' FROM async_games WHERE id = '${id}'`);
-    ok(plan === 'tri14', 'Rundenspiel: the 14-triangle plan for four empires', plan);
+    ok(plan === 'tri14', 'Korrespondenzspiel: the 14-triangle plan for four empires', plan);
 
     const fixed = await rest({ config: { mapKey: '0', hexTiles: true, civMode: 'random', playerCount: 2, kiCount: 0, difficulty: 'leicht' } });
     const fid = fixed.id || (fixed.game && fixed.game.id);
     if (fid) ids.push(fid);
-    ok(sql(`SELECT data->'config'->>'hexTiles' FROM async_games WHERE id = '${fid}'`) === 'false', 'Rundenspiel: a fixed map ignores the option');
+    ok(sql(`SELECT data->'config'->>'hexTiles' FROM async_games WHERE id = '${fid}'`) === 'false', 'Korrespondenzspiel: a fixed map ignores the option');
     await ctx.close();
 }
 

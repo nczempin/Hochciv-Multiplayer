@@ -134,7 +134,7 @@ router.get('/:userId', limit, async (req, res) => {
         mmr: user.mmr,
         gamesPlayed: user.gamesPlayed,
         wins,
-        played: count - soloGames,                    // multiplayer games (live, Rundenspiele)
+        played: count - soloGames,                    // multiplayer games (live, Korrespondenzspiele)
         solo: { games: soloGames, wins: soloWins },
         avatarUrl: user.avatarUrl,
         memberSince: user.createdAt,

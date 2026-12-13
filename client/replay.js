@@ -3,7 +3,7 @@
  * The frames (one game state per turn, utils/replay.js) come from GET /api/games/:id/replay;
  * each is shown with the game's own screens, read-only like a spectator (MP.spectator, see
  * mp.js), and a timeline steps through them. A match is opened in the game version it was
- * played with (/v88/ etc. for older ones, as Rundenspiele are).
+ * played with (/v88/ etc. for older ones, as Korrespondenzspiele are).
  *
  * A link can point to one turn (F24): ?replay=<id>&turn=<n> opens the replay at turn n (1-based,
  * as the timeline counts); *🔗 Dieser Zug* in the timeline shares it (share sheet on phones,
@@ -21,7 +21,8 @@ const REPLAY = {
     timer: null,
     SPEED_MS: 1200,
 
-    open: async function (id, turn) {
+    /** `make`: open the save dialog of a challenge at once (?challenge=1 – "Challenge erstellen", client/scenario.js). */
+    open: async function (id, turn, make) {
         let doc, meta = null;
         try {
             const res = await fetch(`/api/games/${encodeURIComponent(id)}/replay`);
@@ -36,7 +37,7 @@ const REPLAY = {
         // the version the match was played with (OLD_VERSIONS / APP_VERSION_HERE in mp.js)
         const here = OLD_VERSIONS.includes(APP_VERSION_HERE) ? APP_VERSION_HERE : null;
         const want = OLD_VERSIONS.includes(doc.version) ? doc.version : null;
-        if (here !== want) { location.href = (want ? '/' + want + '/' : '/') + '?replay=' + encodeURIComponent(id) + (turn ? '&turn=' + turn : ''); return; }
+        if (here !== want) { location.href = (want ? '/' + want + '/' : '/') + '?replay=' + encodeURIComponent(id) + (turn ? '&turn=' + turn : '') + (make ? '&challenge=1' : ''); return; }
 
         this.id = id;
         this.doc = doc;
@@ -51,8 +52,11 @@ const REPLAY = {
         if (cred) cred.textContent = '▶ ' + TX('Wiederholung');
         this.buildBar();
         // ?turn=n: that turn (1-based), within the replay
-        const k = Math.max(1, Math.min(doc.frames.length, parseInt(turn, 10) || 1)) - 1;
+        let k = Math.max(1, Math.min(doc.frames.length, parseInt(turn, 10) || 1)) - 1;
+        // a new challenge without a turn: the last one before the end
+        if (make && !turn) { k = doc.frames.length - 1; while (k > 0 && doc.frames[k].over) k--; }
         this.go(k, true);
+        if (make && typeof SCENARIO !== 'undefined' && SCENARIO.canSave()) SCENARIO.saveFromReplay();
     },
 
     /** Show frame k. */
@@ -198,7 +202,7 @@ const REPLAY = {
         if (wait) wait.textContent = TX('Wiederholung');
     },
 
-    /** End screen of a live game / Rundenspiel: watch this match again. */
+    /** End screen of a live game / Korrespondenzspiel: watch this match again. */
     addToEndScreen: function (record) {
         if (!record || !record.replay || MP.replay || $('mp-replay-btn') || !$('go-menu')) return;
         const box = document.createElement('div');

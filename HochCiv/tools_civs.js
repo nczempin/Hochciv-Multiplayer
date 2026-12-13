@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Schreibt js/civs.js aus data/civs.json.
 
    Warum der Umweg? Die App läuft auch als einzelne HTML-Datei von der Festplatte, und
@@ -27,6 +29,10 @@ civs.forEach((c, i) => {
   ['k', 'n', 'sym', 'color'].forEach(f => { if (!c[f]) fehler.push(`Reich ${i + 1}: ${f} fehlt`); });
   if (!/^[a-z]+$/.test(c.k || '')) fehler.push(`Reich ${i + 1}: k nur Kleinbuchstaben`);
   if (schluessel.has(c.k)) fehler.push(`Schlüssel ${c.k} doppelt`);
+  // Stadtnamen (v115): eine bis zehn, keiner leer, keiner doppelt
+  const st = c.staedte;
+  if (!Array.isArray(st) || st.length < 1 || st.length > 10 || st.some(n => typeof n !== 'string' || !n.trim()) ||
+    new Set(st).size !== st.length) fehler.push(`${c.k}: staedte braucht ein bis zehn verschiedene Namen`);
   schluessel.add(c.k);
   if (!/^#[0-9a-f]{6}$/i.test(c.color || '')) fehler.push(`${c.k}: color ist kein #rrggbb`);
   // Experimentelle Reiche (v111, `exp`) dürfen eine bis drei Fähigkeiten haben, die übrigen genau drei
@@ -49,6 +55,8 @@ if (fehler.length) {
 
 const j = x => JSON.stringify(x);
 const zeilen = [];
+zeilen.push('// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0');
+zeilen.push('// Required Notice: Copyright 2026 Thomas Pantle');
 zeilen.push('/* Zivilisationen – ERZEUGT aus data/civs.json, nicht von Hand ändern.');
 zeilen.push('   Neues Reich oder Änderung: data/civs.json bearbeiten, dann `node tools_civs.js`.');
 zeilen.push('   Die Reihenfolge hier ist die Anzeigereihenfolge; ORDER unten ist die Zugfolge.');
@@ -90,6 +98,13 @@ zeilen.push(`const ORDER = ${j(zugfolge.map(c => c.k))};`);
 zeilen.push('/* Barbaren: neutrale Fraktion, entsteht nur durch das Ereignis „Barbareninvasion". */');
 const b = roh.barbaren;
 zeilen.push(`const BARB_CIV = { k: ${j(b.k)}, n: ${j(b.n)}, sym: ${j(b.sym)}, color: ${j(b.color)}, ability: '' };`);
+/* Stadtnamen (v115): je Reich die Liste in deutscher Form, Reihenfolge der Gründung. Englisch steht
+   in js/i18n.js (DATA_EN.staedte); welche gilt, entscheidet cityName in js/engine.js. */
+zeilen.push('/* Stadtnamen (v115) in deutscher Form, in der Reihenfolge der Gründung – die ersten zehn aus');
+zeilen.push('   Civilization IV. Englisch: DATA_EN.staedte in js/i18n.js. Vergeben: nextCityName (js/engine.js). */');
+zeilen.push('const CITY_NAMES = {');
+civs.concat([b]).forEach(c => zeilen.push(`  ${c.k}: ${j(c.staedte || [])},`));
+zeilen.push('};');
 zeilen.push('');
 fs.writeFileSync(ziel, zeilen.join('\n'));
 console.log(`js/civs.js geschrieben: ${civs.length} Reiche · Anzeige ${civs.map(c => c.k).join(', ')}` +

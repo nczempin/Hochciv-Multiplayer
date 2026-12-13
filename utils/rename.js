@@ -1,7 +1,7 @@
 /**
  * Account deletion: a player's name out of a game state – in every text of it: the player's
  * name, the log ("Kampf um Xs Stadt"), the result ("Hauptstadt von X erobert"), … Used for the
- * running Rundenspiel (async/logic.js removeUser) and its replay frames (utils/replay.js).
+ * running Korrespondenzspiel (async/logic.js removeUser) and its replay frames (utils/replay.js).
  */
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 

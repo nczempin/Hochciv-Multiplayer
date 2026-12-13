@@ -60,7 +60,7 @@ for (const name of ['logHtml', 'logSince']) {
 
 // ── Monkey Patch saveGame(): the local single-player save is not ours ──────────
 // The game saves S as its local game ('hochciv.save') on every redraw. A multiplayer game (live,
-// Rundenspiel, watching, replay) would overwrite the player's own local game with it – and
+// Korrespondenzspiel, watching, replay) would overwrite the player's own local game with it – and
 // "Weiterspielen" in the menu would then open the multiplayer state as a local game.
 const originalSaveGame = window.saveGame;
 if (originalSaveGame) {
@@ -196,7 +196,7 @@ if (originalDraftChoose) {
 // always the own empire, also during other players' turns (e.g. the tech tree).
 // Spectators (playerIndex -1) see the screens of the player on turn, as in a local game.
 if (typeof viewerHook !== 'undefined') viewerHook = () => (MP.active && Number.isInteger(MP.playerIndex) && MP.playerIndex >= 0 ? MP.playerIndex : null);
-// A game without that (v83, only for Rundenspiele started on it) would show the tree of the
+// A game without that (v83, only for Korrespondenzspiele started on it) would show the tree of the
 // player on turn – there "Forschen" stays blocked while it is not your turn (CSS below).
 else document.documentElement.classList.add('mp-no-viewer');
 

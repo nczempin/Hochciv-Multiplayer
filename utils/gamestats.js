@@ -6,7 +6,7 @@
  *
  *   aggregate(rows, { seats: 'humans' | 'bots' | 'players' | 'ki' | 'all', n: 'all' | '2' … | '5+', mode, ver, user }, detail)
  *
- * `origin` (F28): 'all' (default), 'online' – live games and Rundenspiele –, or 'solo' – the
+ * `origin` (F28): 'all' (default), 'online' – live games and Korrespondenzspiele –, or 'solo' – the
  * single-player games of logged-in players (utils/solo.js). Works with every other filter.
  *
  * `user` (an account id, F23): only that account's seats count, whatever `seats` says, and only

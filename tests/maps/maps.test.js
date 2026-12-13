@@ -11,7 +11,7 @@
  *   · B marks a favorite in the browser (★), the count and the Favoriten tab follow, twice is once;
  *   · the detail view: "Zu meinen Karten" (counted as played), "Als Vorlage im Editor öffnen";
  *   · the lobby: favorites in the host's map menu, the browser in pick mode ("Wählen");
- *   · the Rundenspiel form: a map from the browser lands in "Meine Karten" and is the form's map;
+ *   · the Korrespondenzspiel form: a map from the browser lands in "Meine Karten" and is the form's map;
  *   · reporting a map (once, not the own), the admin sees it with a picture on the admin page and
  *     takes the map out of the browser from there;
  *   · entry points: main menu, multiplayer menu, editor, "Meine Karten"; the browser on a phone;
@@ -216,7 +216,7 @@ async function run(browser, [ua, ub, uc]) {
     await b.waitForFunction(() => typeof MAPBROWSER !== 'undefined');
     await b.evaluate(() => MP.fetchUser());
 
-    // ── Rundenspiel form: a browsed map goes into "Meine Karten" ──
+    // ── Korrespondenzspiel form: a browsed map goes into "Meine Karten" ──
     await b.evaluate(() => { ASYNC.form = null; return ASYNC.showCreate(); });
     await b.waitForSelector('#mpa-map');
     await b.selectOption('#mpa-map', 'eigene');
@@ -225,7 +225,7 @@ async function run(browser, [ua, ub, uc]) {
     await search(b, 'Alpha ' + TAG);
     await b.click('#mb-grid .mb-use');
     await b.waitForFunction(tag => ASYNC.form.customName === 'Alpha ' + tag && myMaps.some(m => m.name === 'Alpha ' + tag), TAG);
-    ok(await b.$eval('#mpa-custom', s => s.value) === 'Alpha ' + TAG, 'Rundenspiel: the browsed map is the form\'s map');
+    ok(await b.$eval('#mpa-custom', s => s.value) === 'Alpha ' + TAG, 'Korrespondenzspiel: the browsed map is the form\'s map');
     await b.evaluate(() => closeModal());
 
     // ── report ──

@@ -2,7 +2,7 @@
 
 # Push notifications (Android app)
 
-Rundenspiele notifications (invitation, your turn, reminder, takeover, finished) also go to the Android app as push messages, next to the e-mail. It's a second channel in `utils/notify.js` (sent by `utils/push.js` through the Firebase Cloud Messaging HTTP v1 API); the game code doesn't change.
+Korrespondenzspiele notifications (invitation, your turn, reminder, takeover, finished) also go to the Android app as push messages, next to the e-mail. It's a second channel in `utils/notify.js` (sent by `utils/push.js` through the Firebase Cloud Messaging HTTP v1 API); the game code doesn't change.
 
 ## Setup
 
@@ -15,7 +15,7 @@ Without it, push is off and nothing else changes. With it, the log shows `[Push]
 ## Devices and players
 
 * **Devices:** the app registers its FCM token with `POST /api/push/token` after login and removes it on logout (`DELETE /api/push/token`). A phone belongs to one account at a time; another account takes it over once the login that registered it has ended (logout or expiry) – before that the server answers `409` (the device keeps a SHA-256 of that session id, [Security](../reference/security.md#push-devices)). Tokens Firebase rejects (app uninstalled) are deleted, as are those of deleted accounts.
-* **Players** switch push on or off in the Rundenspiele list (*Push-Nachricht, wenn ich am Zug bin*, shown only in the app; `POST /api/push/notify`). Android's own notification settings work as well. E-mail notifications are switched separately (`POST /api/async/notify`).
+* **Players** switch push on or off in the Korrespondenzspiele list (*Push-Nachricht, wenn ich am Zug bin*, shown only in the app; `POST /api/push/notify`). Android's own notification settings work as well. E-mail notifications are switched separately (`POST /api/async/notify`).
 
 ## Tests
 

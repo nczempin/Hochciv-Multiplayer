@@ -14,7 +14,7 @@ Documentation of the Hochciv multiplayer server. Start with **[How it works](ove
 | Page | What's in it |
 |---|---|
 | [Writing your own bot](bots/writing-a-bot.md) | Step by step: bot account and token, login, finding games, playing turns, a complete example |
-| [Bot accounts](reference/bot-accounts.md) | The rules: owners, limits, bans, player-bots in lobbies, Rundenspiele and matchmaking |
+| [Bot accounts](reference/bot-accounts.md) | The rules: owners, limits, bans, player-bots in lobbies, Korrespondenzspiele and matchmaking |
 
 ## Running a server
 
@@ -47,11 +47,11 @@ Documentation of the Hochciv multiplayer server. Start with **[How it works](ove
 |---|---|
 | [Architecture](reference/architecture.md) | Map of the code: every folder and the important files |
 | [REST API](reference/rest-api.md) | All HTTP endpoints with their access rules |
-| [Socket.IO events](reference/socket-events.md) | Live games, Rundenspiele and matchmaking over WebSockets |
+| [Socket.IO events](reference/socket-events.md) | Live games, Korrespondenzspiele and matchmaking over WebSockets |
 | [Database](reference/database.md) | Tables (Sequelize models) and what they hold |
-| [Rundenspiele](reference/rundenspiele.md) | Lifecycle, timeouts, KI takeover of asynchronous games |
+| [Korrespondenzspiele](reference/korrespondenzspiele.md) | Lifecycle, timeouts, KI takeover of asynchronous games |
 | [Points and MMR](reference/ranking.md) | End-of-game points, the MMR formula, penalties |
-| [Bot accounts](reference/bot-accounts.md) | Accounts for programs, their owners and tokens; player-bots in lobbies, Rundenspiele and matchmaking |
+| [Bot accounts](reference/bot-accounts.md) | Accounts for programs, their owners and tokens; player-bots in lobbies, Korrespondenzspiele and matchmaking |
 | [Security](reference/security.md) | Origin check, second factor, rate limits, bans |
 
 ## Other documents

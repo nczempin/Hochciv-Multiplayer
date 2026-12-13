@@ -1,8 +1,8 @@
 const { DataTypes } = require('sequelize');
 
 /**
- * One turn of a Rundenspiel that is still running (utils/replay.js): the game state after the
- * turn, Brotli-compressed. Rundenspiele run for days and survive restarts, so their frames wait
+ * One turn of a Korrespondenzspiel that is still running (utils/replay.js): the game state after the
+ * turn, Brotli-compressed. Korrespondenzspiele run for days and survive restarts, so their frames wait
  * here; at the end they become one Replay and are deleted. `gameKey` is the AsyncGame.
  */
 module.exports = (sequelize) => {

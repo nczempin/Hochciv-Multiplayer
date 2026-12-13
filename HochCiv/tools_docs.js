@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Zahlen in UEBERGABE.md nachziehen: Zeilenzahlen der Dateitabelle, Zahl der Assertions
    und Smoke-Schritte, Zahl der Dateien im Paket.
 

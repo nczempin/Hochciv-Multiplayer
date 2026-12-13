@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/map.js – Die Karte: Gelände, Städte, Armeen, Ringe, Flüsse, Antippen.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -65,6 +67,41 @@ function wonderMarks(g, S2, ct, x, y) {
       fill: '#8a6f2f', 'font-weight': 700, 'pointer-events': 'none'
     });
     t.textContent = w.lvl; g.appendChild(t);
+  });
+}
+/* Stadtname (v115, Anweisung des Autors): über der Scheibe, dunkel mit hellem Rand – lesbar auf
+   jedem Gelände, wie die Armeesymbole. Ein Element: der Rand liegt unter der Schrift (paint-order). */
+function cityNameMark(g, ct, x, y) {
+  const t = svgEl('text', {
+    x, y: y - 19, 'text-anchor': 'middle', 'font-size': 10.5, 'font-weight': 600,
+    fill: '#2a2721', stroke: '#f7f1e0', 'stroke-width': 3, 'stroke-linejoin': 'round',
+    'paint-order': 'stroke', 'pointer-events': 'none', 'data-name': ct.id,
+  });
+  t.textContent = cityName(ct); g.appendChild(t);
+}
+/* Belagerung (v115, Anweisung des Autors): eine kleine Plakette in der Farbe des Angreifers mit
+   gekreuzten Schwertern, rechts oben an der Stadtscheibe – ohne Schrift. Belagert heißt: ein Reich
+   hat den ersten Kampf gewonnen (S.sieges, Zähler 1), sein nächster Sieg nimmt die Stadt; ebenso
+   Barbaren nach ihrem ersten Treffer (S.barbs). Mehrere Angreifer: die nächste Plakette links oben,
+   dann rechts unten. */
+const SIEGE_SPOTS = [[17, -7], [-17, -7], [17, 10]];
+function siegeAttackers(S2, ct) {
+  const out = [];
+  S2.players.forEach((p, i) => { if (i !== ct.owner && (S2.sieges[i + '|' + ct.id] || 0) >= 1) out.push(civOf(p).color); });
+  if ((S2.barbs || []).some(f => f.cityId === ct.id && f.owner === ct.owner && f.hits >= 1)) out.push(BARB_CIV.color);
+  return out;
+}
+function siegeMarks(g, S2, ct, x, y) {
+  siegeAttackers(S2, ct).slice(0, SIEGE_SPOTS.length).forEach((col, i) => {
+    const cx = x + SIEGE_SPOTS[i][0], cy = y + SIEGE_SPOTS[i][1];
+    const m = svgEl('g', { 'pointer-events': 'none', 'data-siege': ct.id, transform: `translate(${cx},${cy})` });
+    m.appendChild(svgEl('circle', { r: 8.5, fill: col, stroke: '#f7f1e0', 'stroke-width': 1.8 }));
+    // zwei Klingen über Kreuz, je mit Parierstange
+    m.appendChild(svgEl('path', {
+      d: 'M-4.1,4.1 L4.4,-4.4 M4.1,4.1 L-4.4,-4.4 M-5.3,1.6 L-1.6,5.3 M5.3,1.6 L1.6,5.3',
+      stroke: '#fff', 'stroke-width': 1.7, 'stroke-linecap': 'round', fill: 'none',
+    }));
+    g.appendChild(m);
   });
 }
 /* Freistehende Wunder (Stonehenge-Ruinen ohne Stadt) */
@@ -431,7 +468,11 @@ function drawMap(svg, map, opts) {
       });
       t.textContent = n; world.appendChild(t);
       wonderMarks(world, S2, ct, x, y);
+      siegeMarks(world, S2, ct, x, y);
     });
+    // 6a Stadtnamen (v115) – über Städten und Armeen, abschaltbar im Spielmenü
+    if (opts.names !== false && typeof prefs === 'object' && prefs.names !== false)
+      S2.cities.forEach(ct => { const [x, y] = hexCenter(ct.r, ct.c, HEX); cityNameMark(world, ct, x, y); });
   } else if (map.capitals) {
     // Ohne Spielstand: Legephase. Erlaubte Felder werden genauso markiert wie im Spiel
     // die erreichbaren, nur eben vor den Hauptstädten gezeichnet.

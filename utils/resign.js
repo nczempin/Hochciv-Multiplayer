@@ -1,5 +1,5 @@
 /**
- * Resigning (F16) – shared by live games (sockets/game.js) and Rundenspiele (async/logic.js).
+ * Resigning (F16) – shared by live games (sockets/game.js) and Korrespondenzspiele (async/logic.js).
  *
  * The seat of a player who resigns goes to the KI for the rest of the game. Two cases end the
  * game right away instead:
@@ -8,7 +8,7 @@
  *    would otherwise run on with nobody watching).
  */
 
-/** A resign in a ranked game costs as much as the KI takeover of a Rundenspiel (async/logic.js). */
+/** A resign in a ranked game costs as much as the KI takeover of a Korrespondenzspiel (async/logic.js). */
 const { MMR_PENALTY } = require('../config');
 
 const LOG_TEXT = '%s gibt auf – die KI spielt das Reich weiter.';
@@ -40,7 +40,7 @@ function endAfterResign(E, S, humans, startedWithKi) {
     return null;
 }
 
-/** A line in the game log, so everyone sees who resigned (also later, in a Rundenspiel). */
+/** A line in the game log, so everyone sees who resigned (also later, in a Korrespondenzspiel). */
 function logResign(E, S, name) {
     if (typeof E.log === 'function') E.log(S, 'head', LOG_TEXT.replace('%s', name));
 }

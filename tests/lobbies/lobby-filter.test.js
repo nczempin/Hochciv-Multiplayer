@@ -6,7 +6,7 @@
  *   npm i --no-save playwright-core
  *   node tests/lobbies/lobby-filter.test.js [http://localhost:3000]
  *
- * Three public live lobbies with different settings and one public Rundenspiel, a logged-in
+ * Three public live lobbies with different settings and one public Korrespondenzspiel, a logged-in
  * player looks at "Offene Spiele":
  *   · /api/public-sessions carries every lobby setting;
  *   · each filter (kind, map, empires, KI seats, KI level, nations, events, wonders, ranked,
@@ -14,7 +14,7 @@
  *   · the rows show the settings; the filter count, "x von y", the empty hint and "Zurücksetzen";
  *   · the filters stay after reopening the menu; the panel fits a phone.
  *
- * Test accounts and the Rundenspiel are deleted afterwards; the lobbies go with the browser.
+ * Test accounts and the Korrespondenzspiel are deleted afterwards; the lobbies go with the browser.
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if it is
  * not found.
  */
@@ -96,14 +96,14 @@ async function run(browser, [host, viewer], rsIds) {
     ok(lb && lb.empires === 2 && lb.kiCount === 0 && lb.ranked && lb.mapKey === '0' && lb.playersCount === 2 && lb.maxPlayers === 2, 'API: lobby b, full', JSON.stringify(lb));
     ok(lc && lc.mapKey === 'random' && lc.eventMode === 'easy' && lc.kiCount === 2 && !lc.wonders && lc.turnTime === 0, 'API: lobby c', JSON.stringify(lc));
 
-    // ── one public Rundenspiel ─────────────────────────────────────────────────────────────
+    // ── one public Korrespondenzspiel ─────────────────────────────────────────────────────────────
     const hctx = await browser.newContext();
     await hctx.request.post(BASE + '/api/auth/login', { data: { username: host.name, password: PASSWORD } });
     const hpage = await pageOf(hctx, 'rs host');
     const rs = await rest(hpage, '/api/async', { config: { mapKey: '0', civMode: 'random', playerCount: 3, kiCount: 1, wonders: true, difficulty: 'mittel', isPublic: true } });
     const rsId = rs.id || (rs.game && rs.game.id);
     if (rsId) rsIds.push(rsId);
-    ok(!!rsId, 'Rundenspiel created', JSON.stringify(rs).slice(0, 200));
+    ok(!!rsId, 'Korrespondenzspiel created', JSON.stringify(rs).slice(0, 200));
 
     // ── the viewer's menu ──────────────────────────────────────────────────────────────────
     const vctx = await browser.newContext({ locale: 'de-DE', viewport: { width: 1100, height: 900 } });
@@ -126,7 +126,7 @@ async function run(browser, [host, viewer], rsIds) {
     ok(/3 Reiche \(1 KI, Schwer\)/.test(rowA) && /Zufallsnationen/.test(rowA) && /Ereignisse: hart/.test(rowA) && /Weltwunder/.test(rowA) && /2 Min\. pro Zug/.test(rowA),
         'row: a live lobby shows its settings', rowA);
     const rowRs = await page.evaluate(n => [...document.querySelectorAll('#mph-open .mpa-row')].find(r => r.textContent.includes(n)).textContent.replace(/\s+/g, ' '), host.name);
-    ok(/Originalkarte/.test(rowRs) && /3 Reiche \(1 KI, Mittel\)/.test(rowRs) && /Zufallsnationen/.test(rowRs) && /Weltwunder/.test(rowRs), 'row: an open Rundenspiel too', rowRs);
+    ok(/Originalkarte/.test(rowRs) && /3 Reiche \(1 KI, Mittel\)/.test(rowRs) && /Zufallsnationen/.test(rowRs) && /Weltwunder/.test(rowRs), 'row: an open Korrespondenzspiel too', rowRs);
 
     ok(await page.isHidden('#mph-f-grid'), 'filters folded away at first');
     await page.click('.mph-f-toggle');
@@ -175,7 +175,7 @@ async function run(browser, [host, viewer], rsIds) {
     await page.fill('#mph-f-q', `LF${TAG}c`);
     ok(await shown() === 'c', 'search: host name', await shown());
     await page.fill('#mph-f-q', host.name);
-    ok(await shown() === 'rs', 'search: a player of the Rundenspiel', await shown());
+    ok(await shown() === 'rs', 'search: a player of the Korrespondenzspiel', await shown());
     await page.fill('#mph-f-q', 'plättchen');
     ok((await shown()).split(',').includes('c') && !(await shown()).includes('a'), 'search: map name', await shown());
 

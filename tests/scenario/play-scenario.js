@@ -82,7 +82,7 @@ async function playOut(user, id, maxMs = 120000) {
     ok(st1.asyncId, 'start: an attempt', JSON.stringify(st1));
     let g = await AsyncGame.findByPk(st1.asyncId);
     const sc = g.data.config.scenario;
-    ok(sc && sc.id === sc1 && sc.idx === seat && sc.startRound === startRound && g.state.round === startRound, 'attempt: a Rundenspiel from the challenge\'s round', JSON.stringify(sc));
+    ok(sc && sc.id === sc1 && sc.idx === seat && sc.startRound === startRound && g.state.round === startRound, 'attempt: a Korrespondenzspiel from the challenge\'s round', JSON.stringify(sc));
     const mine = g.data.seats.find(s => s.userId === B.id);
     ok(mine && mine.kind === 'human' && g.data.seats.filter(s => s.kind === 'ki').length === g.data.seats.length - 1 && g.state.players[seat].name === B.username, 'attempt: B plays the empire, KI the others');
     ok(g.state.fixedDice === row.seed && g.state.seed !== row.seed, 'attempt: the challenge\'s fixed dice, its own seed');

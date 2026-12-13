@@ -2,7 +2,7 @@
 
 # Socket.IO events
 
-One Socket.IO connection per browser tab carries live games, the open Rundenspiel and matchmaking. Connections must pass the [origin check](security.md#origin-check). Every handler takes an object payload and answers through the acknowledgement callback with `{ ok: true, … }` or an error `{ code, error, args? }`: `code` a fixed name (`game_not_found`, `not_your_turn`, …), `error` its German text with the placeholders filled from `args` (all codes and texts: `client/errors.js`; `rule` is a refusal of the game engine in its own words, the text in `args[0]`); a handler error never takes the server down. Every event passes a rate limit per connection (`utils/socket-limit.js`: game moves 30 a second, 100 at once; other events 10 a second, 40 at once): over it the event is not handled and the acknowledgement is `{ code: 'rate_limited', error: 'Zu viele Anfragen – warte einen Moment.' }`; a connection that keeps flooding is disconnected ([Security](security.md#limits)). On top of that each account has [limits per account](security.md#limits) (`utils/account-limits.js`): moves (`async:action`, `async:place`, `async:draft`, `async:civdraft`) per account and per game, a bot's other `async:*` events and its chat (`async:chat`, `chat:send`). Over them an event is first held back for up to 2 seconds, then refused with the acknowledgement `{ code, error, retryAfter }` – `code` is `rate_limited`, `engine_budget` (a bot's engine time is spent) or `suspended`; wait `retryAfter` seconds. A new socket of an account with too many sockets (3 for a bot, 5 for a person) or of a suspended bot gets the event `limit` (`{ code: 'too_many_sockets' | 'suspended', error, retryAfter }`) and is closed; when a bot is suspended, its open sockets are closed too.
+One Socket.IO connection per browser tab carries live games, the open Korrespondenzspiel and matchmaking. Connections must pass the [origin check](security.md#origin-check). Every handler takes an object payload and answers through the acknowledgement callback with `{ ok: true, … }` or an error `{ code, error, args? }`: `code` a fixed name (`game_not_found`, `not_your_turn`, …), `error` its German text with the placeholders filled from `args` (all codes and texts: `client/errors.js`; `rule` is a refusal of the game engine in its own words, the text in `args[0]`); a handler error never takes the server down. Every event passes a rate limit per connection (`utils/socket-limit.js`: game moves 30 a second, 100 at once; other events 10 a second, 40 at once): over it the event is not handled and the acknowledgement is `{ code: 'rate_limited', error: 'Zu viele Anfragen – warte einen Moment.' }`; a connection that keeps flooding is disconnected ([Security](security.md#limits)). On top of that each account has [limits per account](security.md#limits) (`utils/account-limits.js`): moves (`async:action`, `async:place`, `async:draft`, `async:civdraft`) per account and per game, a bot's other `async:*` events and its chat (`async:chat`, `chat:send`). Over them an event is first held back for up to 2 seconds, then refused with the acknowledgement `{ code, error, retryAfter }` – `code` is `rate_limited`, `engine_budget` (a bot's engine time is spent) or `suspended`; wait `retryAfter` seconds. A new socket of an account with too many sockets (3 for a bot, 5 for a person) or of a suspended bot gets the event `limit` (`{ code: 'too_many_sockets' | 'suspended', error, retryAfter }`) and is closed; when a bot is suspended, its open sockets are closed too.
 
 The server is authoritative: the client sends intentions (`action`), the server applies them with the game engine and sends the new state to everyone. Each player gets their own view of the state (`engine.stateForPlayer`).
 
@@ -31,10 +31,10 @@ Handled by `sockets/game.js` and its areas in `sockets/live/`. A live game is a 
 | `session:rematch` | – | host | Back to the lobby after the game |
 | `state:request` | – | player or spectator | The full state again, as `state:update` with `resync: true` (no `summary`, no `scenes`) – for a client whose last `rev` differs from the heartbeat `state:rev`. At most once in 2 s per socket |
 | `turn:reclaim` | – | player | *Ich bin zurück*: take the seat back from the KI after missed turns |
-| `game:trend` | – | player, spectator | The statistics so far for the player report (`client/report.js`): `{ trend }`, only points, cities, population, techs, armies, wonders and key moments (`utils/stats.js` `trend`, no income); a finished game answers with its full statistics. Rundenspiele have `trend` in their view while they run |
+| `game:trend` | – | player, spectator | The statistics so far for the player report (`client/report.js`): `{ trend }`, only points, cities, population, techs, armies, wonders and key moments (`utils/stats.js` `trend`, no income); a finished game answers with its full statistics. Korrespondenzspiele have `trend` in their view while they run |
 | `game:resign` | – | player | Resign: the KI plays the seat to the end; may end the game ([Resign](#resign)) |
 | `game:pause` | `{ pause }` | host | Pause / resume a running game: moves are refused (`Das Spiel ist pausiert.`), the turn timer stands still; everybody gets `game:paused`, and `state:update` / `game:start` carry `paused` (`{ by, at }` or null) and `turn.paused` |
-| `game:toAsync` | `{ turnDays }` (1 / 3 / 7, default 3) | host with an account | Continue the game as a Rundenspiel (`async/service.js` fromLive): same state, statistics, chat and replay frames; accounts keep their seats, the KI takes the guests' empires (and those of players who resigned; in ranked games they get their resign penalty now). In a converted ranked game a missed deadline costs no MMR. Refused while a KI turn is being played. Ack `{ ok, asyncId }`; everybody gets `game:toAsync`, then the live session is removed |
+| `game:toAsync` | `{ turnDays }` (1 / 3 / 7, default 3) | host with an account | Continue the game as a Korrespondenzspiel (`async/service.js` fromLive): same state, statistics, chat and replay frames; accounts keep their seats, the KI takes the guests' empires (and those of players who resigned; in ranked games they get their resign penalty now). In a converted ranked game a missed deadline costs no MMR. Refused while a KI turn is being played. Ack `{ ok, asyncId }`; everybody gets `game:toAsync`, then the live session is removed |
 
 ### Server → client
 
@@ -56,7 +56,7 @@ Handled by `sockets/game.js` and its areas in `sockets/live/`. A live game is a 
 | `turn:timeout` | Your turn ran out; `{ afk }` when the KI keeps the seat |
 | `game:resigned` | `{ index, name }`: a player resigned (the player list follows with `resigned: true`) |
 | `game:paused` | `{ paused }`: the host paused (`{ by, at }`) or resumed (null) the game |
-| `game:toAsync` | `{ asyncId, by, guests }`: the game goes on as that Rundenspiel – players with an account open it (`/?async=<id>`) |
+| `game:toAsync` | `{ asyncId, by, guests }`: the game goes on as that Korrespondenzspiel – players with an account open it (`/?async=<id>`) |
 | `chat:history` | `{ list, guest, mute }` – the chat so far, on connect |
 | `chat:msg` | A new chat message or ping |
 | `game:over` | The result |
@@ -65,9 +65,9 @@ Handled by `sockets/game.js` and its areas in `sockets/live/`. A live game is a 
 | `session:rematch` | The host started a rematch: back to the lobby. With `code` and `error` (as an error): the start failed during the tile placement or the Marathon draft, the lobby is back as before the start |
 | `sys:message` | Admin broadcast |
 
-## Rundenspiele
+## Korrespondenzspiele
 
-Handled by `sockets/async.js`; login required. A client has one Rundenspiel open at a time. The list, creating and joining go over REST ([REST API](rest-api.md#rundenspiele--apiasync-login)).
+Handled by `sockets/async.js`; login required. A client has one Korrespondenzspiel open at a time. The list, creating and joining go over REST ([REST API](rest-api.md#korrespondenzspiele--apiasync-login)).
 
 | Event | Direction | Payload | Purpose |
 |---|---|---|---|
@@ -103,7 +103,7 @@ Rules (MMR window, group sizes, waits): [Features → Ranking](../overview/featu
 
 ## Resign
 
-A player who resigns (live `game:resign`, Rundenspiel `async:resign`) gives the seat to the KI (level *mittel*, ranked *schwer*) for the rest of the game, and the game log says so. Two cases end the game at once (`utils/resign.js`, `S.over.resign = true`): the game began without KI seats and one human is left (that human wins), or nobody human is left (the most points win). A resigned player is out of the rating like a Rundenspiel seat taken over by the KI: the match record has `resigned`, `replaced`, `replacedUserId`, and in ranked games `penalty: -15`.
+A player who resigns (live `game:resign`, Korrespondenzspiel `async:resign`) gives the seat to the KI (level *mittel*, ranked *schwer*) for the rest of the game, and the game log says so. Two cases end the game at once (`utils/resign.js`, `S.over.resign = true`): the game began without KI seats and one human is left (that human wins), or nobody human is left (the most points win). A resigned player is out of the rating like a Korrespondenzspiel seat taken over by the KI: the match record has `resigned`, `replaced`, `replacedUserId`, and in ranked games `penalty: -15`.
 
 ## Friends
 

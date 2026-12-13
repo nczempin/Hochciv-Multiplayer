@@ -1,5 +1,5 @@
 /**
- * Random nations in Rundenspiele are dealt at the start (F32: async/logic.js dealRandom). Runs
+ * Random nations in Korrespondenzspiele are dealt at the start (F32: async/logic.js dealRandom). Runs
  * without the docker setup:
  *
  *   node tests/random/deal.test.js

@@ -378,7 +378,7 @@ if (originalSwitchLang) {
     };
 }
 
-// ?async=<id> links from e-mails; Rundenspiele are in the multiplayer menu (MP.showLobby)
+// ?async=<id> links from e-mails; Korrespondenzspiele are in the multiplayer menu (MP.showLobby)
 window.addEventListener('DOMContentLoaded', () => {
     const mNew = $('m-new');
     // Menu button "Statistiken": win rates over all matches (client/gamestats.js)
@@ -409,7 +409,7 @@ window.addEventListener('DOMContentLoaded', () => {
         ASYNC.close(); show('screen-menu'); ASYNC.showList('running');
     });
     // In-game menu (☰) of a multiplayer game: "Zurück zum Hauptmenü" instead of "Spiel beenden"
-    // (which would wipe the local single-player save). A Rundenspiel goes on without us, a live
+    // (which would wipe the local single-player save). A Korrespondenzspiel goes on without us, a live
     // game, a watched game or a replay is left. Deferred so ui.js has built the modal.
     const gMenu = $('g-menu');
     if (gMenu) gMenu.addEventListener('click', () => setTimeout(() => {
@@ -441,7 +441,7 @@ window.addEventListener('DOMContentLoaded', () => {
             snd.onclick = () => { ALERTS.setSound(!ALERTS.soundOn()); label(); };
             quit.parentNode.insertBefore(snd, quit);
         }
-        // the host of a live game: pause, continue as a Rundenspiel (client/pause.js)
+        // the host of a live game: pause, continue as a Korrespondenzspiel (client/pause.js)
         if (typeof PAUSE !== 'undefined') PAUSE.menu(quit.parentNode, quit);
         quit.remove();
     }, 0));
@@ -463,7 +463,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 failed: TX('Anmeldung abgebrochen oder abgelehnt.'),
                 taken: TX('Dieses Google-/Discord-Konto ist bereits mit einem anderen Hochciv-Konto verknüpft.'),
                 banned: TX('Dieses Konto ist gesperrt.'),
-                merge_async: TX('Dein Discord-Konto hat noch laufende Rundenspiele. Beende sie zuerst und verknüpfe danach erneut.'),
+                merge_async: TX('Dein Discord-Konto hat noch laufende Korrespondenzspiele. Beende sie zuerst und verknüpfe danach erneut.'),
                 state: TX('Die Anmeldung ist abgelaufen. Bitte starte sie erneut.'),
                 reauth: TX('Bitte bestätige zuerst auf der Kontoseite deine Identität und verknüpfe danach erneut.'),
                 error: TX('Bei der Anmeldung ist ein Fehler aufgetreten. Bitte versuche es erneut.'),
@@ -482,7 +482,7 @@ window.addEventListener('DOMContentLoaded', () => {
             MP.openInvite(join, params.get('pw'));
         } else if (replay && typeof REPLAY !== 'undefined') {
             history.replaceState(null, '', location.pathname);
-            REPLAY.open(replay, params.get('turn'));
+            REPLAY.open(replay, params.get('turn'), params.get('challenge') === '1');
         } else if (id) {
             history.replaceState(null, '', location.pathname);
             ASYNC.open(id);
@@ -490,7 +490,7 @@ window.addEventListener('DOMContentLoaded', () => {
             history.replaceState(null, '', location.pathname);
             SCENARIO.open(scenario);              // a shared challenge (client/scenario.js)
         } else if (OLD_VERSIONS.includes(APP_VERSION_HERE)) {
-            location.replace('/');           // /v98/ only opens Rundenspiele and replays of that version
+            location.replace('/');           // /v98/ only opens Korrespondenzspiele and replays of that version
         } else if (!MP.IN_ACTIVITY && MP.resumeGame) {
             // reloaded in a game: back into it (client/mp/lobby.js); else a pending login step
             MP.resumeGame().then(resumed => {

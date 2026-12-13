@@ -19,7 +19,7 @@
  * Covered: the game list of a bot (6 at once, then 429 with Retry-After; a 304 is not counted),
  * a person's list (30), a bot's other calls (30); the sockets of an account (3 for a bot, a
  * fourth is refused with too_many_sockets, a closed one frees its place); moves per account and
- * per game over sockets; a bot's open Rundenspiele (5 per owner, then too_many_games); a bot that
+ * per game over sockets; a bot's open Korrespondenzspiele (5 per owner, then too_many_games); a bot that
  * keeps running into the limits is suspended (403 suspended, its session is gone, its token login
  * refused with code 'suspended') and the admins get a report of kind 'limit'. Test accounts,
  * their games and reports are removed afterwards.
@@ -250,7 +250,7 @@ async function server() {
         const r3 = await Promise.all(moves(s3, 40));
         ok(limited(r3) >= 8, 'an account makes at most 30 moves at once', `${limited(r3)} of 40 refused ${JSON.stringify([...new Set(r3.map(x => JSON.stringify(x)))])}`);
 
-        // a bot owner's open Rundenspiele
+        // a bot owner's open Korrespondenzspiele
         await reset();
         const made = [];
         for (let i = 0; i < 6; i++) {
@@ -258,7 +258,7 @@ async function server() {
             made.push(await bot.session('POST', '/api/async', { config: { mapKey: '0', playerCount: 4, kiCount: 0 } }));
         }
         ok(made.slice(0, 5).every(r => r.status === 200) && made[5].status === 400 && made[5].data.code === 'too_many_games',
-            'the bots of one owner keep 5 open Rundenspiele, the sixth is refused', `${made.map(r => r.status)} ${JSON.stringify(made[5].data)}`);
+            'the bots of one owner keep 5 open Korrespondenzspiele, the sixth is refused', `${made.map(r => r.status)} ${JSON.stringify(made[5].data)}`);
 
         // suspension
         await reset();

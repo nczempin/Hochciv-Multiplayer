@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/setup.js – Aufbau: Module, Vorlieben, Plätze, Karte, Start.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -8,16 +10,23 @@
    tatsächlich abgeht (costText), und gedreht wird im Hochformat immer.
 
    `anim` (v95; v94 hatte das Häkchen `noAnim`): 'langsam' (ab Werk), 'schnell' oder 'aus'
-   (wieder als Blatt mit „Weiter"). Ein von v94 gespeichertes `noAnim: true` wird zu 'aus'. */
+   (wieder als Blatt mit „Weiter"). Ein von v94 gespeichertes `noAnim: true` wird zu 'aus'.
+   `names` (v115, Anweisung des Autors): Stadtnamen auf der Karte – ab Werk an, umschaltbar im
+   Spielmenü (☰) neben den Animationen. */
 const PREF_KEY = 'hochciv.prefs';
 const ANIM_STUFEN = ['langsam', 'schnell', 'aus'];
-const prefs = { anim: 'langsam' };
+const prefs = { anim: 'langsam', names: true };
 function loadPrefs() {
   const o = load(PREF_KEY) || {};
   prefs.anim = ANIM_STUFEN.includes(o.anim) ? o.anim : o.noAnim ? 'aus' : 'langsam';
+  prefs.names = o.names !== false;
 }
 function setAnim(k) {
   prefs.anim = ANIM_STUFEN.includes(k) ? k : 'langsam';
+  store(PREF_KEY, prefs);
+}
+function setNames(an) {
+  prefs.names = !!an;
   store(PREF_KEY, prefs);
 }
 // Die Ereignisstärke gehört zu den Ereignissen und hängt an deren Häkchen.

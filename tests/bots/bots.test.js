@@ -1,5 +1,5 @@
 /**
- * Bot accounts (utils/bots.js, routes/bots.js) and player-bots in lobbies, Rundenspiele and
+ * Bot accounts (utils/bots.js, routes/bots.js) and player-bots in lobbies, Korrespondenzspiele and
  * matchmaking, against the local docker setup:
  *
  *   docker compose -f docker-compose.local.yml up -d --build
@@ -11,9 +11,9 @@
  * the role away or banning the owner stops the bots, giving it back starts them again; handing
  * a bot over and deleting the owner (the bots go along). Live lobby: player-bots only when the
  * host allows them, up to the limit, first come first served next to humans, a seat bound to its
- * bot; a bot as host always allows them. Rundenspiel: the same rules. Matchmaking: who may be
+ * bot; a bot as host always allows them. Korrespondenzspiel: the same rules. Matchmaking: who may be
  * grouped with whom. A bot as friend: a person asks, the bot accepts and sends no requests
- * itself; it is invited into a live lobby and a Rundenspiel only when they take one more
+ * itself; it is invited into a live lobby and a Korrespondenzspiel only when they take one more
  * player-bot, sees the invitation, and joins or declines. Test accounts and games are removed
  * afterwards.
  *
@@ -241,7 +241,7 @@ function matchRule() {
         r = await join(fbPage, pushed.joinCode, pushed.password, 'fb');
         ok(Number.isInteger(r.playerIndex), "invite: the bot joins with the invitation's code and password", r.error);
 
-        // ── Rundenspiel ─────────────────────────────────────────────────────────
+        // ── Korrespondenzspiel ─────────────────────────────────────────────────────────
         const asyncCreate = async (ctx, config) => {
             const res = await call(ctx, 'POST', '/api/async', { config: { mapKey: '0', playerCount: 4, kiCount: 0, ...config } });
             if (res.body.id) asyncIds.push(res.body.id);
@@ -251,33 +251,33 @@ function matchRule() {
         for (const b of bots.slice(0, 3)) ctxB.push((await botCtx(b.token)).ctx);
         const off = await asyncCreate(C2, {});
         r = await call(ctxB[0], 'POST', `/api/async/${off.id}/join`, { code: off.joinCode });
-        ok(/keine Spieler-Bots/.test(r.body.error || ''), 'Rundenspiel: no player-bots unless allowed', r.body.error);
+        ok(/keine Spieler-Bots/.test(r.body.error || ''), 'Korrespondenzspiel: no player-bots unless allowed', r.body.error);
         const on = await asyncCreate(C2, { playerBots: true, playerBotLimit: 1 });
         r = await call(ctxB[0], 'POST', `/api/async/${on.id}/join`, { code: on.joinCode });
-        ok(r.body.ok === true, 'Rundenspiel: allowed → the bot joins', r.body.error);
+        ok(r.body.ok === true, 'Korrespondenzspiel: allowed → the bot joins', r.body.error);
         r = await call(ctxB[1], 'POST', `/api/async/${on.id}/join`, { code: on.joinCode });
-        ok(/kein Platz mehr für Spieler-Bots/.test(r.body.error || ''), 'Rundenspiel: the limit counts', r.body.error);
+        ok(/kein Platz mehr für Spieler-Bots/.test(r.body.error || ''), 'Korrespondenzspiel: the limit counts', r.body.error);
         const info = (await call(C2, 'GET', `/api/async/${on.id}`)).body;
-        ok(info.config.playerBots === true && info.seats.some(s => s.userId === bots[0].id && s.botAccount), 'Rundenspiel: the seat shows the bot account');
+        ok(info.config.playerBots === true && info.seats.some(s => s.userId === bots[0].id && s.botAccount), 'Korrespondenzspiel: the seat shows the bot account');
         const botHosted = await asyncCreate(ctxB[1], {});
         r = await call(ctxB[2], 'POST', `/api/async/${botHosted.id}/join`, { code: botHosted.joinCode });
-        ok(r.body.ok === true, 'Rundenspiel: a bot as host always allows player-bots', r.body.error);
+        ok(r.body.ok === true, 'Korrespondenzspiel: a bot as host always allows player-bots', r.body.error);
         const rankedOwn = await asyncCreate(C2, { mapKey: 'plaettchen', playerCount: 2, ranked: true, playerBots: true });
         r = await call(ctxB[2], 'POST', `/api/async/${rankedOwn.id}/join`, { code: rankedOwn.joinCode });
-        ok(r.body.ok === true, 'Rundenspiel: ranked against your own bot is allowed', r.body.error || JSON.stringify(rankedOwn));
+        ok(r.body.ok === true, 'Korrespondenzspiel: ranked against your own bot is allowed', r.body.error || JSON.stringify(rankedOwn));
         // invitations of a bot by name
         r = await call(C2, 'POST', `/api/async/${off.id}/invite`, { username: fb.username });
-        ok(/keine Spieler-Bots/.test(r.body.error || ''), 'Rundenspiel invite: refused without player-bots', r.body.error);
+        ok(/keine Spieler-Bots/.test(r.body.error || ''), 'Korrespondenzspiel invite: refused without player-bots', r.body.error);
         r = await call(C2, 'POST', `/api/async/${on.id}/invite`, { username: fb.username });
-        ok(/kein Platz mehr für Spieler-Bots/.test(r.body.error || ''), 'Rundenspiel invite: refused when the bot limit is full', r.body.error);
+        ok(/kein Platz mehr für Spieler-Bots/.test(r.body.error || ''), 'Korrespondenzspiel invite: refused when the bot limit is full', r.body.error);
         const on2 = await asyncCreate(C2, { playerBots: true });
         r = await call(C2, 'POST', `/api/async/${on2.id}/invite`, { username: fb.username });
-        ok(r.body.ok === true, 'Rundenspiel invite: sent when player-bots are allowed', r.body.error);
-        ok((await call(fbCtx, 'GET', '/api/async')).body.invites.some(g => g.id === on2.id), 'Rundenspiel invite: listed for the bot');
-        ok((await call(fbCtx, 'POST', `/api/async/${on2.id}/decline`)).body.ok === true, 'Rundenspiel invite: the bot can decline');
+        ok(r.body.ok === true, 'Korrespondenzspiel invite: sent when player-bots are allowed', r.body.error);
+        ok((await call(fbCtx, 'GET', '/api/async')).body.invites.some(g => g.id === on2.id), 'Korrespondenzspiel invite: listed for the bot');
+        ok((await call(fbCtx, 'POST', `/api/async/${on2.id}/decline`)).body.ok === true, 'Korrespondenzspiel invite: the bot can decline');
         await call(C2, 'POST', `/api/async/${on2.id}/invite`, { username: fb.username });
         r = await call(fbCtx, 'POST', `/api/async/${on2.id}/join`, {});
-        ok(r.body.ok === true, 'Rundenspiel invite: the bot joins', r.body.error);
+        ok(r.body.ok === true, 'Korrespondenzspiel invite: the bot joins', r.body.error);
 
         // ── Account page: the tab "Meine Bots" ──────────────────────────────────
         const acc = await C2.newPage();

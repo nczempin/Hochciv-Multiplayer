@@ -1,5 +1,5 @@
 /**
- * Which games may be ranked – one rule for live games (sockets/game.js) and Rundenspiele
+ * Which games may be ranked – one rule for live games (sockets/game.js) and Korrespondenzspiele
  * (async/logic.js), CQ-01 / CQ-03 of the code quality review. mp.js rankedOk shows the same
  * rule in the lobby; the server decides.
  */

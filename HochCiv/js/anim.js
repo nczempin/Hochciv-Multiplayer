@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Hochzeivilization – Züge der KI und der Bots nachspielen (v94, Wunsch des Autors).
 
    „Animationen wie beim Kampf, aber für alles, was KI und Bots tun – damit man leichter folgen

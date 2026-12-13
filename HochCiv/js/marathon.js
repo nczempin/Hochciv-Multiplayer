@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* ================================================================== Marathon (v83)
    Anweisung des Autors: ein Modus für vier Reiche auf einer Zufallskarte, viermal so groß
    wie die Europakarte (Originalkarte 12 × 18 → 24 × 36 Felder). Technologien kosten je

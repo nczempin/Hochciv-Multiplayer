@@ -8,7 +8,7 @@
  *   · a bot works only while its owner may create bots and is not banned (botBlockedReason): banning
  *     the owner or taking the role away stops all their bots, giving it back starts them again;
  *     deleting the owner deletes the bots (utils/deleteAccount.js);
- *   · bots play in lobbies and Rundenspiele whose host allows player-bots (sessions.js,
+ *   · bots play in lobbies and Korrespondenzspiele whose host allows player-bots (sessions.js,
  *     async/logic.js) and in matchmaking with players who allow them (sockets/match.js). They
  *     share the MMR with everyone, but have their own leaderboard (GET /api/leaderboard?type=bot).
  *

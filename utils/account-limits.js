@@ -6,10 +6,10 @@
  *   · moves (async:action, :place, :draft, :civdraft): 5/s, burst 30 per account; 10/s per game
  *   · engine time of a bot's moves (the KI turns they drive included): 10 s per minute, burst 30 s
  *   · game list (GET /api/async): 6/min for bots, 30/min for people – a 304 is not counted
- *   · every other Rundenspiel call of a bot (REST and socket): 30/min
+ *   · every other Korrespondenzspiel call of a bot (REST and socket): 30/min
  *   · chat of a bot (async:chat, chat:send): 1 per 10 s
  *   · sockets at once: 3 per bot, 5 per person
- *   · Rundenspiele of a bot owner's bots: 60 running, 5 open (setup) hosted, 20 new per hour
+ *   · Korrespondenzspiele of a bot owner's bots: 60 running, 5 open (setup) hosted, 20 new per hour
  *
  * When a bucket is empty the call is first delayed (the next token is due within MAX_DELAY_MS
  * and no other call of the account waits), else refused – REST with 429 and Retry-After, a socket
@@ -202,10 +202,10 @@ function attach(socket) {
     });
 }
 
-// ── Rundenspiele per bot owner ──────────────────────────────────────────────────────────────
+// ── Korrespondenzspiele per bot owner ──────────────────────────────────────────────────────────────
 
 /**
- * May bot `user` take part in one more Rundenspiel (`create`: also host a new one)? null, or
+ * May bot `user` take part in one more Korrespondenzspiel (`create`: also host a new one)? null, or
  * { error, code: 'too_many_games' }. Counts the games of all the owner's bots.
  */
 async function gamesAllowed(user, { create = false } = {}) {

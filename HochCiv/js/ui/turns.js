@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/turns.js – Zugende: KI und Bots, Kämpfe und Züge nachspielen.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -92,7 +94,7 @@ function combatCaption(f, i, n) {
   const was = f.art === 'flanke' ? T('Flanke') : T('Stadt');
   const aus = f.art === 'flanke' ? (f.sieg ? T('Armee zerstört') : T('hält'))
     : f.genommen ? (f.zerstoert ? T('Stadt zerstört') : T('erobert'))
-      : f.sieg ? T('Belagerung %s/%s', f.zug, f.noetig || SIEGE_HITS)      // Hauptstadt seit v114: 3
+      : f.sieg ? T('Belagerung %s/2', f.zug)
         : f.gebrochen ? T('Belagerung gebrochen') : T('hält');
   return `${was} ${i + 1}/${n} · ${aus}`;
 }
@@ -131,7 +133,8 @@ function animFrame() {
   animCaption();
   // Züge brauchen etwas länger: erst gleiten, dann stehen
   const s = a.szenen[a.i];
-  const ms = Math.round(ANIM_MS * s.tempo * (s.zuege.length ? 1.4 : 1));
+  let ms = Math.round(ANIM_MS * s.tempo * (s.zuege.length ? 1.4 : 1));
+  ms = Math.max(ms, forschSzene(s));    // v116: eine Forschung zeigt ihr Popup, die Szene wartet darauf
   animVorrat(hudStand(), ms);           // der laufende Stand in der Kopfzeile (v96)
   a.timer = setTimeout(animNext, ms);
 }
@@ -165,6 +168,7 @@ function animNext() {
   const a = ui.anim;
   if (!a) return;
   clearTimeout(a.timer);
+  forschSchliessen(true);
   a.i++;
   animFrame();
 }
@@ -173,6 +177,7 @@ function endAnim() {
   if (!a) return;
   clearTimeout(a.timer);
   ui.anim = null;
+  forschSchliessen(true);               // v116: ein Popup der Szene geht mit
   animVorrat(null);                     // die Marken am Vorrat weg (v96) …
   if (S) hudStand();                    // … und die Zahlen wieder vom Spielstand – auch beim Überspringen
   const t = $('toast');
@@ -281,6 +286,7 @@ function endTurnAsk(warn, rest) {
   $('end-ok').onclick = endHumanTurn;
 }
 function endHumanTurn() {
+  if (anAktiv()) return anZugEndeUI();      // Analysebrett (v115): sofort, als ein Schritt
   // Nur im eigenen Zug und nie, solange das Blatt eines KI- oder Bot-Zugs offen ist: sonst
   // liefe dessen Kampf ein zweites Mal, und der Zug spränge an seinem „Weiter" vorbei.
   // Ebenso nicht, solange der eigene Kampf noch nachgespielt wird (v90).

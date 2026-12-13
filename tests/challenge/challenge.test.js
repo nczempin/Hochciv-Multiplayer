@@ -7,7 +7,7 @@
  *   node tests/challenge/challenge.test.js [http://localhost:3000]
  *
  * Unit: ISO weeks (also week 53 and the turn of the year), week bounds and the week's setup. A
- * starts this week's challenge from the multiplayer menu: a Rundenspiel alone against three KI
+ * starts this week's challenge from the multiplayer menu: a Korrespondenzspiel alone against three KI
  * with the week's nation, ability, map and settings and the week's fixed dice (the same tech
  * availability and events in every attempt) – on the week's tile map (from 2026-W48) after placing
  * the start tile –, A's turn, labelled in the list. Leaving,
@@ -135,9 +135,9 @@ function unit() {
         const leave = await api('POST', `/api/async/${v.id}/leave`), cancel = await api('POST', `/api/async/${v.id}/cancel`);
         ok(leave.body.error === 'Die Wochen-Challenge kann man nur aufgeben.' && cancel.body.error === 'Die Wochen-Challenge kann man nur aufgeben.', 'leaving and cancelling are refused');
         const fake = await api('POST', '/api/async', { config: { mapKey: '0', civMode: 'fixed', playerCount: 4, kiCount: 3, challenge: week }, civ: 'griechenland', ability: 'basis', challenge: week });
-        ok(fake.body.error === 'Ein Rundenspiel braucht mindestens zwei Menschen.', 'no self-made challenge through the normal API', fake.body.error);
+        ok(fake.body.error === 'Ein Korrespondenzspiel braucht mindestens zwei Menschen.', 'no self-made challenge through the normal API', fake.body.error);
         const list = await api('GET', '/api/async');
-        ok(list.body.mine.some(g => g.id === v.id && g.config.challenge === week), 'listed with the Rundenspiele');
+        ok(list.body.mine.some(g => g.id === v.id && g.config.challenge === week), 'listed with the Korrespondenzspiele');
         await p.evaluate(() => { ASYNC.close(); MP.showLobby('running'); });
         await p.waitForFunction(() => /📅 Wochen-Challenge/.test((document.getElementById('mph-running') || {}).textContent || ''), null, { timeout: 10000 })
             .then(() => ok(true, 'the list labels it "📅 Wochen-Challenge"'), () => ok(false, 'the list labels it "📅 Wochen-Challenge"'));

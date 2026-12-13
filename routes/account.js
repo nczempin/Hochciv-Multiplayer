@@ -176,7 +176,7 @@ router.post('/confirm-email', rateLimit, async (req, res) => {
     res.json({ ok: true, email: user.email });
 });
 
-// Match History: the last 50 games this user took part in – including Rundenspiele in which
+// Match History: the last 50 games this user took part in – including Korrespondenzspiele in which
 // the AI took over their seat after the 7-day timeout (stored as replacedUserId)
 router.get('/history', async (req, res) => {
     const ids = await GamePlayers.gameIdsOf(req.user.id, { limit: 50 });

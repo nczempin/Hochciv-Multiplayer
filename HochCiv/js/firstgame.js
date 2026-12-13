@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Hochzeivilization – Erstes Spiel (v92, umgebaut in v93 – Wünsche des Autors).
 
    Das zweite, neue Tutorial: eine ganze Partie bis zum Sieg, 1 gegen 1 auf einer kleinen
@@ -753,32 +755,25 @@ const FG_STEPS = [
       const l = S.fg.letzter;
       const fehl = l && l.runde < S.round && l.n > 0 && !(fgKampfHaupt() || {}).zug
         ? ' ' + T('Im letzten Zug reichte es nicht: Angriff %s, Verteidigung %s.', l.a, l.d) : '';
-      // v114: die Hauptstadt fällt nach drei gewonnenen Belagerungen, auch mit Pausen (CAPITAL_SIEGE_HITS)
-      return T('Eine Hauptstadt fällt, wenn dein Angriff in <b>drei deiner Züge</b> höher ist als ihre Verteidigung, auch mit Pausen dazwischen. Fällt sie, ist das Spiel sofort vorbei.') + fehl;
+      return T('Eine Stadt fällt, wenn dein Angriff in <b>zwei deiner Züge hintereinander</b> höher ist als ihre Verteidigung. Fällt die Hauptstadt, ist das Spiel sofort vorbei.') + fehl;
     },
     ziel: () => T('Belagere Englands Hauptstadt: Am Ende deines Zugs muss dein Angriff höher sein als ihre Verteidigung.'),
     stand: () => fgStandHaupt(),
-    tipp: () => T('<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: Bevölkerung + Englands Macht für jede englische Armee daneben.'),
+    // v115: die Hauptstadt verteidigt mit allem doppelt (CAPITAL_DEFENSE_FACTOR); bis v113 nur die Bevölkerung
+    tipp: () => T('<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: Bevölkerung + Englands Macht für jede englische Armee daneben – in der Hauptstadt doppelt.'),
     zeige: () => { const c = fgErCap(); return c ? [[c.r, c.c]] : []; },
     hl: () => { const c = fgErCap(); return c ? neighbors(c.r, c.c).filter(([r, c2]) => canStop(S, FG_ICH, r, c2)) : []; },
     techs: () => ['belagerung'], leiste: ['#a-power'],
     fertig: () => ((fgKampfHaupt() || {}).zug || 0) >= 1 || fgSieg(),
     erlaubt: '*', darf: a => fgNurHauptstadt(a),
     zugende: () => fgZugendeHaupt(),
-    gut: () => T('Belagerung 1 von 3. Der Treffer bleibt, auch wenn ein späterer Angriff scheitert – noch zwei, und die Stadt gehört dir.'),
+    gut: () => T('Belagerung 1 von 2. Noch ein Zug, und die Stadt gehört dir.'),
     loesung: () => fgLoesungHaupt(),
   },
   {
     id: 'm_erobern', pfad: 'militaer', t: 'Noch einmal', zug: true, lassen: true,
-    /* Seit v114 für den zweiten und dritten Treffer (die Hauptstadt fällt nach drei, auch mit Pausen):
-       Scheitert einer, bleibt es bei diesem Schritt – nur der Satz dazu kommt hinzu. Die Macht verlor
-       die Hälfte, mit Eisenverarbeitung aus Runde 4 ein Drittel (seit v108; bis v107 machte sie Macht billiger). */
-    info: () => {
-      const l = S.fg.letzter;
-      const fehl = l && l.runde < S.round && l.n > 0 && l.a <= l.d
-        ? ' ' + T('Im letzten Zug reichte es nicht: Angriff %s, Verteidigung %s.', l.a, l.d) : '';
-      return T('England hat nachgerüstet – und deine Macht hat zu Zugbeginn 1/%s verloren.', powerDecay(fgP())) + fehl;
-    },
+    // die Hälfte, mit Eisenverarbeitung aus Runde 4 ein Drittel (seit v108; bis v107 machte sie Macht billiger)
+    info: () => T('England hat nachgerüstet – und deine Macht hat zu Zugbeginn 1/%s verloren.', powerDecay(fgP())),
     ziel: () => T('Sei am Ende dieses Zugs wieder stärker als Englands Hauptstadt.'),
     stand: () => fgStandHaupt(),
     tipp: () => (has(fgP(), 'belagerung') ? T('Angriff je Armee = deine Macht + 3 (Belagerungsmaschinen).') : T('Angriff je Armee = deine Macht – mit Belagerungsmaschinen 3 mehr.')) +
@@ -786,8 +781,6 @@ const FG_STEPS = [
     zeige: () => { const c = fgErCap(); return c ? [[c.r, c.c]] : []; },
     leiste: ['#a-power'],
     fertig: () => fgSieg(),
-    // bis v113 nach einer gebrochenen Belagerung; seit v114 bleiben die Treffer an der Hauptstadt –
-    // greift nur noch, wenn ein Spielstand von vorher ohne Treffer hier stand
     zurueck: () => !S.over && ((fgKampfHaupt() || {}).zug || 0) === 0 ? 'm_belagern' : null,
     erlaubt: '*', darf: a => fgNurHauptstadt(a),
     zugende: () => fgZugendeHaupt(),
@@ -971,7 +964,7 @@ function fgStandHaupt() {
   const k = fgKampfHaupt();
   if (!k) return '';
   return T('Angriff <b>%s</b> · Verteidigung <b>%s</b>', k.a, k.d) + fgHaken(k.n > 0 && k.a > k.d) +
-    (k.zug ? ' · ' + T('Belagerung %s/%s', k.zug, siegeHitsNeeded(k.cap)) : '');
+    (k.zug ? ' · ' + T('Belagerung %s/2', k.zug) : '');
 }
 function fgZugendeHaupt() {
   const k = fgKampfHaupt();
@@ -1160,6 +1153,11 @@ function fgLoesungWirtschaft() {
   for (; guard < 20; guard++) {
     if (!has(fgP(), 'keramik') && available(S, FG_ICH, 'sci') >= techCost(S, FG_ICH, TECH_BY_KEY.keramik))
       fgTu({ art: 'forschen', k: 'keramik' }, () => doResearch(S, FG_ICH, 'keramik'));
+    /* Erst das kostenlose Wachstum – seit v115 bringt es die Dampfmaschine, die der Weg unterwegs
+       erforscht (bis v114 brachte sie einen bezahlten Schritt, und kostenlos wuchs man erst mit den
+       Verbundwerkstoffen, die hier nie zum Zug kamen). */
+    const gratis = growAllOrder(S, FG_ICH).find(c => freeGrowthAvailable(S, FG_ICH, c) && !growBlockReason(S, FG_ICH, c));
+    if (gratis) { fgTu({ art: 'wachsen', city: gratis, mode: 'free' }, () => growCity(S, FG_ICH, gratis, 'free')); continue; }
     const stadt = growAllOrder(S, FG_ICH).find(c => !canGrowPaid(S, FG_ICH, c));
     if (stadt) { fgTu({ art: 'wachsen', city: stadt, mode: 'paid' }, () => growCity(S, FG_ICH, stadt, 'paid')); continue; }
     const platz = fgBestePlaetze('food').list[0];

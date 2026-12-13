@@ -40,7 +40,7 @@ const ScenarioGoal = require('../game-core/scenario');
 
 const DAY = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = Number(process.env.ASYNC_TIMEOUT_MS) || 7 * DAY;
-const ENDED_LIST_DAYS = 14;        // ended Rundenspiele stay in the game list until opened, at most this long
+const ENDED_LIST_DAYS = 14;        // ended Korrespondenzspiele stay in the game list until opened, at most this long
 const REMINDER_MS = Number(process.env.ASYNC_REMINDER_MS) || 5 * DAY;
 const SWEEP_MS = Number(process.env.ASYNC_SWEEP_MS) || 10 * 60 * 1000;
 /* The host's time per turn (F19, config.turnDays: 1, 3 or 7) scales both: 7 days are the base,
@@ -525,10 +525,10 @@ async function settle(g, before, { defer = false } = {}) {
     before.key = waitKey(g);
     if (fresh.length) {
         const absent = fresh.filter(u => !viewing.has(u));
-        const text = g.status === 'placement' ? 'Lege dein Startplättchen in deinem Rundenspiel.'
-            : g.status === 'draft' ? 'Du bist im Draft deines Rundenspiels dran.'
-            : g.status === 'civdraft' ? 'Du wählst jetzt deine Nation in deinem Rundenspiel.'
-                : `Du bist in deinem Rundenspiel am Zug (Runde ${g.state ? g.state.round : 1}).`;
+        const text = g.status === 'placement' ? 'Lege dein Startplättchen in deinem Korrespondenzspiel.'
+            : g.status === 'draft' ? 'Du bist im Draft deines Korrespondenzspiels dran.'
+            : g.status === 'civdraft' ? 'Du wählst jetzt deine Nation in deinem Korrespondenzspiel.'
+                : `Du bist in deinem Korrespondenzspiel am Zug (Runde ${g.state ? g.state.round : 1}).`;
         // each with what happened since their last turn (utils/summary.js)
         for (const u of absent) notify([u], { type: 'turn', gameId: g.id, subject: 'Du bist am Zug', text, ...L.summaryText(g, u) });
     }
@@ -537,10 +537,10 @@ async function settle(g, before, { defer = false } = {}) {
         before.status = g.status;
         notify(ids, {
             type: 'finished', gameId: g.id,
-            subject: g.status === 'finished' ? 'Rundenspiel beendet' : 'Rundenspiel abgebrochen',
+            subject: g.status === 'finished' ? 'Korrespondenzspiel beendet' : 'Korrespondenzspiel abgebrochen',
             text: g.status === 'finished'
-                ? `Das Rundenspiel ist vorbei. Gewonnen: ${(g.meta.winners || []).join(', ') || '—'}.`
-                : g.cancelReason || 'Der Host hat das Rundenspiel abgebrochen.',
+                ? `Das Korrespondenzspiel ist vorbei. Gewonnen: ${(g.meta.winners || []).join(', ') || '—'}.`
+                : g.cancelReason || 'Der Host hat das Korrespondenzspiel abgebrochen.',
         });
     }
 }
@@ -722,20 +722,20 @@ async function createLadderGame(a, b, options) {
     await Ladder.enter(g).catch(err => console.error('[Ladder] Standings row:', err.message));
     cacheCreated(g);
     notify(L.waitingOn(g).userIds, { type: 'turn', gameId: g.id,
-        subject: 'Du bist am Zug', text: 'Lege dein Startplättchen in deinem Rundenspiel.' });
+        subject: 'Du bist am Zug', text: 'Lege dein Startplättchen in deinem Korrespondenzspiel.' });
     return { id: g.id };
 }
 
 /**
- * A running live game goes on as a Rundenspiel (F27, sockets/game.js 'game:toAsync'): the same
+ * A running live game goes on as a Korrespondenzspiel (F27, sockets/game.js 'game:toAsync'): the same
  * state, statistics, chat and replay frames. Players with an account keep their seats (also
- * player-bots); guests can't play Rundenspiele, so the KI takes their empires, as it plays the
+ * player-bots); guests can't play Korrespondenzspiele, so the KI takes their empires, as it plays the
  * seats of players who resigned (they keep their lost game and, ranked, the penalty). The
  * host's time per turn (`turnDays`, 1 / 3 / 7) holds from now on. Returns { id, guests } or
  * { error }.
  *
  * `opts.restart` (the server shuts down, sockets/game.js convertAllOnShutdown): no limit of
- * running Rundenspiele – the game would be lost otherwise – and the state is copied at once,
+ * running Korrespondenzspiele – the game would be lost otherwise – and the state is copied at once,
  * before anything else can still change it.
  */
 async function fromLive(hostUser, session, opts) {
@@ -767,7 +767,7 @@ async function fromLive(hostUser, session, opts) {
             // resigned: the KI plays on, the player keeps the lost game
             Object.assign(seat, { userId: lp.dbUserId, name: lp.dbUsername || lp.name, replaced: true, resigned: true, kiLevel: takeover, penalty: ranked ? -L.MMR_PENALTY : 0 });
         } else if (lp.kind === 'human') {
-            // a guest: no Rundenspiele without an account – the KI takes the empire
+            // a guest: no Korrespondenzspiele without an account – the KI takes the empire
             guests.push(lp.name);
             seat.kiLevel = takeover;
             if (sp) Object.assign(sp, { kind: 'ki', kiLevel: takeover });
@@ -801,7 +801,7 @@ async function fromLive(hostUser, session, opts) {
     const row = await AsyncGame.create(Object.assign({ joinCode: g.joinCode, hostUserId: hostUser.id }, rowFields(g)));
     g.id = row.id;
     if (g.chat.length) await storeChat(g.id, g.chat, false);
-    // the replay so far: the live frames become the Rundenspiel's frame rows (utils/replay.js)
+    // the replay so far: the live frames become the Korrespondenzspiel's frame rows (utils/replay.js)
     const rec = session.replay;
     if (rec && rec.frames && rec.frames.length) {
         await ReplayFrame.bulkCreate(rec.frames.map((data, seq) => ({ gameKey: g.id, seq, data })));
@@ -809,7 +809,7 @@ async function fromLive(hostUser, session, opts) {
     }
     cacheCreated(g);
     // Seats resigned in the live game: the live result (processGameOverMmr) never comes, so their
-    // ranked penalty is booked now, as a resign in a Rundenspiel does (R-07 of the findings report)
+    // ranked penalty is booked now, as a resign in a Korrespondenzspiel does (R-07 of the findings report)
     const resigned = seats.filter(s => s.resigned && s.userId && s.penalty).map(s => s.userId);
     if (resigned.length) await applyPenalties(resigned);
     // saved, the KI moves on if it is its turn, the players whose turn it is are notified
@@ -817,15 +817,15 @@ async function fromLive(hostUser, session, opts) {
     const others = seats.filter(s => s.kind === 'human' && s.userId && s.userId !== hostUser.id).map(s => s.userId);
     if (others.length) notify(others, {
         type: 'invite', gameId: g.id,
-        subject: 'Euer Spiel geht als Rundenspiel weiter',
-        text: `${hostUser.username} hat euer Live-Spiel als Rundenspiel fortgesetzt. Ziehe, wann es dir passt – ${config.turnDays === 1 ? '1 Tag' : config.turnDays + ' Tage'} pro Zug.`
+        subject: 'Euer Spiel geht als Korrespondenzspiel weiter',
+        text: `${hostUser.username} hat euer Live-Spiel als Korrespondenzspiel fortgesetzt. Ziehe, wann es dir passt – ${config.turnDays === 1 ? '1 Tag' : config.turnDays + ' Tage'} pro Zug.`
             + (ranked ? ' Wer in dieser Zeit nicht zieht, dessen Reich übernimmt die KI – ohne MMR-Abzug, weil ihr diese Regeln nicht gewählt habt.' : ''),
     });
     return { id: g.id, guests };
 }
 
 /**
- * An attempt at a player-made challenge (#144, utils/scenario.js): a Rundenspiel from the
+ * An attempt at a player-made challenge (#144, utils/scenario.js): a Korrespondenzspiel from the
  * challenge's state, the challenger in their empire, the KI in all others. Like fromLive, the
  * game starts in the middle; the goal (config.scenario) is checked after every turn
  * (async/logic.js finishAndAdvance). It is played with the engine the state comes from while the
@@ -947,8 +947,8 @@ async function invite(user, id, username) {
     if (res && res.ok && !res.already) {
         notify([target.id], {
             type: 'invite', gameId: id,
-            subject: `${user.username} lädt dich zu einem Rundenspiel ein`,
-            text: `${user.username} hat dich zu einem Hochciv-Rundenspiel eingeladen. Wähle deinen Platz und spiele deinen Zug, wann es dir passt.`,
+            subject: `${user.username} lädt dich zu einem Korrespondenzspiel ein`,
+            text: `${user.username} hat dich zu einem Hochciv-Korrespondenzspiel eingeladen. Wähle deinen Platz und spiele deinen Zug, wann es dir passt.`,
         });
     }
     return res;
@@ -1240,13 +1240,13 @@ async function sweep() {
                     const to = w.userIds.length ? w.userIds : [g.hostUserId];
                     notify(to, {
                         type: 'reminder', gameId: g.id,
-                        subject: 'Erinnerung: dein Rundenspiel wartet',
+                        subject: 'Erinnerung: dein Korrespondenzspiel wartet',
                         text: w.userIds.length
-                            ? `Dein Rundenspiel wartet seit ${duration(age)} auf dich. Spielst du nicht innerhalb von ${left}, übernimmt die KI deinen Platz` +
+                            ? `Dein Korrespondenzspiel wartet seit ${duration(age)} auf dich. Spielst du nicht innerhalb von ${left}, übernimmt die KI deinen Platz` +
                             (g.config.ranked && !g.config.fromLive ? ` und du verlierst ${L.MMR_PENALTY} MMR.` : '.')
                             : g.config.noKi
-                                ? `Dein Rundenspiel wartet auf ${w.label}. In ${left} beginnt es mit den Spielern, die da sind – oder wird abgebrochen, wenn es zu wenige sind.`
-                                : `Dein Rundenspiel wartet auf ${w.label}. In ${left} wird der Platz mit der KI besetzt.`,
+                                ? `Dein Korrespondenzspiel wartet auf ${w.label}. In ${left} beginnt es mit den Spielern, die da sind – oder wird abgebrochen, wenn es zu wenige sind.`
+                                : `Dein Korrespondenzspiel wartet auf ${w.label}. In ${left} wird der Platz mit der KI besetzt.`,
                     });
                 }
             });
@@ -1308,7 +1308,7 @@ async function setNotifyDiscord(user, on) {
         if (!(await Discord.enabled())) return fail('discord_dm_off');
         const result = await Discord.sendDm(u.discordId, Discord.messageFor({
             subject: 'Discord-Nachrichten an',
-            text: 'Ab jetzt bekommst du hier eine Nachricht, wenn du in einem Rundenspiel am Zug bist, eingeladen wirst oder ein Spiel endet.',
+            text: 'Ab jetzt bekommst du hier eine Nachricht, wenn du in einem Korrespondenzspiel am Zug bist, eingeladen wirst oder ein Spiel endet.',
         }));
         if (result !== 'sent') {
             return { ...fail(result === 'closed' ? 'discord_no_dm' : 'discord_unreachable'), invite: Discord.INVITE_URL || undefined };
@@ -1319,7 +1319,7 @@ async function setNotifyDiscord(user, on) {
 }
 
 /**
- * Account deletion: take the player out of every Rundenspiel, invitations included
+ * Account deletion: take the player out of every Korrespondenzspiel, invitations included
  * (logic.removeUser). Nothing changes if one of them can't be left right now – returns { error }.
  */
 async function removeUser(userId) {

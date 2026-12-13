@@ -14,7 +14,7 @@
  *     stops texts for the rest of the game, also after a reconnect;
  *   · admin word list: a banned word counts at once, an allowed word never, entries go again,
  *     the check field, 403 for non-admins; the tab shows the auto-report;
- *   · Rundenspiel: the same with async:chat, the timeout stored with the game;
+ *   · Korrespondenzspiel: the same with async:chat, the timeout stored with the game;
  *   · retention: reports without an account go after 3 years, with one they stay.
  *
  * Test accounts, games, reports and words are deleted afterwards. Uses an installed Chrome or
@@ -244,18 +244,18 @@ async function rundenspiel(browser, users, sources) {
     await pb.waitForFunction(() => typeof MP !== 'undefined');
     await pb.evaluate(() => MP.fetchUser().then(() => MP.connect()));
     const bad = await emit(pb, 'async:chat', { id: created.id, kind: 'text', text: 'Hurensohn' });
-    ok(/nicht gesendet/.test(bad.error || '') && bad.mute.strikes === 1, 'Rundenspiel: a bad text is refused', JSON.stringify(bad));
+    ok(/nicht gesendet/.test(bad.error || '') && bad.mute.strikes === 1, 'Korrespondenzspiel: a bad text is refused', JSON.stringify(bad));
     await sleep(300);
     const stored = sql(`SELECT (data->'chatMutes'->'${ub.id}'->>'strikes') || '|' || (SELECT count(*) FROM async_chat WHERE "gameId" = async_games.id) FROM async_games WHERE id = '${created.id}'`);
-    ok(stored === '1|0', 'Rundenspiel: the timeout is kept with the game, the message is not', stored);
-    ok(sql(`SELECT source || '|' || penalty FROM reports WHERE "sourceId" = '${created.id}'`) === 'async|timeout', 'Rundenspiel: auto-reported');
+    ok(stored === '1|0', 'Korrespondenzspiel: the timeout is kept with the game, the message is not', stored);
+    ok(sql(`SELECT source || '|' || penalty FROM reports WHERE "sourceId" = '${created.id}'`) === 'async|timeout', 'Korrespondenzspiel: auto-reported');
     const opened = await pb.evaluate(id => new Promise(res => {
         MP.socket.once('chat:history', h => res(h));
         MP.socket.emit('async:open', { id }, () => { });
     }), created.id);
-    ok(opened.mute && opened.mute.strikes === 1 && opened.guest === false, 'Rundenspiel: opening the game tells the client about the timeout', JSON.stringify(opened.mute));
+    ok(opened.mute && opened.mute.strikes === 1 && opened.guest === false, 'Korrespondenzspiel: opening the game tells the client about the timeout', JSON.stringify(opened.mute));
     const during = await emit(pb, 'async:chat', { id: created.id, kind: 'text', text: 'sorry' });
-    ok(during.error === 'Du kannst gerade keine Texte schreiben.', 'Rundenspiel: no texts during the timeout', during.error);
+    ok(during.error === 'Du kannst gerade keine Texte schreiben.', 'Korrespondenzspiel: no texts during the timeout', during.error);
     for (const ctx of [ca, cb]) await ctx.close();
 }
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Prüft die Regelmaschine gegen die Beispiele aus dem Regelheft. */
 const fs = require('fs'), vm = require('vm');
 /* Die eine Skriptliste (v102): die <script>-Tags in index.html. Geladen wird alles außer der
@@ -378,7 +380,8 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
 
 /* --- Verteidigungswert aus dem Kampfbeispiel: Stadt mit 2 Bevölkerung + Bot-Armee
        daneben (Bot-Macht = Gesamtbevölkerung 3) → 5. Die Stadt ist hier keine Hauptstadt –
-       die steht weiter weg; seit v114 verteidigt sie genauso (v108–v113: 1 mehr je Bevölkerung). */
+       die steht weiter weg und verteidigt seit v115 mit allem doppelt (v108–v113: 1 mehr je
+       Bevölkerung, v114: wie jede andere Stadt). */
 {
   const S = newGame({ players: [{ civ: 'griechenland', kind: 'human' }, { civ: 'england', kind: 'bot', diff: 'david' }], seed: 3 });
   const eng = capitalOf(S, 1);
@@ -392,22 +395,39 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   S.players[1].kind = 'human'; S.players[1].power = 0;
   S.armies = S.armies.filter(a => a.id !== 501);
   eq(defenseValue(S, eng), 2, 'ohne Armee: 2 Bevölkerung');
-  // Hauptstadt (v114, Anweisung des Autors): verteidigt wie jede andere Stadt – v108–v113 mit 1 mehr
-  // je Bevölkerung (CAPITAL_DEFENSE, entfallen)
+  // Hauptstadt (v115, Anweisung des Autors): die doppelte Verteidigung aus allem – v108–v113 nur die
+  // Bevölkerung doppelt (CAPITAL_DEFENSE), v114 gar kein Zuschlag
   haupt.pop = 2;
-  eq([defenseValue(S, haupt), typeof CAPITAL_DEFENSE], [2, 'undefined'], 'Hauptstadt: 2 Bevölkerung verteidigen mit 2 wie jede Stadt');
+  eq([defenseValue(S, haupt), CAPITAL_DEFENSE_FACTOR, typeof CAPITAL_DEFENSE], [4, 2, 'undefined'], 'Hauptstadt: 2 Bevölkerung verteidigen doppelt = 4');
   S.players[1].techs.maschinengewehr = true;
   eq([defenseValue(S, eng), MG_DEFENSE], [8, 3], 'Maschinengewehr: 2 Bevölkerung + 3 je Bevölkerung = 8');
-  eq(defenseValue(S, haupt), 8, 'Maschinengewehr in der Hauptstadt ebenso: 2 Bevölkerung · (1 + 3) = 8');
-  // Große Mauer: die Gesamtbevölkerung (4) zählt – in jeder Stadt
+  eq(defenseValue(S, haupt), 16, 'Maschinengewehr in der Hauptstadt: 2 · 2 Bevölkerung · (1 + 3) = 16');
+  // Große Mauer: die Gesamtbevölkerung (4) zählt – in der Hauptstadt doppelt
   delete S.players[1].techs.maschinengewehr;
   S.wonders = (S.wonders || []).concat({ k: 'mauer', lvl: 1, owner: 1, cityId: haupt.id, r: haupt.r, c: haupt.c });
-  eq([defenseValue(S, eng), defenseValue(S, haupt)], [4, 4], 'Große Mauer: beide Städte 4');
-  // Regelbogen und Erstes Spiel nennen keinen Zuschlag der Hauptstadt mehr („doppelt" bis v113)
-  eq([/in der Hauptstadt doppelt/.test(fs.readFileSync(__dirname + '/js/ui/boot.js', 'utf8')),
+  eq([defenseValue(S, eng), defenseValue(S, haupt)], [4, 8], 'Große Mauer: Stadt 4, Hauptstadt 2 · 4 = 8');
+  S.wonders = S.wonders.filter(w => w.k !== 'mauer');
+  // doppelt aus ALLEN Quellen: Stadtmauern, Burgenbau, die Armee daneben
+  S.players[1].power = 3;
+  const neben = neighbors(haupt.r, haupt.c).find(([r, c]) => isLand(S, r, c) && !cityAt(S, r, c) && !armyAt(S, r, c));
+  S.armies.push({ id: 502, owner: 1, r: neben[0], c: neben[1], mp: 0, born: 0 });
+  eq([defenseBase(S, haupt), defenseValue(S, haupt)], [5, 10], 'Hauptstadt mit Armee daneben (Macht 3): 2 · (2 + 3) = 10');
+  S.players[1].techs.stadtmauern = true; S.players[1].techs.burgenbau = true;
+  eq([defenseBase(S, haupt), defenseValue(S, haupt), defenseValue(S, eng)], [13, 26, 10],
+    'Stadtmauern (+5) und Burgenbau (+Macht) zählen in der Hauptstadt mit: 2 · (2 + 5 + 3 + 3) = 26, anderswo einfach');
+  // Die KI rechnet ihre Schätzung ohne den Faktor und verdoppelt am Ende – dieselbe Stadt einmal als Hauptstadt
+  const ki = kiDefensePotential(S, 1, haupt, 10);
+  haupt.cap = false;
+  eq(ki, 2 * kiDefensePotential(S, 1, haupt, 10), 'KI: die größtmögliche Verteidigung der Hauptstadt ist die doppelte');
+  haupt.cap = true;
+  S.armies = S.armies.filter(a => a.id !== 502);
+  delete S.players[1].techs.stadtmauern; delete S.players[1].techs.burgenbau; S.players[1].power = 0;
+  // Regelbogen und Erstes Spiel sagen „in der Hauptstadt doppelt" – über alles, nicht nur die Bevölkerung
+  eq([/Bevölkerung \+ benachbarte Armeen, in der Hauptstadt doppelt/.test(fs.readFileSync(__dirname + '/js/ui/boot.js', 'utf8')),
+    /daneben – in der Hauptstadt doppelt/.test(fs.readFileSync(__dirname + '/js/firstgame.js', 'utf8')),
     /doppelte Bevölkerung \(Hauptstadt\)/.test(fs.readFileSync(__dirname + '/js/firstgame.js', 'utf8')),
-    /double in the capital|double the population \(capital\)/.test(fs.readFileSync(__dirname + '/js/i18n.js', 'utf8'))],
-  [false, false, false], 'Texte: die Hauptstadt verteidigt ohne Zuschlag, deutsch und englisch');
+    /population \+ adjacent armies, double in the capital/.test(fs.readFileSync(__dirname + '/js/i18n.js', 'utf8'))],
+  [true, true, false, true], 'Texte: die Hauptstadt verteidigt mit allem doppelt, deutsch und englisch');
   S.wonders = S.wonders.filter(w => w.k !== 'mauer');
   S.players[1].techs.maschinengewehr = true;
   eq([DATA_DE ? DATA_DE.tech.maschinengewehr[1] : TECH_BY_KEY.maschinengewehr.e, DATA_EN.tech.maschinengewehr[1]],
@@ -620,9 +640,9 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
     'nach dem zweiten Zug erobert, Bevölkerung −2');
 }
 
-/* --- Hauptstadt (v114, Anweisung des Autors): fällt nach drei gewonnenen Belagerungen, auch mit
-       Pausen dazwischen. Rückfrage beim Autor: gezählt je Angreifer, und die Treffer verfallen nie –
-       weder ein gescheiterter Angriff noch ein Abzug setzt sie zurück. Andere Städte wie bisher. */
+/* --- Hauptstadt (v115, Anweisung des Autors): fällt wie jede Stadt nach zwei Treffern in Folge – die
+       drei Treffer (auch mit Pausen) von v114 sind vollständig zurückgenommen. Dafür verteidigt sie mit
+       allem doppelt (defenseValue). */
 {
   const S = newGame({ players: [{ civ: 'griechenland', kind: 'human' }, { civ: 'england', kind: 'human' }], seed: 5 });
   const cap = capitalOf(S, 1); cap.pop = 4;
@@ -630,62 +650,38 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   const armee = { id: 778, owner: 0, r: spot[0], c: spot[1], mp: 0, born: 0 };
   const zug = (macht, mitArmee) => {
     S.armies = S.armies.filter(a => a.id !== 778).concat(mitArmee ? [armee] : []);
-    S.players[0].power = macht; S.cur = 0;
+    S.players[0].power = macht; S.players[1].power = 0; S.cur = 0; cap.pop = 4;
     const seq = S.logSeq;
     finishTurn(S);
     return S.log.filter(l => l.seq > seq && l.c === 'fight').map(l => l.m);
   };
-  eq([siegeHitsNeeded(cap), siegeHitsNeeded({ cap: false }), CAPITAL_SIEGE_HITS, SIEGE_HITS], [3, 2, 3, 2], 'Hauptstadt 3, andere Städte 2');
+  eq([typeof siegeHitsNeeded, typeof siegeHitsLeft, typeof CAPITAL_SIEGE_HITS, typeof SIEGE_HITS, typeof kiSiegeOneLeft],
+    ['undefined', 'undefined', 'undefined', 'undefined', 'undefined'], 'keine eigene Trefferzahl für die Hauptstadt mehr (v114 zurückgenommen)');
   const k = '0|' + cap.id;
-  const z1 = zug(50, true);
-  eq([S.sieges[k], cap.owner, z1.some(m => /Belagerung 1\/3/.test(m))], [1, 1, true], 'erster Treffer: 1/3, im Protokoll');
-  zug(50, false);
-  eq(S.sieges[k], 1, 'kein Angreifer in Reichweite: der Treffer bleibt');
+  zug(8, true);
+  eq([S.sieges[k] || 0, defenseValue(S, cap)], [0, 8], 'Macht 8 gegen 2 · 4 = 8: die Hauptstadt hält (Gleichstand)');
+  const z1 = zug(9, true);
+  eq([S.sieges[k], cap.owner, z1.some(m => /Zug 1\/2/.test(m))], [1, 1, true], 'Macht 9: erster Treffer, 1/2 im Protokoll');
+  zug(9, false);
+  eq(S.sieges[k], undefined, 'kein Angreifer in Reichweite: die Belagerung ist vorbei, wie an jeder Stadt');
+  zug(9, true);
   const z3 = zug(0, true);
-  eq([S.sieges[k], z3.some(m => /Die Hauptstadt hält .*bleibt bei 1\/3/.test(m))], [1, true], 'gescheiterter Angriff: der Treffer bleibt, das Protokoll sagt es');
-  zug(50, true);
-  eq([S.sieges[k], cap.owner, S.over], [2, 1, null], 'zweiter Treffer, zwei Züge später: 2/3, noch keine Eroberung');
-  const rec = []; S.cur = 0; S.players[0].power = 50;
+  eq([S.sieges[k], z3.some(m => /Belagerung von .+ gebrochen/.test(m))], [0, true], 'ein gescheiterter Angriff bricht sie');
+  zug(9, true);
+  const rec = []; S.cur = 0; S.players[0].power = 9;
   finishTurn(S, rec);
-  eq([!!(S.over && S.over.military), S.over && S.over.winner, rec[0].zug, rec[0].noetig, rec[0].genommen], [true, 0, 3, 3, true],
-    'dritter Treffer: erobert, Militärsieg – das Nachspiel kennt 3 von 3');
+  eq([!!(S.over && S.over.military), S.over && S.over.winner, rec[0].zug, rec[0].genommen, 'noetig' in rec[0]], [true, 0, 2, true, false],
+    'zweiter Treffer in Folge: erobert, Militärsieg');
 }
-// Die Texte nennen die Zahlen fest („drei", „1 von 3", „1/10") – sie gelten, solange die Konstanten stimmen
+// Der Eisenbahnknopf und der Regelbogen nennen 1/10 (v114) – gilt, solange RAIL_STEP stimmt
 {
-  const ui = uiQuelle(), fg = fs.readFileSync(__dirname + '/js/firstgame.js', 'utf8'), en = fs.readFileSync(__dirname + '/js/i18n.js', 'utf8');
-  eq([CAPITAL_SIEGE_HITS, SIEGE_HITS, RAIL_STEP,
-    /die Hauptstadt nach drei Zügen, auch mit Pausen/.test(ui), /the capital after three turns, gaps allowed/.test(en),
-    /in <b>drei deiner Züge<\/b>/.test(fg) && /Belagerung 1 von 3\./.test(fg), /in <b>three of your turns<\/b>/.test(en) && /Siege 1 of 3\./.test(en),
+  const ui = uiQuelle(), en = fs.readFileSync(__dirname + '/js/i18n.js', 'utf8'), fg = fs.readFileSync(__dirname + '/js/firstgame.js', 'utf8');
+  eq([RAIL_STEP,
     /und 1\/10, wenn beide eine Eisenbahn haben/.test(ui) && /Bewegung 1\/10 Punkt/.test(ui), /and 1\/10 when both have a railway/.test(en) && /movement 1\/10 point/.test(en)],
-  [3, 2, 0.1, true, true, true, true, true, true], 'Regelbogen, Erstes Spiel und Eisenbahnknopf nennen 3 Treffer und 1/10, deutsch und englisch');
-}
-// Je Angreifer gezählt (Rückfrage): zwei Reiche mit zusammen drei Treffern nehmen nichts
-{
-  const S = newGame({ players: ['russland', 'griechenland', 'england'].map(civ => ({ civ, kind: 'human' })), seed: 5 });
-  const R = 0, G = 1, E = 2, cap = capitalOf(S, E); cap.pop = 4;
-  const frei = neighbors(cap.r, cap.c).filter(([r, c]) => isLand(S, r, c) && !cityAt(S, r, c) && !armyAt(S, r, c));
-  S.armies.push({ id: 781, owner: R, r: frei[0][0], c: frei[0][1], mp: 0, born: 0 },
-    { id: 782, owner: G, r: frei[1][0], c: frei[1][1], mp: 0, born: 0 });
-  S.players[R].power = 9; S.players[G].power = 9;
-  S.sieges[R + '|' + cap.id] = 1; S.sieges[G + '|' + cap.id] = 1;
-  S.cur = R; finishTurn(S);
-  eq([S.sieges[R + '|' + cap.id], S.sieges[G + '|' + cap.id], cap.owner], [2, 1, E], 'Russland 2, Griechenland 1 – zusammen 3, aber keiner hat drei');
-  S.cur = G; finishTurn(S);
-  eq([S.sieges[G + '|' + cap.id], cap.owner], [2, E], 'Griechenland 2: weiter Englands Hauptstadt');
-  S.cur = R; finishTurn(S);
-  eq([cap.owner, S.over && S.over.winner], [R, R], 'Russlands dritter Treffer nimmt sie');
-}
-// Marathon: die eroberte Hauptstadt wird eine gewöhnliche Stadt – fremde Treffer daran gelten nicht mehr
-{
-  const S = newGame({ players: ['russland', 'griechenland', 'england', 'wikinger'].map(civ => ({ civ, kind: 'human' })), seed: 5, marathon: true });
-  const cap = capitalOf(S, 2); cap.pop = 4;
-  const spot = neighbors(cap.r, cap.c).find(([r, c]) => isLand(S, r, c) && !cityAt(S, r, c) && !armyAt(S, r, c));
-  S.armies.push({ id: 785, owner: 0, r: spot[0], c: spot[1], mp: 0, born: 0 });
-  S.players[0].power = 50;
-  S.sieges['0|' + cap.id] = 2; S.sieges['1|' + cap.id] = 2;
-  S.cur = 0; finishTurn(S);
-  eq([cap.owner, cap.cap, S.over, S.sieges['1|' + cap.id], capitalsTaken(S.players[0])], [0, false, null, undefined, 1],
-    'erobert, keine Hauptstadt mehr, kein Sieg (Marathon: zwei) – Griechenlands 2 Treffer sind weg');
+  [0.1, true, true], 'Regelbogen und Eisenbahnknopf nennen 1/10, deutsch und englisch');
+  eq([/drei Zügen|drei deiner Züge|1 von 3|Belagerung 1\/3/.test(ui + fg), /three turns|three of your turns|1 of 3/.test(en),
+    /in <b>zwei deiner Züge hintereinander<\/b>/.test(fg) && /Belagerung 1 von 2\./.test(fg)],
+  [false, false, true], 'keine drei Treffer mehr in Regelbogen, Erstem Spiel und Übersetzung – wieder zwei in Folge');
 }
 
 /* --- Angriffswert addiert sich je angreifender Armee */
@@ -720,8 +716,8 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   // Englands Stadt C, daneben Englands Armee E; Griechenland flankiert E von G1 und G2
   // (gegenüber), G1 steht zugleich an C. Griechenland Macht 7, England 3, C mit 4 Bevölkerung:
   // Verteidigung mit E 4 + 3 = 7 ≥ 7 – die Stadt hält (Gleichstand); danach fällt E (7 > 3).
-  // C ist Englands Hauptstadt, hier aber eine gewöhnliche Stadt: an der Hauptstadt bricht seit v114
-  // keine Belagerung mehr (drei Treffer, auch mit Pausen) – um die geht es weiter unten eigens.
+  // C ist Englands Hauptstadt, hier aber eine gewöhnliche Stadt: die Hauptstadt verteidigt seit v115
+  // mit allem doppelt – um die geht es oben eigens.
   const S = newGame({ players: [{ civ: 'griechenland', kind: 'human' }, { civ: 'england', kind: 'human' }], seed: 9 });
   const C = capitalOf(S, 1); C.pop = 4; C.cap = false;
   const frei = (r, c) => isLand(S, r, c) && !cityAt(S, r, c) && !armyAt(S, r, c);
@@ -1204,7 +1200,9 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   const d2 = within(gr.r, gr.c, 2).find(([r, c]) => hexDistance(gr.r, gr.c, r, c) === 2 && isLand(S, r, c) && !cityAt(S, r, c) && !armyAt(S, r, c));
   const before = defenseValue(S, gr);
   S.armies.push({ id: 602, owner: 0, r: d2[0], c: d2[1], mp: 0, born: 0 });
-  eq(defenseValue(S, gr) - before, powerOf(S, 0), 'Verteidiger auf Distanz 2 trägt mit Raketentechnik bei');
+  // gr ist die Hauptstadt: dort zählt seit v115 alles doppelt (defenseBase ohne den Faktor)
+  eq([defenseBase(S, gr) - before / 2, defenseValue(S, gr) - before], [powerOf(S, 0), 2 * powerOf(S, 0)],
+    'Verteidiger auf Distanz 2 trägt mit Raketentechnik bei – in der Hauptstadt doppelt');
 }
 
 /* Burgenbau: virtuelle Armee verteidigt die eigene Stadt und kann flankieren */
@@ -1213,7 +1211,8 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   const gr = capitalOf(S, 0); gr.pop = 2; S.players[0].power = 4;
   const base = defenseValue(S, gr);
   S.players[0].techs.burgenbau = true;
-  eq(defenseValue(S, gr) - base, powerOf(S, 0), 'Burgenbau addiert den Machtwert zur Stadtverteidigung');
+  eq([defenseBase(S, gr) - base / 2, defenseValue(S, gr) - base], [powerOf(S, 0), 2 * powerOf(S, 0)],
+    'Burgenbau addiert den Machtwert zur Stadtverteidigung – in der Hauptstadt doppelt');
   // Flankieren: eine echte Armee + die Burgenstadt auf gegenüberliegenden Seiten eines Gegners
   const enemy = { id: 610, owner: 1, r: 0, c: 0 };
   // Gegner direkt neben die eigene Stadt setzen, echte Armee gegenüber
@@ -1583,12 +1582,12 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   eq(techsIn(3, 1).map(t => t.k).includes('theologie'), true, 'Theologie: Spezial/Mittelalter');
 }
 
-/* Keramik + Verbundwerkstoffe: bis 3x wachsen, davon 1x gratis */
+/* Keramik + Dampfmaschine: bis 3x wachsen, davon 1x gratis */
 {
-  const S = mk('griechenland', ['keramik', 'verbundwerkstoffe', 'landwirtschaft', 'bewaesserung']);
+  const S = mk('griechenland', ['keramik', 'dampfmaschine', 'landwirtschaft', 'bewaesserung']);
   const c = capitalOf(S, 0); c.pop = 3; c.grown = 0; c.born = 0;
   const lim = growLimits(S, 0);
-  eq([lim.max, lim.free], [3, 1], 'Keramik+Verbund = max 3, davon 1 gratis');
+  eq([lim.max, lim.free], [3, 1], 'Keramik+Dampfmaschine = max 3, davon 1 gratis');
   eq(growCost(S, 0, c).free === true, true, 'erstes Wachstum dieser Runde ist gratis');
   S.players[0].techs.gentechnik = true;      // hebt die Nahrungsgrenze auf
   S.players[0].res = { sci: 0, food: 99, coins: 99 };
@@ -1597,10 +1596,10 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   eq(typeof canGrow(S, 0, c), 'string', 'ein viertes Wachstum wird abgelehnt');
 }
 
-/* Verbundwerkstoffe gibt NUR ein zusätzliches kostenloses Wachstum – es lässt sich nicht
+/* Dampfmaschine gibt NUR ein zusätzliches kostenloses Wachstum – es lässt sich nicht
    in einen zweiten bezahlten Schritt umwandeln. */
 {
-  const S = mk('griechenland', ['verbundwerkstoffe', 'gentechnik']);
+  const S = mk('griechenland', ['dampfmaschine', 'gentechnik']);
   const c = capitalOf(S, 0); c.pop = 3; c.grown = 0; c.freeUsed = 0; c.born = 0;
   S.players[0].res = { sci: 0, food: 999, coins: 999 };
   const lim = growLimits(S, 0);
@@ -1618,7 +1617,7 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
 }
 /* Keramik verdoppelt nur das BEZAHLTE Kontingent */
 {
-  const S = mk('griechenland', ['keramik', 'verbundwerkstoffe', 'gentechnik']);
+  const S = mk('griechenland', ['keramik', 'dampfmaschine', 'gentechnik']);
   const c = capitalOf(S, 0); c.pop = 3; c.grown = 0; c.freeUsed = 0; c.born = 0;
   S.players[0].res = { sci: 0, food: 999, coins: 999 };
   eq(growLimits(S, 0).paid, 2, 'mit Keramik zwei bezahlte Schritte');
@@ -1628,7 +1627,7 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   eq(growCity(S, 0, c, 'free'), null, 'der kostenlose bleibt übrig');
   eq(c.pop, 6, 'drei Schritte insgesamt: 3 → 6');
   // die Reihenfolge ändert daran nichts
-  const T = mk('griechenland', ['keramik', 'verbundwerkstoffe', 'gentechnik']);
+  const T = mk('griechenland', ['keramik', 'dampfmaschine', 'gentechnik']);
   const t = capitalOf(T, 0); t.pop = 3; t.grown = 0; t.freeUsed = 0; t.born = 0;
   T.players[0].res = { sci: 0, food: 999, coins: 999 };
   eq(growCity(T, 0, t, 'free'), null, 'erst kostenlos');
@@ -1638,46 +1637,46 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   eq(t.pop, 6, 'auch so drei Schritte');
 }
 
-/* Dampfmaschine (v89, Anweisung des Autors): wie Keramik ein bezahlter Wachstumsschritt mehr
+/* Verbundwerkstoffe (v89, Anweisung des Autors): wie Keramik ein bezahlter Wachstumsschritt mehr
    je Stadt und Runde, dazu wie bisher keine Münzkosten. Alle drei Wachstumstechnologien
    zusammen: 3 bezahlte und 1 kostenloser Schritt. */
 {
-  const S = mk('griechenland', ['dampfmaschine', 'gentechnik']);
+  const S = mk('griechenland', ['verbundwerkstoffe', 'gentechnik']);
   const c = capitalOf(S, 0); c.pop = 3; c.grown = 0; c.freeUsed = 0; c.born = 0;
   S.players[0].res = { sci: 0, food: 999, coins: 999 };
-  eq(growLimits(S, 0), { max: 2, paid: 2, free: 0 }, 'Dampfmaschine allein: zwei bezahlte Schritte');
+  eq(growLimits(S, 0), { max: 2, paid: 2, free: 0 }, 'Verbundwerkstoffe allein: zwei bezahlte Schritte');
   eq(growPrice(S, 0, c), { food: 3, coins: 0 }, '… ohne Münzkosten wie bisher');
   eq([growCity(S, 0, c, 'paid'), growCity(S, 0, c, 'paid')], [null, null], 'zweimal bezahlt gewachsen');
   eq(canGrowPaid(S, 0, c), 'Diese Runde schon gewachsen.', 'ein dritter bezahlter Schritt nicht');
   eq([c.pop, S.players[0].res.coins, S.players[0].res.food], [5, 999, 999 - 3 - 4], '3 → 5, nur Nahrung bezahlt');
-  const A = mk('griechenland', ['keramik', 'dampfmaschine', 'verbundwerkstoffe', 'gentechnik']);
+  const A = mk('griechenland', ['keramik', 'verbundwerkstoffe', 'dampfmaschine', 'gentechnik']);
   const a = capitalOf(A, 0); a.pop = 2; a.grown = 0; a.freeUsed = 0; a.born = 0;
   A.players[0].res = { sci: 0, food: 999, coins: 999 };
-  eq(growLimits(A, 0), { max: 4, paid: 3, free: 1 }, 'Keramik + Dampfmaschine + Verbundwerkstoffe: 3 bezahlt + 1 gratis');
+  eq(growLimits(A, 0), { max: 4, paid: 3, free: 1 }, 'Keramik + Verbundwerkstoffe + Dampfmaschine: 3 bezahlt + 1 gratis');
   eq([growCity(A, 0, a, 'paid'), growCity(A, 0, a, 'free'), growCity(A, 0, a, 'paid'), growCity(A, 0, a, 'paid')],
     [null, null, null, null], 'vier Schritte in einer Runde, der kostenlose dazwischen');
   eq([a.pop, canGrow(A, 0, a)], [6, 'Diese Runde schon gewachsen.'], '2 → 6, ein fünfter nicht');
-  eq(growLimits(mk('griechenland', ['keramik', 'dampfmaschine']), 0), { max: 3, paid: 3, free: 0 }, 'Keramik + Dampfmaschine: drei bezahlte');
+  eq(growLimits(mk('griechenland', ['keramik', 'verbundwerkstoffe']), 0), { max: 3, paid: 3, free: 0 }, 'Keramik + Verbundwerkstoffe: drei bezahlte');
   // „Alle Städte wachsen" folgt von selbst: ein Schritt je Tipp, jetzt bis zu drei bezahlte
-  const B = mk('griechenland', ['keramik', 'dampfmaschine', 'gentechnik']);
+  const B = mk('griechenland', ['keramik', 'verbundwerkstoffe', 'gentechnik']);
   capitalOf(B, 0).born = 0;
   B.players[0].res = { sci: 0, food: 999, coins: 999 };
   eq([1, 2, 3, 4].map(() => growAll(B, 0, 'paid').done), [1, 1, 1, 0], 'Sammelaktion: dreimal je ein Schritt, dann nicht mehr');
-  // Texte: Keramik und Dampfmaschine nennen den zusätzlichen Schritt gleich, deutsch und englisch
-  eq([TECH_BY_KEY.keramik.e, TECH_BY_KEY.dampfmaschine.e],
+  // Texte: Keramik und Verbundwerkstoffe nennen den zusätzlichen Schritt gleich, deutsch und englisch
+  eq([TECH_BY_KEY.keramik.e, TECH_BY_KEY.verbundwerkstoffe.e],
     ['1× zusätzliches Wachstum pro Stadt', 'Keine Münzkosten für Bevölkerungswachstum; 1× zusätzliches Wachstum pro Stadt'],
-    'Texte deutsch: Keramik im Wortlaut der Dampfmaschine');
-  eq([DATA_EN.tech.keramik[1], DATA_EN.tech.dampfmaschine[1]],
+    'Texte deutsch: Keramik im Wortlaut der Verbundwerkstoffe');
+  eq([DATA_EN.tech.keramik[1], DATA_EN.tech.verbundwerkstoffe[1]],
     ['One extra growth per city', 'No coin cost for population growth; one extra growth per city'], 'englisch ebenso');
   eq(TECHS.filter(t => /1× zusätzliches Wachstum pro Stadt/.test(t.e)).map(t => t.k).sort(), GROW_EXTRA_PAID.slice().sort(),
     'genau die Technologien, deren Text den Schritt nennt, geben ihn (GROW_EXTRA_PAID)');
 }
 
-/* nur Verbundwerkstoffe: normales Wachstum + 1x gratis = max 2 */
+/* nur Dampfmaschine: normales Wachstum + 1x gratis = max 2 */
 {
-  const S = mk('griechenland', ['verbundwerkstoffe']);
+  const S = mk('griechenland', ['dampfmaschine']);
   const lim = growLimits(S, 0);
-  eq([lim.max, lim.free], [2, 1], 'Verbund allein = 1x normal + 1x gratis');
+  eq([lim.max, lim.free], [2, 1], 'Dampfmaschine allein = 1x normal + 1x gratis');
   const c = capitalOf(S, 0); c.pop = 2; c.grown = 0; c.born = 0;
   eq(growCost(S, 0, c).free === true, true, 'das erste Wachstum ist das kostenlose');
 }
@@ -2050,7 +2049,7 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
 
 /* Gratis-Wachstum getrennt vom bezahlten Wachstum */
 {
-  const S = mk('griechenland', ['verbundwerkstoffe', 'gentechnik']);
+  const S = mk('griechenland', ['dampfmaschine', 'gentechnik']);
   const c = capitalOf(S, 0); c.pop = 3; c.grown = 0; c.freeUsed = 0; c.born = 0;
   eq(freeGrowthAvailable(S, 0, c), true, 'Gratis-Wachstum steht bereit');
   eq(growCity(S, 0, c, 'free'), null, 'kostenloses Wachstum klappt');
@@ -2065,7 +2064,7 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
 
 /* Regression: bezahltes Wachstum ZUERST darf das Gratis-Kontingent nicht verbrauchen */
 {
-  const S = mk('griechenland', ['verbundwerkstoffe', 'gentechnik']);
+  const S = mk('griechenland', ['dampfmaschine', 'gentechnik']);
   const c = capitalOf(S, 0); c.pop = 3; c.grown = 0; c.freeUsed = 0; c.born = 0;
   S.players[0].res = { sci: 0, food: 99, coins: 99 };
   eq(growCity(S, 0, c, 'paid'), null, 'erst bezahlt wachsen');
@@ -2075,9 +2074,9 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
   eq(freeGrowthAvailable(S, 0, c), false, 'jetzt beide Kontingente aufgebraucht');
 }
 
-/* Regression: Keramik+Verbund, 2× bezahlt zuerst, Gratis muss noch gehen (max 3) */
+/* Regression: Keramik+Dampfmaschine, 2× bezahlt zuerst, Gratis muss noch gehen (max 3) */
 {
-  const S = mk('griechenland', ['keramik', 'verbundwerkstoffe', 'gentechnik']);
+  const S = mk('griechenland', ['keramik', 'dampfmaschine', 'gentechnik']);
   const c = capitalOf(S, 0); c.pop = 3; c.grown = 0; c.freeUsed = 0; c.born = 0;
   S.players[0].res = { sci: 0, food: 999, coins: 999 };
   eq(growCity(S, 0, c, 'paid'), null, 'erstes bezahltes Wachstum');
@@ -2102,8 +2101,8 @@ const spotBy = (S, city) => neighbors(city.r, city.c).find(([r, c]) =>
 
 /* Tech-Labels und Sortierung nach Kosten */
 {
-  eq(TECH_BY_KEY.keramik.e, '1× zusätzliches Wachstum pro Stadt', 'Keramik hat ein eigenständiges Label (seit v89 im Wortlaut der Dampfmaschine)');
-  eq(TECH_BY_KEY.verbundwerkstoffe.e, '1× zusätzliches, kostenloses Wachstum pro Stadt', 'Verbundwerkstoffe zeigt das Gratis-Wachstum');
+  eq(TECH_BY_KEY.keramik.e, '1× zusätzliches Wachstum pro Stadt', 'Keramik hat ein eigenständiges Label (seit v89 im Wortlaut der Verbundwerkstoffe)');
+  eq(TECH_BY_KEY.dampfmaschine.e, '1× zusätzliches, kostenloses Wachstum pro Stadt', 'Dampfmaschine zeigt das Gratis-Wachstum');
   const prod = techsIn(1, 0).map(t => t.c);
   eq(prod, prod.slice().sort((a, b) => a - b), 'Techs sind nach Kosten sortiert');
   // v82: Bewässerung (1) steht in der Liste hinten, auf der Leiter vorn – es zählen die Kosten
@@ -4720,9 +4719,9 @@ const spielArt = mode => mode === 'duell'
   eq([growLimits(F, 0).paid, growLimits(B, 0).paid], [2, 1], 'Fruchtbarkeit: zwei bezahlte Schritte je Stadt und Runde, sonst einer');
   fp.techs.keramik = true;
   eq(growLimits(F, 0).paid, 3, 'mit Keramik drei');
-  fp.techs.dampfmaschine = true; fp.techs.verbundwerkstoffe = true;
-  eq(growLimits(F, 0), { max: 5, paid: 4, free: 1 }, 'mit Keramik, Dampfmaschine und Verbundwerkstoffen: 4 bezahlte und 1 kostenloser');
-  delete fp.techs.keramik; delete fp.techs.dampfmaschine; delete fp.techs.verbundwerkstoffe;
+  fp.techs.verbundwerkstoffe = true; fp.techs.dampfmaschine = true;
+  eq(growLimits(F, 0), { max: 5, paid: 4, free: 1 }, 'mit Keramik, Verbundwerkstoffe und Dampfmaschine: 4 bezahlte und 1 kostenloser');
+  delete fp.techs.keramik; delete fp.techs.verbundwerkstoffe; delete fp.techs.dampfmaschine;
   fp.res = { sci: 0, food: 0, coins: 10 };
   fc.pop = 1;
   eq([growCity(F, 0, fc), growCity(F, 0, fc), fc.pop, fp.res.coins], [null, null, 3, 10 - 1 - 2],
@@ -5391,7 +5390,7 @@ const spielArt = mode => mode === 'duell'
 
 /* ==================================================== Fähigkeiten: Sammelaktionen (v87)
    Wunsch des Autors: unter „Fähigkeiten" alle Städte auf einmal wachsen lassen (kostenlos mit
-   Verbundwerkstoffen und bezahlt, mit Kosten am Knopf) und in allen Städten opfern. Regeln
+   Dampfmaschine und bezahlt, mit Kosten am Knopf) und in allen Städten opfern. Regeln
    gibt es dafür keine eigenen – growAll und sacrificeAll rufen Stadt für Stadt growCity bzw.
    sacrifice. Geprüft wird, dass das Ergebnis genau das der Einzelaktionen ist, in welcher
    Reihenfolge gewachsen wird, was bei knappen Mitteln und an der Nahrungsgrenze geschieht,
@@ -5474,20 +5473,20 @@ const spielArt = mode => mode === 'duell'
     S.players[0].techs.gentechnik = true;
     eq(growAll(S, 0, 'paid').done, 2, 'Gentechnik hebt die Grenze auf: die übrigen wachsen');
   }
-  // Kostenlos (Verbundwerkstoffe): kein Abzug, einmal je Stadt, Nahrungsgrenze gilt
+  // Kostenlos (Dampfmaschine): kein Abzug, einmal je Stadt, Nahrungsgrenze gilt
   {
     const S = drei([4, 3, 2]);
     S.players[0].res = { sci: 0, food: 0, coins: 0 };
-    eq(growAll(S, 0, 'free').done, 0, 'ohne Verbundwerkstoffe kein kostenloses Wachstum');
-    S.players[0].techs.verbundwerkstoffe = true;
+    eq(growAll(S, 0, 'free').done, 0, 'ohne Dampfmaschine kein kostenloses Wachstum');
+    S.players[0].techs.dampfmaschine = true;
     const plan = growAllPlan(S, 0, 'free');
     const r = growAll(S, 0, 'free');
     eq([r.done, pops(S), S.players[0].res], [3, [5, 4, 3], { sci: 0, food: 0, coins: 0 }],
-      'Verbundwerkstoffe: alle drei wachsen kostenlos, ohne einen Vorrat');
+      'Dampfmaschine: alle drei wachsen kostenlos, ohne einen Vorrat');
     eq([plan.done, plan.paid], [3, { sci: 0, food: 0, coins: 0 }], 'die Vorschau sagt: drei, nichts bezahlt');
     eq([growAll(S, 0, 'free').done, commonReason(growAll(S, 0, 'free').why)], [0, T('Kein kostenloses Wachstum verfügbar.')],
       'kostenlos nur einmal je Stadt und Runde');
-    const G2 = drei([6, 6, 5], ['verbundwerkstoffe']);
+    const G2 = drei([6, 6, 5], ['dampfmaschine']);
     eq(growAll(G2, 0, 'free').done, 1, 'auch kostenlos gilt die Nahrungsgrenze');
   }
   // Neue Städte wachsen erst nächste Runde – die Sammelaktion lässt sie aus
@@ -5539,8 +5538,8 @@ const spielArt = mode => mode === 'duell'
   eq(useFreeTech(S, 0, freeTechOptions(S, 0)[0].k), null, 'die zweite genutzt');
   S.round++;
   eq(art(S), [], 'beide verbraucht – auch in der nächsten Runde keine Art mehr');
-  // Verbundwerkstoffe in drei Städten: EINE Art; an der Nahrungsgrenze keine
-  const W = mkA('russland', 'basis', ['verbundwerkstoffe']);
+  // Dampfmaschine in drei Städten: EINE Art; an der Nahrungsgrenze keine
+  const W = mkA('russland', 'basis', ['dampfmaschine']);
   W.map.rows = W.map.rows.map(z => 'G'.repeat(z.length));
   const cap = capitalOf(W, 0);
   const frei = within(cap.r, cap.c, 8).filter(([r, c]) => terrainAt(W, r, c) && !cityAt(W, r, c) &&
@@ -5549,7 +5548,7 @@ const spielArt = mode => mode === 'duell'
   eq(art(W), ['wachstum'], 'kostenloses Wachstum in zwei Städten: eine Art');
   growAll(W, 0, 'free');
   eq(art(W), [], 'nach „Alle Städte kostenlos wachsen" nichts mehr offen');
-  const V = mkA('russland', 'basis', ['verbundwerkstoffe']);
+  const V = mkA('russland', 'basis', ['dampfmaschine']);
   V.map.rows = V.map.rows.map(z => 'G'.repeat(z.length));
   capitalOf(V, 0).pop = 6;
   eq([baseIncome(V, 0).food, art(V)], [0, []], 'an der Nahrungsgrenze zählt das kostenlose Wachstum nicht');
@@ -5564,7 +5563,7 @@ const spielArt = mode => mode === 'duell'
   N.players[1].techs.rad = true; delete N.players[0].techs.rad;
   eq(art(N), [], 'danach zählt das bezahlte Kopieren (Spionage) nicht');
   // Kostenlose Technologie aus einem Wunder – und alles zusammen
-  const A = mkA('griechenland', 'gratistech', ['verbundwerkstoffe', 'internet']);
+  const A = mkA('griechenland', 'gratistech', ['dampfmaschine', 'internet']);
   A.players[1].techs.rad = true; delete A.players[0].techs.rad;
   addFreePick(A, 0, { n: 2, maxAge: 1, why: 'Test' });
   eq(art(A), ['forschung', 'wunder', 'wachstum', 'internet'], 'vier Arten auf einmal – zwei Wunder-Technologien zählen einmal');
@@ -5943,21 +5942,22 @@ const FG_GEMEINSAM = FG_STEPS.filter(st => !st.pfad && !st.ende).map(st => st.id
    siegt seit v97 in Runde 7 (bis v96 in Runde 6): Griechenlands Rabatt und die Wissenschaftliche
    Methode ziehen weniger ab, in Runde 5 reicht es nicht mehr für die Moderne in allen vier Feldern.
    Der Wirtschaftsweg siegt seit v102 in Runde 7 (bis v101 in Runde 6): im Duell braucht es mit
-   Theologie eine höhere Schwelle (Anweisung des Autors), dafür eine Runde Wachstum mehr. Der
-   Militärweg siegt seit v114 in Runde 7 (bis v113 in Runde 6): die Hauptstadt fällt erst nach dem
-   dritten Treffer (Runde 5, 6, 7). */
+   Theologie eine höhere Schwelle (Anweisung des Autors), dafür eine Runde Wachstum mehr; seit v115
+   wächst er dabei auch kostenlos (die Dampfmaschine, die er unterwegs erforscht, bringt das seither –
+   ohne es wäre es Runde 8). Der Militärweg siegt in Runde 6 – v114 in Runde 7, als die Hauptstadt erst
+   nach dem dritten Treffer fiel (seit v115 zurückgenommen). */
 /* Militärweg (v114): Beim ersten Betreten von „Belagern" (Runde 5) gab es noch keinen Angriff – bis v113
    stand dort trotzdem „Im letzten Zug reichte es nicht: Angriff 0, Verteidigung 6". Der Satz kommt nur
-   nach einem echten Versuch, auch im Schritt „Noch einmal" für den zweiten und dritten Treffer. */
+   nach einem echten Versuch. */
 {
   fgLauf('militaer', { bis: 'm_belagern' });
   const ohne = fgPlain(FG_BY_ID.m_belagern.info());
   S.fg.letzter = { runde: S.round - 1, a: 4, d: 6, n: 1 };
-  const mit = fgPlain(FG_BY_ID.m_belagern.info()), weiter = fgPlain(FG_BY_ID.m_erobern.info());
-  eq([/reichte es nicht/.test(ohne), /drei deiner Züge/.test(ohne), /reichte es nicht: Angriff 4, Verteidigung 6/.test(mit), /reichte es nicht: Angriff 4/.test(weiter)],
-    [false, true, true, true], 'Erstes Spiel, Militärweg: „reichte es nicht" nur nach einem Versuch');
+  const mit = fgPlain(FG_BY_ID.m_belagern.info());
+  eq([/reichte es nicht/.test(ohne), /zwei deiner Züge hintereinander/.test(ohne), /reichte es nicht: Angriff 4, Verteidigung 6/.test(mit)],
+    [false, true, true], 'Erstes Spiel, Militärweg: „reichte es nicht" nur nach einem Versuch');
 }
-for (const [pfad, art, runde] of [['militaer', /^Militärsieg/, 7], ['wirtschaft', /^Wirtschaftssieg/, 7], ['wissenschaft', /^Forschungssieg/, 7]]) {
+for (const [pfad, art, runde] of [['militaer', /^Militärsieg/, 6], ['wirtschaft', /^Wirtschaftssieg/, 7], ['wissenschaft', /^Forschungssieg/, 7]]) {
   const spur = fgLauf(pfad);
   eq([S.over && S.over.winner, art.test(S.over && S.over.how), S.round], [FG_ICH, true, runde],
     `Erstes Spiel, ${pfad}: Sieg auf diesem Weg in Runde ${runde} (${S.over && S.over.how})`);
@@ -7623,15 +7623,15 @@ for (const n of [2, 3, 4, 5, 6, 7, 8]) {
   eq(growPrice(A, A.ich, ca), { food: 6, coins: 6 },
     'Kolonisten: Wachstum kostet doppelt (2 × Bevölkerung)');
   eq(growPrice(B, B.ich, cb), { food: 3, coins: 3 }, 'Handelsreich zahlt weiterhin einfach');
-  // Fruchtbarkeit und Dampfmaschine greifen unverändert – auch zusammen mit dem Faktor
+  // Fruchtbarkeit und Verbundwerkstoffe greifen unverändert – auch zusammen mit dem Faktor
   const R = mk('russland', 'wachstum');
   capitalOf(R, R.ich).pop = 3;
   eq(growPrice(R, R.ich, capitalOf(R, R.ich)), { food: 0, coins: 3 }, 'Fruchtbarkeit: keine Nahrung');
-  A.players[A.ich].techs.dampfmaschine = true;
+  A.players[A.ich].techs.verbundwerkstoffe = true;
   eq(growPrice(A, A.ich, ca), { food: 6, coins: 0 },
-    'Dampfmaschine streicht die Münzen, auch verdoppelt');
+    'Verbundwerkstoffe streicht die Münzen, auch verdoppelt');
   // und die Kosten kommen auch beim Wachsen an
-  delete A.players[A.ich].techs.dampfmaschine;
+  delete A.players[A.ich].techs.verbundwerkstoffe;
   A.players[A.ich].res = { sci: 0, food: 20, coins: 20 };
   A.cur = A.ich;
   const vor = { f: A.players[A.ich].res.food, c: A.players[A.ich].res.coins };
@@ -8111,10 +8111,9 @@ function kiAbwehrLage(popKI, gross) {
   // --- Vorher leicht, im Ernstfall alles (v79, Rückmeldung des Autors): dieselben zwei
   //     Armeen eines Menschen – einmal einen Zug vor der Hauptstadt, einmal daneben mit
   //     laufender Belagerung. Das Reich kann nach einem ersten Treffer nachlegen.
-  // laufende Belagerung an der Hauptstadt: seit v114 fehlt dem Gegner erst nach 2 von 3 nur noch einer
   const lauf = ernst => {
     const { S, hs, armee, ring, zwei } = kiAbwehrLage(8, true);
-    if (ernst) { armee(1, ring[0][0], ring[0][1]); armee(1, ring[3][0], ring[3][1]); S.sieges['1|' + hs.id] = CAPITAL_SIEGE_HITS - 1; }
+    if (ernst) { armee(1, ring[0][0], ring[0][1]); armee(1, ring[3][0], ring[3][1]); S.sieges['1|' + hs.id] = 1; }
     else { armee(1, zwei[0][0], zwei[0][1]); armee(1, zwei[6][0], zwei[6][1]); }
     S.players[1].power = 6;
     S.players[0].res = { sci: 0, food: 0, coins: 50 };
@@ -8130,26 +8129,13 @@ function kiAbwehrLage(popKI, gross) {
   };
   const v = lauf(false), e = lauf(true);
   eq([v.K.emergency, e.K.emergency], [false, true], 'Ernstfall heißt: eine eigene Stadt wird schon belagert');
-  // v108–v113 verteidigte die Hauptstadt je Bevölkerung 1 mehr (16 statt 8) und hielt auch ohne Armeen
-  // daneben; seit v114 wieder mit 8 – die KI muss also tatsächlich nachlegen.
+  // Seit v115 verteidigt die Hauptstadt mit allem doppelt (16 statt 8, v108–v113 ebenso über die
+  // Bevölkerung): Sie hält auch ohne Armeen daneben – die KI steckt ihre Münzen trotzdem in Armeen und
+  // Macht (Zeile darunter), nur anderswo.
   eq(e.danach <= e.d, true, `im Ernstfall hält die Hauptstadt jedem Angriff im nächsten Zug stand (${e.danach} gegen ${e.d})`);
   eq(v.militaer < e.militaer, true, `vorher steckt sie weniger in Macht und Armeen als im Ernstfall (${v.militaer} gegen ${e.militaer} Münzen)`);
   // Die Rest-Gefahr, wenn sie nach einem Treffer nachlegen kann, ist klein
   eq(KI_W.preFloor <= 0.02, true, 'Rest-Gefahr vor einem Treffer höchstens 2 %');
-}
-{
-  // --- Ernstfall an der Hauptstadt (v114): erst wenn dem Gegner nur noch ein Treffer fehlt (2 von 3),
-  //     und nur, solange er Armeen in Reichweite hat – seine Treffer bleiben ja auch ohne sie stehen.
-  //     An einer gewöhnlichen Stadt wie bisher schon nach dem ersten (1 von 2).
-  const { S, hs, armee, ring } = kiAbwehrLage(8, true);
-  armee(1, ring[0][0], ring[0][1]);
-  const ernst = n => { S.sieges['1|' + hs.id] = n; return kiContext(S, 0).emergency; };
-  const vorher = [ernst(0), ernst(1), ernst(2)];
-  S.armies = S.armies.filter(a => a.owner !== 1);
-  eq(vorher.concat(kiContext(S, 0).emergency), [false, false, true, false],
-    'Hauptstadt: Ernstfall bei 2 von 3 mit Angreifer in Reichweite – nicht bei 1, nicht ohne Angreifer');
-  hs.cap = false; S.sieges['1|' + hs.id] = 1;
-  eq([kiSiegeOneLeft(S, 1, hs), kiContext(S, 0).emergency], [true, true], 'gewöhnliche Stadt: 1 von 2 ist der Ernstfall, wie bis v113');
 }
 {
   // --- Verteidigung, die bleibt (v79): im Ernstfall zählen Stadtmauern, Burgenbau und
@@ -8158,7 +8144,7 @@ function kiAbwehrLage(popKI, gross) {
   //     Macht den nächsten Angriff deckte – nachgestellt in 13 von 18 Fällen.
   const lage = ernst => {
     const { S, hs, armee, ring, zwei } = kiAbwehrLage(8, true);
-    if (ernst) { armee(1, ring[0][0], ring[0][1]); armee(1, ring[3][0], ring[3][1]); S.sieges['1|' + hs.id] = CAPITAL_SIEGE_HITS - 1; }
+    if (ernst) { armee(1, ring[0][0], ring[0][1]); armee(1, ring[3][0], ring[3][1]); S.sieges['1|' + hs.id] = 1; }
     else { armee(1, zwei[0][0], zwei[0][1]); armee(1, zwei[6][0], zwei[6][1]); }
     S.players[1].power = 6;
     S.players[0].res = { sci: 16, food: 0, coins: 50 };
@@ -8168,7 +8154,8 @@ function kiAbwehrLage(popKI, gross) {
   const v = lage(false), e = lage(true);
   const bonus = (x, k) => kiTechBonus(x.S, 0, k, x.K, baseIncome(x.S, 0));
   eq([bonus(e, 'stadtmauern') - bonus(v, 'stadtmauern'), bonus(e, 'maschinengewehr') - bonus(v, 'maschinengewehr')],
-    [5 * KI_W.defPerm, MG_DEFENSE * e.hs.pop * KI_W.defPerm], 'im Ernstfall zählt jeder bleibende Punkt Verteidigung extra (Mauern +5, Maschinengewehr +3 je Bevölkerung)');
+    [2 * 5 * KI_W.defPerm, 2 * MG_DEFENSE * e.hs.pop * KI_W.defPerm],
+    'im Ernstfall zählt jeder bleibende Punkt Verteidigung extra (Mauern +5, Maschinengewehr +3 je Bevölkerung) – in der Hauptstadt doppelt (v115)');
   kiTurn(e.S, 0);
   eq(!!e.S.players[0].techs.stadtmauern, true, '… und die belagerte KI erforscht die verfügbaren Stadtmauern');
 }
@@ -8644,9 +8631,10 @@ function kiAbwehrLage(popKI, gross) {
     const [n1, n2] = [nb(cap.r, cap.c)[0], null];
     const d1 = armee(D, 0, ...n1), d2 = armee(D, 0, ...gemeinsam([cap.r, cap.c], n1));
     const grund = cap.pop * defensePerPop(D, cap);
-    eq(defenseValue(D, cap), grund + 6 + 6, 'Hauptstadt: zwei benachbarte Armeen je 4 × 1,5 = 6');
+    // in der Hauptstadt seit v115 alles doppelt (capitalFactor)
+    eq([defenseBase(D, cap), defenseValue(D, cap)], [grund + 6 + 6, 2 * (grund + 6 + 6)], 'Hauptstadt: zwei benachbarte Armeen je 4 × 1,5 = 6, das Ganze doppelt');
     D.players[0].ability = 'viaappia';
-    eq(defenseValue(D, cap), grund + 4 + 4, 'ohne Legion je 4');
+    eq([defenseBase(D, cap), defenseValue(D, cap)], [grund + 4 + 4, 2 * (grund + 4 + 4)], 'ohne Legion je 4');
     // Flankieren (mit Taktik von zwei benachbarten Feldern): die stärkste Flankierende gegen die Geflankte
     const flanke = ability => {
       const F = spiel('rom', ability, {}, { civ: 'england', kind: 'human', ability: 'basis' });
@@ -8708,19 +8696,19 @@ function kiAbwehrLage(popKI, gross) {
     eq([growCity(S, 0, cap), cap.pop, growCity(S, 0, cap)], [null, 3, T('Diese Runde schon gewachsen.')],
       '… doppelt so oft wie andere (v114): zweimal, dann nicht mehr');
     /* Jede Quelle zählt doppelt (Anweisung des Autors: 2, mit Keramik 4; Rückfrage: auch die kostenlosen
-       der Verbundwerkstoffe). Neben Venedig dieselben Technologien für Griechenland. */
+       der Dampfmaschine). Neben Venedig dieselben Technologien für Griechenland. */
     const Gr = spiel('griechenland');
     const lim = (X, techs) => { X.players[0].techs = Object.fromEntries(techs.map(k => [k, true])); const l = growLimits(X, 0); return [l.paid, l.free, l.max]; };
-    const stufen = [[], ['keramik'], ['keramik', 'dampfmaschine'], ['keramik', 'dampfmaschine', 'verbundwerkstoffe']];
+    const stufen = [[], ['keramik'], ['keramik', 'verbundwerkstoffe'], ['keramik', 'verbundwerkstoffe', 'dampfmaschine']];
     eq([stufen.map(t => lim(S, t)), stufen.map(t => lim(Gr, t))],
       [[[2, 0, 2], [4, 0, 4], [6, 0, 6], [6, 2, 8]], [[1, 0, 1], [2, 0, 2], [3, 0, 3], [3, 1, 4]]],
       'Venedig 2 · 4 · 6 · 6 + 2 kostenlos = 8, andere 1 · 2 · 3 · 3 + 1 = 4');
     // Massenmedien heben die Nahrungsgrenze auf – hier geht es nur um die Zahl der Schritte
-    S.players[0].techs = { keramik: true, verbundwerkstoffe: true, massenmedien: true };
+    S.players[0].techs = { keramik: true, dampfmaschine: true, massenmedien: true };
     cap.grown = 0; cap.freeUsed = 0;
     const n = [];
     for (let i = 0; i < 8; i++) { const e = growCity(S, 0, cap); n.push(e ? 'x' : cap.pop); }
-    eq(n, [4, 5, 6, 7, 8, 9, 'x', 'x'], 'mit Keramik und Verbundwerkstoffen: sechsmal in einer Runde (4 + 2 kostenlos)');
+    eq(n, [4, 5, 6, 7, 8, 9, 'x', 'x'], 'mit Keramik und Dampfmaschine: sechsmal in einer Runde (4 + 2 kostenlos)');
     S.players[0].techs = {};
     eq(kiSitesAll(S, 0, kiContext(S, 0)), [], 'die KI sucht keine Siedelplätze');
     const G = spiel('griechenland');
@@ -9116,6 +9104,199 @@ function kiAbwehrLage(popKI, gross) {
       enden.push(S.over ? S.over.how.split(' (')[0] + ' R' + S.round : 'offen');
     }
     eq([enden.every(e => /^(Militärsieg|Forschungssieg) R\d+$/.test(e)), fremd], [true, []], `KI gegen KI: ${enden.join(', ')}`);
+  }
+}
+
+/* ====================================================================== v115 */
+/* --- Stadtnamen (Anweisung des Autors): je Reich die ersten zehn aus Civilization IV, deutsch in
+       deutscher Form, danach „Neu-…"; ein Name, den gerade eine Stadt trägt, wird übersprungen. */
+{
+  eq(ALL_CIVS.filter(c => !(CITY_NAMES[c.k] && DATA_EN.staedte[c.k] && CITY_NAMES[c.k].length === DATA_EN.staedte[c.k].length &&
+    CITY_NAMES[c.k].length >= 1 && CITY_NAMES[c.k].length <= 10)).map(c => c.k), [], 'jedes Reich: deutsche und englische Liste, gleich lang, höchstens zehn');
+  eq(ALL_CIVS.filter(c => CITY_NAMES[c.k].length !== 10).map(c => c.k), ['venedig'], 'zehn Namen je Reich – nur Venedig (gründet nie, nicht in Civ4) hat einen');
+  eq([CITY_NAMES.deutschland.slice(0, 4), DATA_EN.staedte.deutschland.slice(0, 4), CITY_NAMES.rom[4], DATA_EN.staedte.russland[4], CITY_NAMES.china[0]],
+    [['Berlin', 'Hamburg', 'München', 'Köln'], ['Berlin', 'Hamburg', 'Munich', 'Cologne'], 'Pisae', "Yaroslavl'", 'Peking'],
+    'deutsche Formen (München, Peking), englisch wie in der Liste (Munich, Yaroslavl\'), Rom mit Pisae an fünfter Stelle');
+  const S = newGame({ players: ['russland', 'griechenland', 'england', 'wikinger'].map(civ => ({ civ, kind: 'human' })), seed: 5 });
+  eq(S.players.map((p, i) => cityName(capitalOf(S, i))), ['Moskau', 'Athen', 'London', 'Nidaros'], 'Hauptstädte: der erste Name');
+  eq([cityNameIn('en', capitalOf(S, 0).nm), cityNameIn('de', 'russland:1+1'), cityNameIn('en', 'russland:1+1'), cityNameIn('de', 'rom:0+2')],
+    ['Moscow', 'Neu-Sankt Petersburg', 'New St. Petersburg', 'Neu-Neu-Rom'], 'englisch und mit „Neu-" / „New"');
+  // Gründen der Reihe nach, nach zehn „Neu-Moskau"
+  const namen = [];
+  for (let i = 0; i < 11; i++) { const nm = nextCityName(S, 0); namen.push(cityNameIn('de', nm)); S.cities.push({ id: 900 + i, owner: 0, r: 0, c: 0, pop: 1, nm }); }
+  eq([namen[0], namen[8], namen[9], namen[10]], ['Sankt Petersburg', 'Orenburg', 'Neu-Moskau', 'Neu-Sankt Petersburg'], 'der Reihe nach, nach zehn wieder von vorn mit „Neu-"');
+  // eine zerstörte Stadt gibt ihren Namen frei, eine eroberte behält ihn
+  S.cities = S.cities.filter(c => c.id !== 902);
+  eq(cityNameIn('de', nextCityName(S, 0)), 'Rostow', 'zerstört: der Name ist wieder frei');
+  const lon = capitalOf(S, 2); lon.owner = 0;
+  eq([cityName(lon), cityLabel(S, lon)], ['London', 'London (Russland)'], 'erobert: der Name bleibt, im Protokoll mit dem Besitzer');
+  // dieselbe Stadt nicht zweimal: Griechenland und Ägypten haben beide Theben, zwei Russlands Moskau
+  const A = { players: [{ civ: 'griechenland' }, { civ: 'aegypten' }], cities: [] };
+  A.cities.push({ id: 1, owner: 1, nm: nextCityName(A, 1) }, { id: 2, owner: 0, nm: nextCityName(A, 0) });
+  for (let i = 0; i < 3; i++) A.cities.push({ id: 950 + i, owner: 0, nm: nextCityName(A, 0) });
+  eq([cityName(A.cities[0]), A.cities.filter(c => c.owner === 0).map(cityName)], ['Theben', ['Athen', 'Sparta', 'Korinth', 'Argos']],
+    'Ägypten hat Theben – Griechenlands vierte Stadt heißt Argos');
+  const R = { players: [{ civ: 'russland' }, { civ: 'russland', roman: 'II' }], cities: [{ id: 1, owner: 0, nm: 'russland:0' }] };
+  eq(cityNameIn('de', nextCityName(R, 1)), 'Sankt Petersburg', 'zwei Russlands: das zweite bekommt nicht noch einmal Moskau');
+  // Gründen über die Regel: Name und Protokoll
+  const F = newGame({ players: [{ civ: 'russland', kind: 'human' }, { civ: 'england', kind: 'human' }], seed: 11 });
+  const cap = capitalOf(F, 0);
+  F.players[0].res.food = 99;
+  const platz = within(cap.r, cap.c, 4).find(([r, c]) => !canFound(F, 0, r, c));
+  eq([foundCity(F, 0, platz[0], platz[1]), cityName(cityAt(F, platz[0], platz[1])), /^Russland: Sankt Petersburg gegründet auf/.test(F.log[F.log.length - 1].m)],
+    [null, 'Sankt Petersburg', true], 'gegründet: Sankt Petersburg, und das Protokoll nennt es');
+  // alte Spielstände: Namen werden nachgetragen, die Hauptstädte zuerst
+  const alt = JSON.parse(JSON.stringify(F));
+  alt.cities.forEach(c => delete c.nm);
+  alt.cities.reverse();
+  migrateState(alt);
+  eq(alt.cities.map(c => [c.owner, c.cap, cityName(c)]).sort(), [[0, false, 'Sankt Petersburg'], [0, true, 'Moskau'], [1, true, 'London']].sort(),
+    'alter Spielstand: Moskau, London, dann Sankt Petersburg');
+  // KI-Planspiele brauchen keinen Namen
+  const X = kiClone(F, 1);
+  foundCity(X, 0, ...within(cap.r, cap.c, 6).find(([r, c]) => !canFound(X, 0, r, c)));
+  eq(X.cities.filter(c => !c.nm).length, 1, 'Planspiel der KI: die Stadt bekommt keinen Namen');
+}
+/* --- Lizenz (Anweisung des Autors: nur im Code): PolyForm Noncommercial 1.0.0, mit dem Hinweis des
+       Rechteinhabers – im LICENSE.md und am Kopf jeder Quelldatei, auch in der Einzeldatei. */
+{
+  const lic = fs.readFileSync(__dirname + '/LICENSE.md', 'utf8');
+  eq([lic.split('\n')[0], /^# PolyForm Noncommercial License 1\.0\.0$/m.test(lic), /Any noncommercial purpose is a permitted purpose\./.test(lic)],
+    ['Required Notice: Copyright 2026 Thomas Pantle', true, true], 'LICENSE.md: Hinweis, dann der Lizenztext');
+  const dateien = SKRIPTE.concat(['sw.js', 'test.js', 'smoke.js', 'check_single.js', 'tools_civs.js', 'tools_version.js', 'tools_docs.js',
+    'tools_ki.js', 'tools_gegenprobe.js', 'tools_startplaettchen_dump.js', 'css/style.css', 'index.html', 'build_single.py', 'tools_startplaettchen_pdf.py']);
+  // tools_startplaettchen_pdf.py fehlt im Repository des Autors (Mehrspieler-Erweiterung: nur prüfen, was da ist)
+  eq(dateien.filter(f => fs.existsSync(__dirname + '/' + f)).filter(f => { const k = fs.readFileSync(__dirname + '/' + f, 'utf8').split('\n').slice(0, 4).join('\n');
+    return !/SPDX-License-Identifier: PolyForm-Noncommercial-1\.0\.0/.test(k) || !/Required Notice: Copyright 2026 Thomas Pantle/.test(k); }), [],
+  'jede Quelldatei trägt Lizenz und Hinweis im Kopf');
+  eq(/Lizenz|licen[cs]e|PolyForm/i.test(uiQuelle().replace(/^\/\/ SPDX.*$|^\/\/ Required Notice.*$/gm, '')), false, 'die Oberfläche zeigt keine Lizenz (nur im Code)');
+}
+/* --- Analysebrett (v115): Aufzeichnung, Nachspielen, feste Würfel, Varianten */
+{
+  const duell = (seed, lvl) => {
+    const S = newGame({ players: [{ civ: 'griechenland', kind: 'ki', kiLevel: lvl }, { civ: 'russland', kind: 'ki', kiLevel: 'mittel' }], duel: true, seed, startPlayer: 0, map: MAPS[0] });
+    histZiel(S);
+    let n = 0;
+    while (!S.over && n++ < 200) { kiTurn(S, S.cur); if (S.over) break; finishTurn(S, []); if (S.over) break; advanceTurn(S); }
+    histZiel(null);
+    return S;
+  };
+  const S = duell(77, 'schwer');
+  const h = S.hist;
+  eq([!!S.over, h.acts.length > 20, h.acts.some(a => a.f === 'finishTurn'), h.acts.some(a => a.f === 'growCity' || a.f === 'growAll'),
+    Object.keys(h.tape).length > 10, typeof h.start, JSON.parse(h.start).round], [true, true, true, true, true, 'string', 1],
+  `aufgezeichnet: ${h.acts.length} Aktionen, ${Object.keys(h.tape).length} Würfe, Anfangsstand als Text`);
+  // nachgespielt: derselbe Stand (ohne Protokoll, Würfelstrom und Planungszufall der KI)
+  const ohne = new Set(['log', 'logSeq', 'hist', 'analyse', 'seed', 'autoPlayed', 'tip', 'kiRng']);
+  const leer = v => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(x => x === 0);
+  const bild = X => JSON.stringify(X, (k, v) => {
+    if (ohne.has(k) || ((k === 'popSpent' || k === 'popCoveredBy') && leer(v))) return undefined;
+    if (v && typeof v === 'object' && !Array.isArray(v)) { const o = {}; for (const x of Object.keys(v).sort()) o[x] = v[x]; return o; }
+    return v;
+  });
+  eq(bild(histStand(h)) === bild(S), true, 'nachgespielt ergibt die Aufzeichnung genau den Endstand');
+  // vier Reiche auf der Plättchenkarte, ein Bot, Ereignisse und Weltwunder: nach jedem Zugende derselbe Stand
+  {
+    const players = [{ civ: 'russland', kind: 'ki', kiLevel: 'schwer' }, { civ: 'aegypten', kind: 'ki', kiLevel: 'leicht' },
+      { civ: 'wikinger', kind: 'bot', diff: 'prinz' }, { civ: 'china', kind: 'ki', kiLevel: 'mittel' }];
+    const cfg = { seed: 7340, players, startPlayer: 1, seatOrder: true, events: true, eventMode: 'hard', wonders: true, expCivs: true };
+    const plan = tilePlan(players.map(p => p.civ), cfg.seed);
+    const setup = rollSetup(Object.assign({}, cfg));
+    const rnd = mapRng(cfg.seed + 12345);
+    plan.seats.forEach(st => { if (kiPlaceSeat(plan, st, players[st.idx], setup)) botPlaceSeat(plan, st, rnd); });
+    const V = newGame(Object.assign(cfg, { map: tileMap(plan), avail: setup.avail, wpool: setup.wpool }));
+    histZiel(V);
+    const enden = [];
+    for (let n = 0; !V.over && n < 400; n++) {
+      if (V.players[V.cur].kind === 'ki') kiTurn(V, V.cur); else botTurn(V, V.cur);
+      if (V.over) break;
+      finishTurn(V, []);
+      if (!V.over) advanceTurn(V);
+      enden.push([V.hist.acts.length, bild(V)]);
+    }
+    histZiel(null);
+    const abw = enden.filter(([n, b]) => bild(histStand(V.hist, n)) !== b).map(([n]) => n);
+    eq([enden.length > 8, V.hist.acts.some(a => a.f === 'botTurn'), abw], [true, true, []],
+      `vier Reiche mit Bot, Ereignissen und Wundern: ${enden.length} Zugenden, jedes nachgespielt gleich (${V.hist.acts.length} Aktionen)`);
+  }
+  // Planspiele der KI und Vorschauen kopieren die Aufzeichnung nicht mit
+  eq([kiClone(S, 1).hist, stateCopy(S).hist], [undefined, undefined], 'kiClone und stateCopy ohne hist');
+  // nur die äußerste Aktion zählt: „Alle Städte wachsen" ist eine
+  {
+    const T2 = newGame({ players: [{ civ: 'russland', kind: 'human' }, { civ: 'england', kind: 'human' }], seed: 4 });
+    histZiel(T2);
+    T2.cities.push({ id: 960, owner: 0, r: 0, c: 0, pop: 1, cap: false, grown: 0, born: 0, nm: nextCityName(T2, 0) });
+    T2.players[0].res = { sci: 0, food: 50, coins: 50 };
+    const r = growAll(T2, 0, 'paid');
+    histZiel(null);
+    eq([r.done, T2.hist.acts.map(a => a.f)], [2, ['growAll']], 'growAll: eine Aktion, nicht eine je Stadt');
+    T2.players[0].res = { sci: 0, food: 50, coins: 50 };
+    capitalOf(T2, 0).grown = 0;
+    eq([growCity(T2, 0, capitalOf(T2, 0), 'paid'), T2.hist.acts.length], [null, 1], 'ohne Ziel (histZiel(null)) wird nichts aufgezeichnet');
+  }
+  // feste Würfel: auf dem Brett hängt die Verfügbarkeit am Reich und an der Technologie, nicht an der Reihenfolge
+  {
+    const X1 = histStand(h, 0), X2 = histStand(h, 0);
+    const pi = X1.cur, p1 = X1.players[pi], p2 = X2.players[pi];
+    const felder = [...new Set(researchable(X1, pi).map(t => t.f))];
+    const zwei = felder.slice(0, 2).map(f => researchable(X1, pi).find(t => t.f === f).k);
+    p1.res.sci = p2.res.sci = 99;
+    ANALYSE_WUERFE = { tape: h.tape, seed: X1.seed };
+    zwei.forEach(k => doResearch(X1, pi, k));
+    zwei.slice().reverse().forEach(k => doResearch(X2, pi, k));
+    ANALYSE_WUERFE = null;
+    const avail = p => Object.keys(p.avail).filter(k => p.avail[k]).sort().join();
+    eq([zwei.length, avail(p1) === avail(p2), avail(p1) !== avail(JSON.parse(h.start).players[pi])], [2, true, true],
+      `zwei Technologien in beiden Reihenfolgen: dieselben verfügbar (${zwei.join(' + ')})`);
+  }
+  // das Brett: Hauptlinie, Schritte, Varianten, Löschen, gespeichert im beendeten Spielstand
+  {
+    const E = JSON.parse(JSON.stringify(S));
+    const X = anOeffnen(E);
+    const haupt = [...AN.knoten.values()].filter(n => n.haupt).length - 1;
+    const paare = h.acts.filter((a, i) => a.f === 'finishTurn' && h.acts[i + 1] && h.acts[i + 1].f === 'advanceTurn').length;
+    eq([AN.cur, AN.endeHaupt, haupt, haupt === h.acts.length - paare, !!X.over, anAktiv(), isAuto(X.players[0])],
+      [haupt, haupt, haupt, true, true, true, false], 'Hauptlinie: Kampf und Zugwechsel je ein Schritt; am Ende; keiner zieht von selbst');
+    // jeder Schritt zeigt den Stand, den die Aufzeichnung dort hat
+    const knotenNach = []; let idx = 0;
+    for (let id = 1; id <= haupt; id++) { idx += AN.knoten.get(id).acts.length; knotenNach.push([id, idx]); }
+    const proben = [knotenNach[0], knotenNach[Math.floor(haupt / 3)], knotenNach[Math.floor(2 * haupt / 3)], knotenNach[haupt - 2]];
+    eq(proben.filter(([id, n]) => bild(anGehe(id)) !== bild(histStand(h, n))).map(x => x[0]), [], 'Schritte vor und zurück: derselbe Stand wie nachgespielt');
+    eq(bild(anGehe(0)) === bild(histStand(h, 0)) && AN.knoten.get(0).nach.r === 1, true, 'der Anfang');
+    // Variante am Anfang: Macht kaufen statt des ersten Schritts der Partie
+    const Y = AN.S, wer = Y.cur;
+    Y.players[Y.cur].res.coins = Math.max(10, Y.players[Y.cur].res.coins);
+    const vor = AN.knoten.size, erster = h.acts[0];
+    buyPower(Y, Y.cur, 1);
+    const v = AN.knoten.get(AN.cur);
+    eq([AN.knoten.size, v.haupt, v.p, AN.knoten.get(0).kids.length, anVariantenstart(v.id), E.hist.var.length], [vor + 1, undefined, 0, 2, v.id, 1],
+      'eine andere Aktion beginnt eine Variante, gemerkt im Spielstand');
+    anZugBeenden(AN.S);
+    eq([AN.knoten.get(AN.cur).acts.map(a => a.f), AN.S.cur !== wer || AN.S.over != null, E.hist.var.length], [['finishTurn', 'advanceTurn'], true, 2],
+      'Zugende auf dem Brett: Kampf und Zugwechsel als ein Schritt der Variante');
+    // dieselbe Aktion wie die Partie: kein neuer Knoten, sondern dorthin
+    anGehe(0);
+    const n0 = AN.knoten.size;
+    globalThis[erster.f].apply(null, [AN.S].concat(erster.a.map(a => histArgEin(AN.S, a))));
+    eq([AN.knoten.size, AN.cur], [n0, 1], 'dieselbe Aktion wie in der Partie folgt der Hauptlinie');
+    // wieder öffnen (Neuladen): die Varianten sind da; löschen nimmt die ganze Variante
+    const varianten = E.hist.var.length;
+    anSchliessen();
+    anOeffnen(JSON.parse(JSON.stringify(E)));
+    const vs = [...AN.knoten.values()].filter(n => !n.haupt);
+    eq([vs.length, vs.every(n => n.zeilen && n.nach)], [varianten, true], 'nach dem Neuladen: die Varianten, beschriftet');
+    const zurueck = anLoeschen(vs[vs.length - 1].id);
+    eq([zurueck, [...AN.knoten.values()].filter(n => !n.haupt).length, AN.ende.hist.var.length], [0, 0, 0], 'löschen: die ganze Variante, zurück zum Knoten davor');
+    anSchliessen();
+    eq([anAktiv(), ANALYSE_WUERFE, isAuto(S.players[0])], [false, null, true], 'geschlossen: wieder wie in der Partie');
+  }
+  // Erstes Spiel und Planspiele werden nie aufgezeichnet
+  {
+    const F = newGame({ players: [{ civ: 'griechenland', kind: 'human' }, { civ: 'england', kind: 'human' }], seed: 5 });
+    F.fg = { schritt: 'x' };
+    histZiel(F);
+    buyPower(F, 0, 0);
+    eq([HIST_ZIEL, F.hist], [null, undefined], 'Erstes Spiel: keine Aufzeichnung');
   }
 }
 

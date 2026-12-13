@@ -1,5 +1,5 @@
 /**
- * Points of a seat at the end of a multiplayer game or Rundenspiel: the engine's victoryScore
+ * Points of a seat at the end of a multiplayer game or Korrespondenzspiel: the engine's victoryScore
  * (population + wonders + technologies); the winner's is doubled (WIN_FACTOR).
  *
  * These points go into the match history and into the MMR calculation (utils/mmr.js). The game's

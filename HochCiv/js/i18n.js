@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Hochzeivilization – Sprachen.
 
    Deutsch ist die Quelle und die Vorgabe. Englisch kommt auf zwei Wegen dazu:
@@ -50,6 +52,26 @@ const DATA_EN = {
     // experimentelle Zivilisationen (v111)
     rom: 'Rome', venedig: 'Venice', azteken: 'Aztec Empire', aegypten: 'Egypt', deutschland: 'Germany',
     maya: 'Maya', china: 'China', usa: 'USA',
+  },
+  /* Stadtnamen (v115, Anweisung des Autors): die ersten zehn je Reich aus Civilization IV, so
+     geschrieben wie in der Liste (civilization.fandom.com, Category:Cities (Civ4)); Griechen,
+     Engländer und Azteken aus den Spieldaten von Civ4 (CIV4CivilizationInfos.xml), weil ihre
+     Seiten nicht zu laden waren. Bei den Maya ohne die heutigen Namen in Klammern („Mutal (Tikal)").
+     Deutsch: CITY_NAMES in js/civs.js (data/civs.json). Venedig gibt es in Civ4 nicht. */
+  staedte: {
+    griechenland: ['Athens', 'Sparta', 'Corinth', 'Thebes', 'Argos', 'Knossos', 'Mycenae', 'Pharsalos', 'Ephesus', 'Halicarnassus'],
+    england: ['London', 'York', 'Nottingham', 'Hastings', 'Canterbury', 'Coventry', 'Warwick', 'Newcastle', 'Oxford', 'Liverpool'],
+    russland: ['Moscow', 'St. Petersburg', 'Novgorod', 'Rostov', "Yaroslavl'", 'Yekaterinburg', 'Yakutsk', 'Vladivostok', 'Smolensk', 'Orenburg'],
+    wikinger: ['Nidaros', 'Uppsala', 'Haithabu', 'Birka', 'Bjorgvin', 'Jelling', 'Roskilde', 'Tonsberg', 'Sigtuna', 'Lodose'],
+    rom: ['Rome', 'Antium', 'Cumae', 'Neapolis', 'Pisae', 'Ravenna', 'Arretium', 'Mediolanum', 'Arpinum', 'Circei'],
+    venedig: ['Venice'],
+    azteken: ['Tenochtitlan', 'Teotihuacan', 'Tlatelolco', 'Texcoco', 'Tlaxcala', 'Calixtlahuaca', 'Xochicalco', 'Tlacopan', 'Atzcapotzalco', 'Tzintzuntzan'],
+    aegypten: ['Thebes', 'Memphis', 'Heliopolis', 'Elephantine', 'Alexandria', 'Pi-Ramesses', 'Giza', 'Byblos', 'Akhetaten', 'Hieraconpolis'],
+    deutschland: ['Berlin', 'Hamburg', 'Munich', 'Cologne', 'Frankfurt', 'Essen', 'Dortmund', 'Stuttgart', 'Dusseldorf', 'Bremen'],
+    maya: ['Mutal', 'Lakamha', 'Chichen Itza', 'Uxmal', 'Mayapan', 'Calakmul', 'Oxhuitza', 'Xukpi', 'Quirigua', 'Izancanac'],
+    china: ['Beijing', 'Shanghai', 'Guangzhou', 'Nanjing', 'Xian', 'Chengdu', 'Hangzhou', 'Tianjin', 'Macau', 'Shandong'],
+    usa: ['Washington', 'New York', 'Boston', 'Philadelphia', 'Atlanta', 'Chicago', 'Seattle', 'San Francisco', 'Los Angeles', 'Houston'],
+    barbaren: ['Cherokee', 'Anasazi', 'Teoihuacan', 'Olmec', 'Zapotec', 'Chinook', 'Apache', 'Chehalis', 'Illinois', 'Navajo'],
   },
   /* Fähigkeiten je Zivilisation – die Schlüssel wiederholen sich (immer 'basis' zuerst),
      deshalb nach Zivilisation geschachtelt. */
@@ -127,11 +149,11 @@ const DATA_EN = {
     muehlentechnik: ['Mills', 'River yields 2 coins'],
     baukraene: ['Cranes', 'Wonders cost 2/4/6/8/… less'],
     gilden: ['Guilds', '1:1 coins → food'],
-    dampfmaschine: ['Steam engine', 'No coin cost for population growth; one extra growth per city'],
+    dampfmaschine: ['Steam engine', 'One extra free growth per city'],
     eisenbahn: ['Railway', 'Railways'],
     kunstduenger: ['Fertiliser', 'Forest yields 1 food'],
     fliessband: ['Assembly line', 'Population yields 2 coins each'],
-    verbundwerkstoffe: ['Composites', 'One extra free growth per city'],
+    verbundwerkstoffe: ['Composites', 'No coin cost for population growth; one extra growth per city'],
     gruene_revolution: ['Green revolution', 'Grassland yields 2 food, 1 coin'],
     containerlogistik: ['Container shipping', 'Sea yields 2 food, 2 coins'],
     robotik: ['Robotics', 'Population yields 3 coins each'],
@@ -241,7 +263,7 @@ const DATA_EN = {
     'Ideally the Scientific method pays for itself in the very same turn.',
     'With Computing it is far easier to generate the research needed for the Singularity.',
     'Guilds can generate an early settling lead.',
-    'Composites allow for a much better growth curve.',
+    'The steam engine allows for a much better growth curve.',
     'Tactics makes both defence and offence easier.',
     'Technologies that make power cheaper often pay off the very first time you buy power.',
     'If you have to defend early or regularly, a technology with less power reduction can work as an economic technology.',
@@ -427,10 +449,9 @@ const UI_EN = {
 
   /* --- Protokoll, Regeln und Meldungen aus der Spielmaschine */
   ' (Bot)': ' (bot)',
-  '%s Weltwunder mit der Stadt zerstört – nicht wieder baubar.':
-    '%s wonders destroyed with the city – cannot be rebuilt.',
+  '%s Weltwunder mit %s zerstört – nicht wieder baubar.':
+    '%s wonders destroyed with %s – cannot be rebuilt.',
   '%s Wissenschaft': '%s science',
-  ' %s Weltwunder mit der Stadt zerstört – nicht wieder baubar.': ' %s wonders destroyed with the city – cannot be rebuilt.',
   ' %s Wissenschaft': ' %s science',
   ' und ': ' and ',
   ' · Mensch vor Bot': ' · human before bot',
@@ -442,11 +463,11 @@ const UI_EN = {
   '%s erforscht %s.': '%s researches %s.',
   '%s erforscht die Singularität!': '%s researches the Singularity!',
   '%s erfüllt eine weitere Siegbedingung: %s.': '%s meets another victory condition: %s.',
-  '%s erobert eine Stadt von %s (Bevölkerung %s).': '%s captures a city from %s (population %s).',
+  '%s erobert %s von %s (Bevölkerung %s).': '%s captures %s from %s (population %s).',
   '%s flankiert und zerstört eine Armee von %s.': '%s flanks and destroys an army of %s.',
   '%s hat ein Weltwunder der Stufe 3 – Kultursieg zu Beginn des nächsten Zuges.': '%s owns a level 3 wonder – cultural victory at the start of the next turn.',
   '%s meldet ebenfalls einen Sieg an – am Rundenende entscheiden Punkte.': '%s also claims a victory – points decide at the end of the round.',
-  '%s zerstört eine Stadt von %s.': '%s destroys a city of %s.',
+  '%s zerstört %s von %s.': '%s destroys %s of %s.',
   '%s übernimmt %s Weltwunder:': '%s takes over %s wonders:',
   '%s übernimmt %s freistehende(s) Weltwunder.': '%s takes over %s free-standing wonder(s).',
   '%s: %s auf %s/%s (%s Münzen).': '%s: %s on %s/%s (%s coins).',
@@ -473,34 +494,36 @@ const UI_EN = {
   'Zugbeginn': 'start of turn',
   'Kampf': 'combat',
   '%s: Atomschlag auf %s/%s – %s Armee(n) zerstört.': '%s: nuclear strike on %s/%s – %s army/armies destroyed.',
-  '%s: Barbaren mit Macht %s greifen die Stadt auf %s/%s an.': '%s: barbarians with power %s attack the city on %s/%s.',
+  '%s: Barbaren mit Macht %s greifen %s an.': '%s: barbarians with power %s attack %s.',
   '%s: Beutezüge ergeben %s (%s) – gutgeschrieben zu Beginn der nächsten Runde.': '%s: raids yield %s (%s) – credited at the start of the next round.',
-  '%s: Bevölkerung geopfert → +%s Münzen.': '%s: population sacrificed → +%s coins.',
+  '%s: Bevölkerung in %s geopfert → +%s Münzen.': '%s: population in %s sacrificed → +%s coins.',
   '%s: Bürgerkrieg zerstört %s Armee(n).': '%s: civil war destroys %s army/armies.',
   '%s: Der Apostolische Palast schützt vor dem Ereignis.': '%s: the Apostolic Palace shields you from the event.',
   '%s: Die Pest kostet %s Bevölkerung.': '%s: the plague costs %s population.',
-  '%s: Die Stadt verliert %s Bevölkerung.': '%s: the city loses %s population.',
+  '%s: %s verliert %s Bevölkerung.': '%s: %s loses %s population.',
   '%s: Feld %s/%s beansprucht.': '%s: claimed tile %s/%s.',
   '%s: Feld %s/%s ist jetzt ein Vulkan (unpassierbar, kein Ertrag).': '%s: tile %s/%s is now a volcano (impassable, no yield).',
   '%s: Machtwert auf 0 zurückgesetzt.': '%s: power value reset to 0.',
   '%s: Raumfahrt – eine Technologie gratis erforschbar.': '%s: spaceflight – one technology can be researched for free.',
-  '%s: Siedler gründet Stadt auf %s/%s.': '%s: settler founds a city on %s/%s.',
+  '%s: Siedler gründet %s auf %s/%s.': '%s: settler founds %s on %s/%s.',
   '%s: Siedler zieht auf %s/%s (nächstes siedelbares Feld).': '%s: settler moves to %s/%s (nearest settleable tile).',
-  '%s: Stadt gegründet auf %s/%s (%s Nahrung, Bevölkerung %s).': '%s: city founded on %s/%s (%s food, population %s).',
-  '%s: Stadt wächst auf %s': '%s: city grows to %s',
-  '%s: Stadt wächst auf %s (%s Nahrung, %s Münzen).': '%s: city grows to %s (%s food, %s coins).',
-  '%s: Stadt wächst auf %s.': '%s: city grows to %s.',
-  '%s: Stadt wächst kostenlos auf %s.': '%s: city grows to %s for free.',
-  '%s: Stadt wächst kostenlos um %s auf %s (%s).': '%s: city grows by %s to %s for free (%s).',
+  '%s: %s gegründet auf %s/%s (%s Nahrung, Bevölkerung %s).': '%s: %s founded on %s/%s (%s food, population %s).',
+  '%s: %s wächst auf %s': '%s: %s grows to %s',
+  '%s: %s wächst auf %s (%s Nahrung, %s Münzen).': '%s: %s grows to %s (%s food, %s coins).',
+  '%s: %s wächst auf %s.': '%s: %s grows to %s.',
+  '%s: %s wächst kostenlos auf %s.': '%s: %s grows to %s for free.',
+  '%s: %s wächst kostenlos um %s auf %s (%s).': '%s: %s grows by %s to %s for free (%s).',
+  '%s: %s gebaut in %s (Stufe %s, %s Münzen).': '%s: %s built in %s (level %s, %s coins).',
+  '%s: %s gebaut in %s (Stufe %s).': '%s: %s built in %s (level %s).',
+  'Stadt auf %s/%s': 'city at %s/%s',
   '%s: Stonehenge – Weltwunder können nicht zerstört werden.': '%s: Stonehenge – wonders cannot be destroyed.',
   '%s: Sturmflut kostet %s Bevölkerung.': '%s: the storm surge costs %s population.',
   '%s: kein Weltwunder – Erdbeben ohne Folgen.': '%s: no wonder – the earthquake has no effect.',
   '%s: keine Stadt außer der Hauptstadt – kein Vulkan.': '%s: no city besides the capital – no volcano.',
   '%s: keine Stadt außer der Hauptstadt – keine Invasion.': '%s: no city besides the capital – no invasion.',
-  '%s: kostenlose Armee in der Hauptstadt – muss sie noch verlassen.': '%s: free army in the capital – it still has to leave.',
-  '%s: kostenlose Armee in der Stadt auf %s/%s – muss sie noch verlassen.': '%s: free army in the city at %s/%s – it still has to leave.',
+  '%s: kostenlose Armee in %s – muss die Stadt noch verlassen.': '%s: free army in %s – it still has to leave the city.',
   '%s: kostenloses Wachstum (%s) nicht möglich – Nahrungsgrenze.': '%s: free growth (%s) not possible – food limit.',
-  '%s: neue Armee in der Hauptstadt.': '%s: new army in the capital.',
+  '%s: neue Armee in %s.': '%s: new army in %s.',
   '%s: nächste Runde doppelte Erträge (Taj Mahal).': '%s: double yields next round (Taj Mahal).',
   '%s: verfügbar in %s (%s):': '%s: available in %s (%s):',
   '(%s Nahrung, %s Münzen).': '(%s food, %s coins).',
@@ -509,10 +532,10 @@ const UI_EN = {
   'Armee bauen': 'Build army',
   'Atomwaffen nicht erforscht.': 'Nuclear weapons not researched.',
   'Atomwaffenproteste: Atomwaffen können nicht mehr eingesetzt werden.': 'Anti-nuclear protests: nuclear weapons can no longer be used.',
-  'Barbaren: Angriff %s > Verteidigung %s (Zug %s/2).': 'Barbarians: attack %s > defence %s (turn %s/2).',
-  'Barbarenangriff abgewehrt (Angriff %s ≤ Verteidigung %s). Die Barbaren ziehen ab.': 'Barbarian attack repelled (attack %s ≤ defence %s). The barbarians withdraw.',
+  'Barbaren vor %s: Angriff %s > Verteidigung %s (Zug %s/2).': 'Barbarians before %s: attack %s > defence %s (turn %s/2).',
+  'Barbarenangriff auf %s abgewehrt (Angriff %s ≤ Verteidigung %s). Die Barbaren ziehen ab.': 'Barbarian attack on %s repelled (attack %s ≤ defence %s). The barbarians withdraw.',
   'Barbareninvasion: Stadt': 'Barbarian invasion: city',
-  'Belagerung gebrochen (Angriff %s ≤ Verteidigung %s).': 'Siege broken (attack %s ≤ defence %s).',
+  'Belagerung von %s gebrochen (Angriff %s ≤ Verteidigung %s).': 'Siege of %s broken (attack %s ≤ defence %s).',
   'Beute (schon gutgeschrieben)': 'Loot (already credited)',
   'Beutezüge des letzten Zuges: je %s Wissenschaft, Nahrung und Münzen.': 'Raids from the last turn: %s science, food and coins each.',
   'Beutezüge zu Zugende': 'Raids at the end of the turn',
@@ -550,8 +573,7 @@ const UI_EN = {
   'Gentechnik': 'Genetic engineering',
   'Gentechnik nicht erforscht.': 'Genetic engineering not researched.',
   'Hängende Gärten': 'Hanging Gardens',
-  'Kampf um %ss Stadt: Angriff %s > Verteidigung %s (Belagerung %s/%s).': "Battle for %s's city: attack %s > defence %s (siege %s/%s).",
-  'Die Hauptstadt hält (Angriff %s ≤ Verteidigung %s), die Belagerung bleibt bei %s/%s.': 'The capital holds (attack %s ≤ defence %s); the siege stays at %s/%s.',
+  'Kampf um %s: Angriff %s > Verteidigung %s (Zug %s/2).': 'Battle for %s: attack %s > defence %s (turn %s/2).',
   'Kein Feld.': 'No tile.',
   'Kein Reich mit Sieganspruch ist noch im Spiel – es geht weiter.': 'No empire with a victory claim is left in the game – play continues.',
   'Kein Weg dorthin – Gelände oder gegnerische Armeen sperren ihn.':
@@ -589,7 +611,7 @@ const UI_EN = {
   'Sklaverei ist mit dem Eintritt in die Moderne obsolet.': 'Slavery became obsolete with the start of the Modern Age.',
   'Sklaverei nicht erforscht.': 'Slavery not researched.',
   'Stadt %s/%s: +%s': 'City %s/%s: +%s',
-  'Stonehenge: %s Weltwunder überstehen die Zerstörung der Stadt.': 'Stonehenge: %s wonders survive the destruction of the city.',
+  'Stonehenge: %s Weltwunder überstehen die Zerstörung von %s.': 'Stonehenge: %s wonders survive the destruction of %s.',
   'Sturmflut: Diese Stadt kann diese Runde nicht wachsen.': 'Storm surge: this city cannot grow this round.',
   'Städte am Meer': 'Cities by the sea',
   'Handelsrouten': 'Trade routes',
@@ -673,10 +695,8 @@ const UI_EN = {
     'Anti-nuclear protests: nuclear weapons are blocked.',
   'Barbaren belagern %s Stadt/Städte.':
     'Barbarians are besieging %s city/cities.',
-  'Belagerung %s/%s':
-    'Siege %s/%s',
-  'Belagerung %s/%s (%s)':
-    'Siege %s/%s (%s)',
+  'Belagerung %s/2':
+    'Siege %s/2',
   /* --- Kampf nachspielen (v90) */
   '%s Kämpfe – Tippen auf die Karte überspringt': '%s fights – tap the map to skip',
   'Flanke': 'Flank',
@@ -1014,8 +1034,8 @@ const UI_EN = {
     'on',
   'auf %s':
     'to %s',
-  'auf %s · Verbundwerkstoffe':
-    'to %s · composites',
+  'auf %s · %s':
+    'to %s · %s',
   'aus':
     'off',
   'deckt alles, was die Bevölkerung isst':
@@ -1094,8 +1114,8 @@ const UI_EN = {
     'A foreign army that enters a tile in a zone of control stops there: its remaining movement is lost for this turn, on roads and railways too. So it cannot pass through a zone of control – a road or railway running through one is cut there for that army.',
   'Eine Armee, die ihren Zug in einer Kontrollzone beginnt, darf heraus; betritt sie dabei wieder ein Feld einer Kontrollzone, hält sie dort an. Die Luftwaffe ignoriert Kontrollzonen. Handelsrouten unterbrechen sie nicht.':
     'An army that starts its turn in a zone of control may move out; if it enters a zone-of-control tile again on the way, it stops there. The Air force ignores zones of control. They do not cut trade routes.',
-  'Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung + benachbarte Armeen. Zwei Züge in Folge stärker → Stadt erobert; die Hauptstadt nach drei Zügen, auch mit Pausen.':
-    'Combat: attack = power per army, defence = population + adjacent armies. Stronger two turns in a row → city captured; the capital after three turns, gaps allowed.',
+  'Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung + benachbarte Armeen, in der Hauptstadt doppelt. Zwei Züge in Folge stärker → Stadt erobert.':
+    'Combat: attack = power per army, defence = population + adjacent armies, double in the capital. Stronger two turns in a row → city captured.',
   'Kosten 10/20/30/40 … für das 1./2./3./4. Wunder. Stufe 2 muss seltener sein als Stufe 1, Stufe 3 seltener als Stufe 2. Je Stadt zwei Wunder. Ein Wunder der Stufe 3 gewinnt zu Beginn des nächsten Zuges.':
     'Cost 10/20/30/40 … for your 1st/2nd/3rd/4th wonder. Level 2 must stay rarer than level 1, level 3 rarer than level 2. Two wonders per city. A level 3 wonder wins at the start of your next turn.',
   'Kosten links, Wirkung rechts. Verfügbar wird eine Technologie erst, wenn sie ausgewürfelt ist.':
@@ -1227,6 +1247,17 @@ const UI_EN = {
   'Tippen auf die Karte überspringt': 'Tap the map to skip',
   /* Einstellung (v95): Auswahl statt Häkchen */
   'Animationen': 'Animations',
+  'Stadtnamen': 'City names',
+  // Analysebrett (v115)
+  'Analysebrett': 'Analysis board',
+  'Zum Anfang': 'To the start',
+  'Schritt zurück': 'Step back',
+  'Schritt vor': 'Step forward',
+  'Zum Ende': 'To the end',
+  'Variante löschen': 'Delete variation',
+  'Analyse beenden': 'Close analysis',
+  'An': 'On',
+  'Aus': 'Off',
   'Langsam': 'Slow',
   'Schnell': 'Fast',
   'Keine': 'None',
@@ -1477,17 +1508,16 @@ const UI_EN = {
      Spielstände von v92 ohne Weg) */
   'Wähle deinen Weg zum Sieg.': 'Choose your path to victory.',
   'Erobere Englands Hauptstadt – das Spiel endet sofort.': 'Conquer England\'s capital – the game ends at once.',
-  'Eine Hauptstadt fällt, wenn dein Angriff in <b>drei deiner Züge</b> höher ist als ihre Verteidigung, auch mit Pausen dazwischen. Fällt sie, ist das Spiel sofort vorbei.':
-    'A capital falls when your attack is higher than its defense in <b>three of your turns</b>, gaps allowed. If it falls, the game is over at once.',
+  'Eine Stadt fällt, wenn dein Angriff in <b>zwei deiner Züge hintereinander</b> höher ist als ihre Verteidigung. Fällt die Hauptstadt, ist das Spiel sofort vorbei.':
+    'A city falls when your attack is higher than its defense in <b>two of your turns in a row</b>. If the capital falls, the game is over at once.',
   'Im letzten Zug reichte es nicht: Angriff %s, Verteidigung %s.': 'Last turn it was not enough: attack %s, defense %s.',
   'Belagere Englands Hauptstadt: Am Ende deines Zugs muss dein Angriff höher sein als ihre Verteidigung.':
     'Besiege England\'s capital: at the end of your turn, your attack must be higher than its defense.',
   'Angriff <b>%s</b> · Verteidigung <b>%s</b>': 'Attack <b>%s</b> · defense <b>%s</b>',
   'Dein Angriff reicht noch nicht: Angriff %s, Verteidigung %s.': 'Your attack is not enough yet: attack %s, defense %s.',
-  '<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: Bevölkerung + Englands Macht für jede englische Armee daneben.':
-    '<b>Siege engines</b> give +3 attack against cities, and every army next to the city joins the attack. Defense: population + England\'s power for each English army next to it.',
-  'Belagerung 1 von 3. Der Treffer bleibt, auch wenn ein späterer Angriff scheitert – noch zwei, und die Stadt gehört dir.':
-    'Siege 1 of 3. The hit stays even if a later attack fails – two more and the city is yours.',
+  '<b>Belagerungsmaschinen</b> geben +3 Angriff gegen Städte, und jede Armee neben der Stadt greift mit an. Verteidigung: Bevölkerung + Englands Macht für jede englische Armee daneben – in der Hauptstadt doppelt.':
+    '<b>Siege engines</b> give +3 attack against cities, and every army next to the city joins the attack. Defense: population + England\'s power for each English army next to it – doubled in the capital.',
+  'Belagerung 1 von 2. Noch ein Zug, und die Stadt gehört dir.': 'Siege 1 of 2. One more turn and the city is yours.',
   'England hat nachgerüstet – und deine Macht hat zu Zugbeginn 1/%s verloren.': 'England has rearmed – and your power lost 1/%s at the start of your turn.',
   'Sei am Ende dieses Zugs wieder stärker als Englands Hauptstadt.': 'Be stronger than England\'s capital again at the end of this turn.',
   'Angriff je Armee = deine Macht + 3 (Belagerungsmaschinen).': 'Attack per army = your power + 3 (siege engines).',

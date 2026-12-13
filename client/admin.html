@@ -88,7 +88,7 @@
                     <h2>Arena</h2>
                     <form id="admin-ladder-form" class="acc-ladder-form">
                         <fieldset class="acc-ladder-group">
-                            <legend>Rundenspiele</legend>
+                            <legend>Korrespondenzspiele</legend>
                             <div class="acc-ladder-controls">
                                 <label class="acc-check" title="Nach dem Speichern startet die aktive Arena automatisch Partien zwischen verfügbaren, angemeldeten Bots. Bei einer Pause laufen begonnene Partien weiter.">
                                     <input name="enabled" type="checkbox" class="w-lock">Aktiv
@@ -143,13 +143,13 @@
                 </div>
             </section>
 
-            <!-- Running games (live and Rundenspiele) with their game version -->
+            <!-- Running games (live and Korrespondenzspiele) with their game version -->
             <section id="tab-admin-running" class="tab-content">
                 <div class="acc-row" style="margin:0 0 4px; justify-content:space-between;">
                     <h1 class="acc-h">Laufende Spiele</h1>
                     <button id="btn-admin-running-reload" class="btn small">Aktualisieren</button>
                 </div>
-                <p class="acc-lede">Live-Spiele und Rundenspiele mit ihrer Spielversion.</p>
+                <p class="acc-lede">Live-Spiele und Korrespondenzspiele mit ihrer Spielversion.</p>
 
                 <div class="acc-card">
                     <h2>Nach Spielversion</h2>
@@ -159,13 +159,13 @@
                                 <tr>
                                     <th>Version</th>
                                     <th>Live-Spiele</th>
-                                    <th>Rundenspiele</th>
+                                    <th>Korrespondenzspiele</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
                         </table>
                     </div>
-                    <p class="acc-desc" style="margin:10px 0 0;">Rundenspiele laufen bis zum Ende mit der Version, mit der sie gestartet wurden. Hat eine ältere Version keine Spiele mehr, kann ihr Ordner (HochCiv-vNN) entfernt werden.</p>
+                    <p class="acc-desc" style="margin:10px 0 0;">Korrespondenzspiele laufen bis zum Ende mit der Version, mit der sie gestartet wurden. Hat eine ältere Version keine Spiele mehr, kann ihr Ordner (HochCiv-vNN) entfernt werden.</p>
                 </div>
 
                 <div class="acc-card">
@@ -189,7 +189,7 @@
                 </div>
 
                 <div class="acc-card">
-                    <h2>Rundenspiele <small id="admin-async-total"></small></h2>
+                    <h2>Korrespondenzspiele <small id="admin-async-total"></small></h2>
                     <div class="acc-scroll">
                         <table id="table-admin-running">
                             <thead>
@@ -368,7 +368,7 @@
                         <div class="form-group">
                             <label>Bot-Token (optional)</label>
                             <input type="password" id="oauth-discord-bottoken" class="w-lock" placeholder="Developer Portal → Bot → Token">
-                            <small style="color:var(--ink-soft);">Damit prüft der Server, dass nur Spieler aus dem Anruf der Lobby ihrer Activity beitreten, und der Bot schickt Rundenspiel-Benachrichtigungen als Direktnachricht. Für Direktnachrichten muss der Bot auf einem Server sein, auf dem auch die Spieler sind.</small>
+                            <small style="color:var(--ink-soft);">Damit prüft der Server, dass nur Spieler aus dem Anruf der Lobby ihrer Activity beitreten, und der Bot schickt Korrespondenzspiel-Benachrichtigungen als Direktnachricht. Für Direktnachrichten muss der Bot auf einem Server sein, auf dem auch die Spieler sind.</small>
                             <label class="acc-check" style="margin-top:6px;" hidden>
                                 <input type="checkbox" id="oauth-discord-clear-bottoken" class="w-lock"> Bot-Token entfernen
                             </label>

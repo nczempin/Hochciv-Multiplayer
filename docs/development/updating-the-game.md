@@ -23,12 +23,13 @@ The game in `HochCiv/` is upstream [timooom-hash/Hochciv](https://github.com/tim
    ```
    `git status` should then show only the game files that changed upstream.
 6. **Check the server side.** If upstream added a rule file that the server needs, add it to `FILES` in `engine-adapter.js` (DOM-only files such as `firstgame.js` and `js/ui/*.js` are not loaded there). If upstream renames an action function (v103: `buyTile` → `claimTile`), add it to `ACTIONS` in `client/mp/game.js` and to the action switch in `engine-adapter.js`, keeping the old one for the kept versions.
+   A new script whose name content blockers refuse (`analyse`, `analytics`, `ads`, `track` …) is blocked in many browsers, and the game's `boot()` stops at its first call into it – no button of the page works then. Add it to `RENAMED` in `inject.js` (v115: `js/analyse.js` → `js/brett.js`); `utils/game-page.js` serves it under the new name.
 7. **Server tests** against the local Docker setup ([Testing](testing.md)): at least `tests/mobile`, `tests/layout`, `tests/i18n`, plus the game-flow tests (`match`, `replay`, `rematch`, `summary`, `spectators`, `admin/running-games`). The mobile layer relies on ids, classes and functions of the game, so `tests/mobile/mobile.test.js` must pass after **every** game update.
 8. Commit, PR into `development`, test on staging ([Branches and release flow](release-flow.md)).
 
 ## Keeping or dropping an old version
 
-Running Rundenspiele are not affected by a new version only if their version is kept. Before replacing `HochCiv/`, check on the admin page under *Laufende Spiele* which versions running games use.
+Running Korrespondenzspiele are not affected by a new version only if their version is kept. Before replacing `HochCiv/`, check on the admin page under *Laufende Spiele* which versions running games use.
 
 **To keep the version** that production runs now, copy the old `HochCiv/` to `HochCiv-<version>/` before replacing it and add it everywhere the other old versions appear:
 
@@ -57,7 +58,8 @@ Running Rundenspiele are not affected by a new version only if their version is 
 | v112 | #199 | v110, v108, v107 (v109, v106, v100, v98 dropped – no running games) |
 | v113 | #234 | v112, v108, v107 (v110 dropped afterwards – no running games) |
 | v114 | #276 | v113, v112, v108, v107 |
+| v116 | #287 | v114, v113, v112, v108, v107 |
 
 ## Removed maps
 
-v99 removed the big map from the game, so `mapKey: 'gross'` is no longer offered. Rundenspiele on kept versions still play it, and a lobby that was set to it falls back to the original map. The map lives on in the map browser as a published map without an owner, code `GRKART` (`maps/builtin.js`).
+v99 removed the big map from the game, so `mapKey: 'gross'` is no longer offered. Korrespondenzspiele on kept versions still play it, and a lobby that was set to it falls back to the original map. The map lives on in the map browser as a published map without an owner, code `GRKART` (`maps/builtin.js`).

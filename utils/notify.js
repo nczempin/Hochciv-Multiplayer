@@ -48,7 +48,7 @@ registerChannel('email', async (users, event) => {
     for (const u of users) {
         if (!u.notifyEmail || !u.email || u.email.endsWith('@oauth.local') || u.isBanned) continue;
         const text = `Hallo ${u.username},\n\n${event.text}${event.summary ? '\n\n' + event.summary : ''}\n\nZum Spiel: ${event.link}\n\n` +
-            `(E-Mail-Benachrichtigungen lassen sich in der Rundenspiel-Liste abschalten.)`;
+            `(E-Mail-Benachrichtigungen lassen sich in der Korrespondenzspiel-Liste abschalten.)`;
         await sendMail(u.email, `Hochciv: ${event.subject}`, text);
     }
 });

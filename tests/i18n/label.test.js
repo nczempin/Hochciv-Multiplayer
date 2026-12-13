@@ -2,7 +2,7 @@
  * HC_I18N.label() (client/i18n.js): "waiting for" from the server is a German text ("2 Mitspieler",
  * "freier Platz (Rom)") or just player names ("anna, bert"). The texts become English, names stay
  * and are not reported as a missing translation – they were, so english.test.js failed whenever
- * a turn-based game of another test waited for a player. Static – no server needed:
+ * a correspondence game of another test waited for a player. Static – no server needed:
  *
  *   node tests/i18n/label.test.js
  */

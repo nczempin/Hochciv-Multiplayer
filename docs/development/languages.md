@@ -2,7 +2,7 @@
 
 # Languages
 
-Everything this server adds follows the game's language buttons (🇩🇪/🇬🇧): menus, lobby, Rundenspiele, player profile, login, account and admin pages, and the messages the server sends back.
+Everything this server adds follows the game's language buttons (🇩🇪/🇬🇧): menus, lobby, Korrespondenzspiele, player profile, login, account and admin pages, and the messages the server sends back.
 
 ## How it works
 

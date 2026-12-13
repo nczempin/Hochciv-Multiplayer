@@ -4,8 +4,8 @@
  *
  *   node tests/quality/gamecore.test.js
  *
- *   · CQ-01 one ranked rule and one seat result for live games and Rundenspiele (game-core/)
- *   · CQ-03 Rundenspiele take random as the tile map, so ranked works as in live games
+ *   · CQ-01 one ranked rule and one seat result for live games and Korrespondenzspiele (game-core/)
+ *   · CQ-03 Korrespondenzspiele take random as the tile map, so ranked works as in live games
  *   · CQ-11 one KI placement with the bot fallback
  *   · CQ-12 penalties booked through Rating.penalize, in one transaction
  *   · CQ-18 async/service.js and sockets/game.js require their modules at load time
@@ -42,7 +42,7 @@ function cq01() {
     // both paths use it, neither keeps its own copy
     const copies = ['sockets/game.js', 'sockets/live', 'async/logic.js'].filter(f => /werden auf der Plättchenkarte gespielt|haben höchstens/.test(src(f)));
     ok(copies.length === 0 && /rankedError\(/.test(live()) && /rankedError\(/.test(src('async/logic.js')),
-        'CQ-01 live and Rundenspiel share the ranked rule', copies.join(', '));
+        'CQ-01 live and Korrespondenzspiel share the ranked rule', copies.join(', '));
 
     // seat result: winner, score, points
     const E = { victoryScore: (S, i) => (i === 2 ? (() => { throw new Error('x'); })() : { total: 10 + i }) };
@@ -58,17 +58,17 @@ function cq01() {
     ok(seatResult(E, { over: { id: 'rom' } }, 0, 'rom').isWinner && !seatResult(E, { over: { id: 'rom' } }, 0, 'gallier').isWinner,
         'CQ-01 seatResult: very old engines ({ id: civ })');
     ok(['sockets/live', 'async/service.js'].every(f => /seatResult\(/.test(src(f)) && !/finalPoints\(/.test(src(f))),
-        'CQ-01 live and Rundenspiel share the seat result');
+        'CQ-01 live and Korrespondenzspiel share the seat result');
 }
 
 // ── CQ-03 ────────────────────────────────────────────────────────────────────
 function cq03() {
     const L = require('../../async/logic');
     ok(L.mapKeyOf('random') === 'plaettchen' && L.mapKeyOf('plaettchen') === 'plaettchen' && L.mapKeyOf('marathon') === 'marathon'
-        && L.mapKeyOf('nope') === '0', 'CQ-03 Rundenspiele: random is the tile map, unknown keys the classic one');
+        && L.mapKeyOf('nope') === '0', 'CQ-03 Korrespondenzspiele: random is the tile map, unknown keys the classic one');
     const create = mapKey => L.create({ id: 'u1', username: 'A' }, { config: { mapKey, ranked: true, playerCount: 2, kiCount: 0 } });
     const r = create('random');
-    ok(!r.error && r.g.config.mapKey === 'plaettchen' && r.g.config.ranked, 'CQ-03 a ranked Rundenspiel on random, as in a live game', r.error);
+    ok(!r.error && r.g.config.mapKey === 'plaettchen' && r.g.config.ranked, 'CQ-03 a ranked Korrespondenzspiel on random, as in a live game', r.error);
     ok(create('0').error === 'Gewertete Spiele werden auf der Plättchenkarte gespielt.', 'CQ-03 the classic map still is not ranked');
     ok(/L\.mapKeyOf\(gc\.mapKey\)/.test(src('async/service.js')), 'CQ-03 fromLive uses the same map rule');
 }
@@ -127,7 +127,7 @@ async function cq12() {
     delete require.cache[models];
     delete require.cache[require.resolve('../../utils/rating')];
     ok(!/GREATEST/.test(src('async/service.js')) && /Rating\.penalize\(/.test(src('async/service.js')),
-        'CQ-12 the Rundenspiel penalties go through Rating.penalize');
+        'CQ-12 the Korrespondenzspiel penalties go through Rating.penalize');
 }
 
 // ── CQ-18 ────────────────────────────────────────────────────────────────────

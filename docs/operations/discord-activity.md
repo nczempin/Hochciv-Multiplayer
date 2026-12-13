@@ -33,7 +33,7 @@ Players get an account automatically (no e-mail, no password, origin `activity`)
 
 ## Notes
 
-* **Guests in the UI.** Inside Discord, account login, ranked games and Rundenspiele are hidden, because login cannot run in Discord's iframe.
+* **Guests in the UI.** Inside Discord, account login, ranked games and Korrespondenzspiele are hidden, because login cannot run in Discord's iframe.
 * **Joining by code still works.** The normal *Multiplayer* menu works, so Discord players can also play with people on the website.
 * **Watching.** Whoever joins a running game or a full lobby watches as a spectator.
 * **Inline handlers.** Discord's proxy forbids inline scripts, so `onclick="…"` and the other `on*` attributes would not run. The bridge compiles them itself – but only those a template in `mp.js` or `client/` produces. `activity/build.js` collects the shape of every `on*="…"` there (tokens with names and punctuation fixed; literals fixed too, except where the template has a `${…}`) and bakes the list into the bundle; anything else – an `onerror` that slipped through escaping, a call appended to a real handler – is not compiled and is logged as *Inline-Handler … abgelehnt*. A handler must therefore be written out in the template: `onclick="${fn}"` with the whole call in a variable fails the build; pass the whole attribute (`'onclick="MP.host()"'`) instead. The game itself has no inline handlers.

@@ -7630,3 +7630,292 @@ gewürfelt. Angepasst: Kampfreihenfolge (eine gewöhnliche Stadt mit 4 Bevölker
 bricht keine Belagerung mehr), der Erste Spiel Militärweg in Runde 7. `smoke.js`: Belagerung im
 Stadtblatt beider Seiten (mit Namen bei mehreren Gegnern), Nachspiel 2/3 und 1/2, Regeln und englisch
 ohne Lücke; Deutschland im Aufbau mit 3/5, 3/7, 1/3; Kampfnachspiel 🛡️ 6; Straßenknöpfe mit 1/10.
+
+## Hauptstadt doppelt · Stadtnamen · Belagerungsplakette · Lizenz · Analysebrett · Dampfmaschine und Verbundwerkstoffe getauscht (v115)
+
+Anweisungen des Autors (7.12.), wörtlich: „Please revert the change that capitals need 3x successful
+sieges completely. Instead, please make capitals have 2x the defense of other cities (from all sources,
+e.g. population, city walls, defending armies…)" – „please give cities names (and attribute them in the
+protokoll too). For each country, pick the first 10 names from this list:
+https://civilization.fandom.com/wiki/Category:Cities_(Civ4) . If someone builds more than 10, start with
+the first one again as “New [city name]”. Make showing city names on the map a configurable option in the
+top left menu, during the game." – „make sure to add a licence to the game (only in the code). Ask me
+questions to figure out what the licence should be." – „add indicators to cities that are currently under
+siege. Nothing with text, just a little, clear indicator (maybe in the color of the attacker)" – „add an
+option for a “analysis board” to the endgame screen (below “play again”) that allows the player(s) to go
+linearly through the whole game they just played but also play out variations if desired. In this mode,
+the dice roll random seed should be fixed, so always the same techs are available when altering the
+sequence. Also, the player should control all the seats, incl. those that previously had a bot in them.
+Please make this in general similar to things like chess analysis boards on lichess/chess.com or so, with
+intuitive controls and no unnecessary text/subtext/explanations." – „Please swap the effects of steam
+engine and composites".
+
+**Rückfragen vorab, vom Autor entschieden:**
+1. Lizenz – was dürfen andere? **Keine kommerzielle Nutzung**: PolyForm Noncommercial 1.0.0 (zur Wahl
+   standen MIT, GPL-3.0, PolyForm Noncommercial, alle Rechte vorbehalten).
+2. Wessen Name steht im Hinweis? **Thomas Pantle** (Jahr 2026).
+3. Stadtnamen in der deutschen Oberfläche: **deutsche Formen** (München, Köln, Rom, Athen, „Neu-…"); die
+   englische Oberfläche wie in der Liste („New …").
+4. Namen auf der Karte ab Werk: **an**.
+
+### Regeln
+
+* **Hauptstadt:** v114 ist **vollständig zurückgenommen** – Regel, KI, Bots, Erstes Spiel, Texte, Tests:
+  Jede Stadt fällt nach zwei gewonnenen Belagerungen in Folge, ein gescheiterter Angriff oder ein Abzug
+  bricht sie, `siegeHitsNeeded`/`CAPITAL_SIEGE_HITS`/`kiSiegeOneLeft` und das Verfallen fremder Treffer
+  beim Erobern sind fort, das eigene Stadtblatt nennt keine Treffer anderer mehr. Neu: Die Hauptstadt
+  verteidigt mit dem **Doppelten der Verteidigung einer gewöhnlichen Stadt – aus allem**: Bevölkerung (mit
+  Maschinengewehr, mit der Großen Mauer die Gesamtbevölkerung), Stadtmauern, Burgenbau, Armeen in
+  Reichweite (auch mit der Legion jede mit ihrem Wert). Eine Stelle: `defenseValue` = `defenseBase` ·
+  `capitalFactor` (`CAPITAL_DEFENSE_FACTOR` 2). v108–v113 zählte nur die Bevölkerung doppelt. Barbaren
+  greifen nie die Hauptstadt an; eine eroberte Hauptstadt ist eine gewöhnliche Stadt (Marathon).
+* **Dampfmaschine und Verbundwerkstoffe:** die ganze Wirkung getauscht, Kosten und Platz im Bogen bleiben.
+  Die **Dampfmaschine** (Produktion, Industrialisierung) bringt das kostenlose Wachstum je Stadt und Runde,
+  die **Verbundwerkstoffe** (Moderne) den zusätzlichen bezahlten Schritt und Wachsen ohne Münzen (v89–v114
+  umgekehrt). Venedig damit: 2, mit Keramik 4, mit den Verbundwerkstoffen 6, mit der Dampfmaschine dazu 2
+  kostenlose. Texte deutsch und englisch, die KI-Bewertung der beiden, der Spieltipp („Die Dampfmaschine
+  erlaubt eine deutlich bessere Wachstumskurve"), der Knopf „Kostenlos wachsen".
+* **Stadtnamen:** je Reich die ersten zehn der Liste, der Reihe nach; danach von vorn als „Neu-…"
+  („New …"), nach zwanzig „Neu-Neu-…". **Ausgelegt:** (a) Ein Name, den gerade eine Stadt der Partie trägt
+  (in einer der beiden Sprachen), wird übersprungen – so macht es Civilization IV: Griechenland und
+  Ägypten haben beide Theben, zwei Russlands beide Moskau. (b) Eine zerstörte Stadt gibt ihren Namen
+  frei, eine eroberte behält ihn. (c) Venedig gibt es in Civilization IV nicht; es gründet ohnehin keine
+  Städte – seine Hauptstadt heißt Venedig. (d) Die Barbaren gründen nie; ihre Liste (aus derselben
+  Kategorie) braucht nur ein alter Spielstand, in dem sie schon eine Stadt halten. (e) Die Maya-Seite
+  nennt neben dem Namen den heutigen („Mutal (Tikal)"); genommen ist der Name allein. (f) Deutsche
+  Formen nur, wo das Deutsche eine eigene hat oder anders umschreibt (Athen, Korinth, Theben, Mykene,
+  Ephesos, Halikarnassos, Moskau, Sankt Petersburg, Nowgorod, Rostow, Jaroslawl, Jekaterinburg, Jakutsk,
+  Wladiwostok, Rom, Pi-Ramesse, Gizeh, Achet-Aton, Hierakonpolis, München, Köln, Düsseldorf, Peking,
+  Xi’an), dazu die nordischen Buchstaben (Bjørgvin, Tønsberg, Lödöse); sonst wie in der Liste.
+  **Quelle:** Die Kategorieseite selbst und die Seiten der Griechen, Engländer und Azteken waren nicht zu
+  laden (der Abruf scheiterte bei der Seite). Für diese drei stehen die ersten zehn aus den Spieldaten von
+  Civilization IV: Beyond the Sword (`CIV4CivilizationInfos.xml`, Fassung aus dem Mod karadoc/Civ4-MMod auf
+  GitHub). Gegenprobe an den acht Seiten, die zu laden waren: Bei sieben stimmen die ersten zwölf Namen
+  überein; bei Rom hat die Seite „Pisae" an fünfter Stelle, die Datei nicht – genommen ist die Seite.
+  Ob die drei Seiten genau dieselben Listen zeigen, ist damit nicht geprüft.
+* **Belagerung sichtbar:** belagert ist eine Stadt, an der ein Reich den ersten Kampf gewonnen hat (sein
+  nächster nimmt sie) – `S.sieges` ≥ 1, ebenso Barbaren nach dem ersten Treffer. **Ausgelegt:** Der Zähler
+  verschwindet erst im nächsten Kampf des Angreifers; zieht er vorher ab, zeigt die Plakette weiter, was
+  die Regel noch kennt.
+* **Lizenz:** PolyForm Noncommercial 1.0.0. Erlaubt ist jeder nichtkommerzielle Zweck (persönlich,
+  Forschung, Hobby, gemeinnützige Einrichtungen), weitergeben nur mit dem Lizenztext oder seiner Adresse
+  und der Zeile `Required Notice: Copyright 2026 Thomas Pantle`. Keine OSI-Lizenz – eine „Open
+  Source"-Lizenz im strengen Sinn lässt kommerzielle Nutzung zu. Das ist keine Rechtsberatung; ob die
+  Lizenz für jeden Zweck passt, prüft im Zweifel ein Anwalt.
+* **Analysebrett – feste Würfel:** Auf dem Brett hängt die Verfügbarkeit einer Technologie am Reich und
+  an der Technologie (je wievielter Wurf für sie), nicht an der Reihenfolge; die Wahl, wenn nichts
+  verfügbar wurde, am Reich und am Zeitalter. Alle anderen Würfe (Ereignisse, Barbaren, Vulkan, Wunder,
+  Bot-Züge) zählen je Zug durch: Wer am Rundenanfang dasselbe tut, bekommt dasselbe Ereignis. Was die
+  Partie nie gewürfelt hat, würfelt fest aus seinem Schlüssel – eine Variante ergibt beim zweiten Mal
+  dasselbe.
+* **Analysebrett – alle Plätze von Hand:** Ein Platz, auf dem ein Bot saß, bleibt in den Regeln ein Bot
+  (seine Fähigkeit, der Startausgleich, „Mensch vor Bot" bei Punktgleichheit) – nur zieht er nicht mehr
+  von selbst. Gespielt wird er mit den Knöpfen eines Menschen.
+
+### Oberfläche – wie ausgelegt
+
+* **Stadtnamen:** über der Scheibe, dunkel mit hellem Rand (lesbar auf jedem Gelände, wie die
+  Armeesymbole). Spielmenü ☰: eine Zeile **„Stadtnamen" An | Aus** neben „Animationen", sofort sichtbar,
+  gemerkt auf dem Gerät. Stadtblatt: der Name als Titel, darunter Reich, Hauptstadt, Bevölkerung,
+  Verteidigung (bis v114 das Reich als Titel). Protokoll: Gründen, Wachsen, Kampf („Kampf um München
+  (Deutschland)"), Eroberung („… erobert München von Deutschland"), Zerstörung, Wunder („… gebaut in …"),
+  Opfern, Vulkan, Barbaren, kostenlose Armee.
+* **Plakette:** rechts oben an der Stadtscheibe ein Kreis in der Farbe des Angreifers mit zwei gekreuzten
+  Schwertern, heller Rand; mehrere Angreifer links oben, dann rechts unten. Keine Schrift.
+* **Analysebrett:** Knopf „Analysebrett" am Spielende unter „Nochmal spielen" (wo es den nicht gibt –
+  mehrere Menschen am Gerät – direkt über „Zurück zum Menü"); nur für Partien, die ab v115 aufgezeichnet
+  sind. Es öffnet
+  am Ende der Partie. Links (quer; gestapelt unter der Karte) die Liste: je Zug ein Kopf mit Farbpunkt,
+  Runde und Reich, darunter die Kämpfe des Zugwechsels, dann die Schritte des Zugs – je Schritt seine
+  erste Zeile im Protokoll, ohne den Namen des Reichs davor; ein Bot-Zug zeigt die ersten zwei; am Ende
+  das Ergebnis. Varianten stehen eingerückt gleich nach dem Schritt, statt dessen sie gespielt wurden
+  (wie bei lichess). Tippen: Schritt → Stand danach; Kopf → Beginn dieses Zugs. Unten ⏮ ◀ ▶ ⏭, der
+  Papierkorb nur in einer Variante (löscht die ganze Variante, zurück zum Schritt davor), ✕ zurück zum
+  Spielende. Tasten: ← → Pos1 Ende. Gespielt wird über Karte und Leiste wie sonst, für wen gerade am Zug
+  ist; „Zug beenden" ohne Nachfrage und ohne Nachspiel (Kampf und Zugwechsel sind ein Schritt). Keine
+  Fenster zu Zugbeginn (freie Wahl, Nahrung – über die Leiste erreichbar). Ein Schritt, den die Partie an
+  dieser Stelle schon hat, führt dorthin statt in eine Variante. Gespeichert wird der beendete Spielstand
+  samt Varianten – nach einem Neuladen ist das Brett wieder da. Ohne Text außer der Liste; die Knöpfe
+  tragen Namen nur für Vorlesehilfen.
+* **Lizenz:** nur im Code – `LICENSE.md` und der Kopf jeder Quelldatei (SPDX-Kennung und Hinweis), auch
+  in der Einzeldatei. Die Oberfläche nennt sie nicht; README und Übergabe schon (sie gehören zum Code).
+
+### Umsetzung
+
+`js/analyse.js` (Regelseite, ohne Oberfläche) und `js/ui/analyse.js`. Aufgezeichnet wird über Hüllen um
+die Aktionsfunktionen (`HIST_AKTIONEN`: Forschen, Kopieren, Wachsen, Opfern, Armee, Bewegen, Macht,
+Straße, Gründen, Beanspruchen, Atomschlag, Einsammeln, Ernähren, Wunder, Kampf, Zugwechsel, Zugende,
+Bot-Zug); die KI zieht über dieselben, ein Bot-Zug ist eine Aktion. Nur die äußerste zählt, nur wenn sie
+etwas getan hat, nie auf Planspielen der KI (`kiClone`, `stateCopy` lassen `hist` weg) und nie im Ersten
+Spiel. Würfe: `nextRand(S, key)` merkt jeden Wurf unter `randKey`; `d6` gibt der Verfügbarkeit ihren
+Anlass. Das Brett spielt beim Öffnen die Hauptlinie einmal durch (Beschriftung, Stände an jedem Zugende),
+merkt die zuletzt besuchten 60 Stände und spielt den Rest vom nächsten gemerkten aus nach. Stadtnamen:
+`data/civs.json` → `CITY_NAMES` (`tools_civs.js` prüft eins bis zehn, verschieden), `DATA_EN.staedte`,
+`nextCityName`, `cityName`/`cityLabel`; `migrateState` benennt alte Städte. Kopfzeilen: alle Quelldateien,
+`tools_civs.js` schreibt sie in `js/civs.js`.
+
+### Gemessen (v115)
+
+KI gegen KI (Schwer), dieselben Startwerte wie in v113 und v114 (`node tools_ki.js selbst 400 reiche=2`
+und `… selbst 200 reiche=4`):
+
+| | v113 | v114 | v115 |
+|---|---|---|---|
+| Duell (400): Militärsiege | 63 | 6 | **36** |
+| Duell: Forschungssiege | 228 | 295 | 261 |
+| Duell: Wirtschaftssiege | 109 | 99 | 103 |
+| Zu viert (200): Militärsiege | 84 | 20 | **60** |
+| Zu viert: Forschungssiege | 98 | 152 | 112 |
+| Zu viert: Wirtschaftssiege | 18 | 28 | 28 |
+
+Der Militärsieg ist zurück, aber seltener als in v113: Dort zählte an der Hauptstadt nur die
+Bevölkerung doppelt, jetzt auch Armeen daneben, Mauern und Burgen. Welchen Anteil der Tausch von
+Dampfmaschine und Verbundwerkstoffen daran hat, ist nicht getrennt gemessen – beides steckt in den
+Zahlen. Die Endrunde bleibt im Median 6, der Startspieler gewinnt im Duell 260 von 400 (v113 261).
+
+Venedig und Deutschland (KI Schwer gegen die vier Grundreiche, je 120 Duelle, wie in v114):
+**Venedig** 34 Siege (28 %; v114 41, v113 9) – die Gegner gewinnen wieder öfter militärisch (12 statt 4);
+**Deutschland** 39 (v114 41, v113 38).
+
+Analysebrett: 40 KI-Partien (zwei bis vier Reiche, Bots, Ereignisse leicht und hart, Wunder,
+experimentelle Reiche), 10 vereinfachte und 3 Marathon-Partien bis Runde 14 aufgezeichnet und
+nachgespielt – nach **jedem Zugende derselbe Stand** (verglichen ohne Protokoll, Würfelstrom und
+Planungszufall der KI; leere Nahrungszähler, die die KI beim Nachsehen anlegt, zählen nicht). Nachspielen
+in Node: 9206 Aktionen in 1,4 s (0,15 ms je Aktion). Eine Aufzeichnung ist klein: 14 bis 28 KB je Partie
+(Marathon bis Runde 13: 53 KB) – weniger als der Spielstand selbst (40 bis 73 KB).
+
+Rechenzeit der KI: Die Reihen oben liefen zu zweit nebeneinander auf einem belasteten Rechner – ihre
+KI-Zug-Mediane (Duell 30, zu viert 43 ms) taugen nicht zum Vergleich mit v114. Ohne andere Last
+(`selbst 60 reiche=2`): Median 22 ms (v114) und 27 ms (v115) – aber nicht dieselben Partien. Deshalb
+gepaart (Werkzeug im Arbeitsordner der Sitzung, nicht im Paket): dieselben Stände vor je einem KI-Zug
+aus 30 Duellen wie `selbst`, beide KI abwechselnd, gleicher Zufall. **v115/v114 je Stand im Median
+0,98** (Stände aus v114-Partien) und **0,99** (aus v115-Partien), in der Summe rechnet v115 6–7 %
+kürzer. Die KI ist also nicht langsamer geworden; Stände aus v115-Partien kosten beide Fassungen im
+Median rund 8 % mehr – vermutlich, weil wieder öfter gekämpft wird (Schluss, nicht gemessen).
+Die Hüllen des Analysebretts (js/analyse.js; `tools_ki.js` lädt die Datei nicht): dieselben sechs
+Partien zu viert, 140 KI-Züge – ohne Hüllen 21,7 s, mit 20,3 s, mit Aufzeichnung 22,7 s, also im
+Rauschen. In den Planspielen der KI wird nie aufgezeichnet.
+
+### Abgesichert (v115)
+
+`test.js`: Hauptstadt – doppelt mit Bevölkerung, Maschinengewehr, Großer Mauer, Armee daneben,
+Stadtmauern und Burgenbau (anderswo einfach), Raketentechnik und Legion in der Hauptstadt, die
+KI-Schätzung doppelt, dauerhafte Punkte doppelt; zwei Treffer in Folge, Abzug und gescheiterter Angriff
+brechen, Militärsieg mit dem zweiten; keine Spur von v114 (Konstanten, Texte de/en); Erstes Spiel:
+Militärweg Runde 6, Wirtschaftsweg Runde 7, der Satz „reichte es nicht" nur nach einem Versuch. Getauscht –
+die Wachstumstests von Keramik, Dampfmaschine und Verbundwerkstoffen mit vertauschten Rollen, Venedig
+2/4/6/8. Stadtnamen – Listen (zehn, Venedig eine, deutsch/englisch gleich lang), deutsche Formen, Reihe und
+„Neu-" nach zehn, zerstört frei, erobert bleibt, Theben nur einmal, zwei Russlands, Gründen samt
+Protokoll, alter Spielstand, kein Name in Planspielen. Lizenz – `LICENSE.md`, Kopf jeder Quelldatei,
+nichts in der Oberfläche. Analysebrett – Aufzeichnung (Anfangsstand, Aktionen, Würfe), nachgespielt
+derselbe Endstand (Duell der KI) und derselbe Stand nach jedem Zugende (vier Reiche mit Bot, Ereignissen,
+Wundern), `kiClone`/`stateCopy` ohne Aufzeichnung, eine Sammelaktion ist eine Aktion, ohne Ziel nichts;
+feste Würfel in beiden Reihenfolgen; das Brett: Hauptlinie, Schritte vor und zurück wie nachgespielt,
+Variante, Zugende als ein Schritt, dieselbe Aktion folgt der Hauptlinie, Neuladen mit Varianten,
+Löschen, Schließen; Erstes Spiel ohne Aufzeichnung. `smoke.js`: Hauptstadt im Blatt (doppelte
+Verteidigung, Belagerung 1/2, das eigene ohne), Regeln de/en; Stadtnamen auf der Karte, im Menü an/aus
+und gemerkt, Titel des Stadtblatts, Protokoll, englisch; Plakette in Angreiferfarbe ohne Text; das Brett
+nach einem echten Sieg über die KI: Knopf unter „Nochmal spielen", Liste, Ende, Anfang, vor, Variante
+für den KI-Platz, gespeichert, Zugende, Löschen, feste Würfel, ✕, Neuladen. Angepasst: Kampfnachspiel
+🛡️ 12 (Hauptstadt des Bots: 2 · (3 + 3)).
+
+## Forschung sichtbar (v116)
+
+Anweisung des Autors (7.12.), wörtlich: „Please now also include little animations for when researching a
+tech. Nothing fancy, just a 1-2s popup in the screen centre that automatically closes after being done. For
+yield techs, either show the whole 3 yields as bars, then show the bars increase that should. Or choose
+something else that’s more based on the hexes (or even do multiple variations, choosing one at random). For
+the other techs, make some proposals and run them through with me, before putting them in. Ask me any
+questions you have up front." Nach der Vorschau: „Keep all, but make some changes: - gentechnik should also
+show the increased food yield - check the maths on the city defense cards and on wissenschaftliche Methode".
+
+**Rückfragen vorab, vom Autor entschieden:**
+1. Wessen Forschung? **Auch KI und Bots** – in ihrem Nachspiel; die Szene wartet auf das Popup, die
+   Nachspiele werden dadurch länger.
+2. Einstellung? **Wie „Animationen“**: Langsam 2 s, Schnell 1,2 s, Keine: kein Popup – keine neue Zeile im
+   Menü.
+3. Text? **Nur der Name** der Technologie, dazu die Zahlen, die die Animation selbst braucht.
+
+### Oberfläche – wie ausgelegt
+
+* **Popup:** eine Karte in der Bildschirmmitte, über Fenster, Blatt und Hinweis: der Name mit einem Punkt in
+  der Farbe des Reichs (im Nachspiel sieht man so, wessen Forschung es ist), darunter die Bühne. Es kommt
+  bei **jeder** neuen Technologie – erforscht, Freie Forschung, Rückschau, kostenlose Technologie aus
+  Wundern, kopiert –, auch bei der Singularität (sie meldet den Sieg nur an, entschieden wird am
+  Rundenende); nicht, wenn eine Aktion die Partie sofort beendet, und nicht auf dem Analysebrett. Takt: der Wechsel beginnt nach einem Fünftel der Zeit, dauert gut ein Drittel, das
+  Ergebnis (Zuwachs, neuer Preis) erscheint nach gut der Hälfte, die letzten 0,18 s blendet es aus.
+* **Tippen:** ein Tipp schließt; im Nachspiel überspringt er wie auf der Karte den Rest des Zugs. Solange das
+  Popup steht, nimmt es jeden Tipp – darunter wird nichts versehentlich gekauft. Ein Tipp in den ersten
+  250 ms zählt nicht (der nachlaufende Tipp der Aktion selbst). **Reduzierte Bewegung:** gleich der Stand
+  danach, ohne Bewegung.
+* **Ertragstechnologien** (`YIELD_TECHS`): zufällig eine von zwei Fassungen, wie der Autor angeboten hatte –
+  **Balken** (die drei Erträge des nächsten Zugs; was die Technologie bringt, wächst dazu, die Zahl zählt
+  mit, daneben „+4“; was gleich bleibt, steht blasser; weniger: rot) oder **Feld** (ein Feld der Geländeart in
+  den Farben der Karte mit seinen Chips wie im Gründungsmodus, bei Bevölkerung eine Stadtscheibe mit „1“;
+  der neue Ertrag springt hinein, darunter, was das ganze Reich gewinnt). Bringt sie dem Reich gerade nichts
+  (kein Feld dieser Art), **immer das Feld** – die Balken stünden still.
+* **Alle übrigen** (`FORSCH_ANIM`), so vom Autor genommen: Erträge für alles (Wallfahrt, Ökologie,
+  Bürokratie) wie die Balken, Wallfahrt ohne Wunder das Wunder mit +3 je Ertrag · Umtausch (Alchemie,
+  Computertechnik, Gilden, Gentechnik, Massenmedien): was man gibt, fliegt zu dem, was man bekommt, darunter
+  der Kurs, der alte durchgestrichen · billiger (Stahl, Panzer, Demokratie, Nationalismus, Baukräne,
+  Kartografie): das Ding und sein Preis, alter durchgestrichen, neuer daneben – Demokratie und Nationalismus
+  mit dem Preis der nächsten Armee, Kartografie mit einem Weg von drei Feldern · Macht (Eisenverarbeitung,
+  Gewehre): der Teil, der zu Zugbeginn verfällt, wird kleiner (½ → ⅓) · Verteidigung (Stadtmauern,
+  Burgenbau, Maschinengewehr) · Angriff auf Städte (Belagerungsmaschinen, Dynamit): Armee gegen Stadt, der
+  Angriff je Armee mit der Macht des Reichs (bei 0 mit 4) zählt hoch, daneben der Zuwachs · Bewegung
+  (Navigation, Panzerschiff, Luftwaffe, Militärlogistik): eine Reihe Felder, Punkte, wohin die Armee kommt,
+  sie zieht weiter (die Luftwaffe springt über den Vulkan); Raketentechnik: der zweite Ring; Schießpulver:
+  ein Gegner hält am Rand der Kontrollzone · Wachstum (Keramik, Dampfmaschine, Verbundwerkstoffe): die
+  Hauptstadt mit ihren Schritten je Runde (+1, kostenlose golden), darunter der Preis, die Münzen bei den
+  Verbundwerkstoffen gestrichen · Straße und Eisenbahn: der Weg zieht sich zwischen zwei Städten, danach der
+  Handelszuschlag je Ertrag (+1, +4) · Kopieren: die Kopie gleitet von einem anderen Reich herüber, darunter
+  2×, 1×, 0 · Siegschwelle (Theologie, Vereinte Nationen): die Weltbevölkerung mit dem eigenen Anteil, die
+  Fahne rückt heran · Eroberung (Rittertum, Militärgericht): die Stadt wechselt die Farbe, der Verlust wird
+  kleiner · Philosophie: eine Seite des Würfels mehr gelingt · Taktik: zwei Armeen, nicht gegenüber,
+  flankieren · Sklaverei: −1 Bevölkerung, +5 Münzen · Kolonialismus: drei herrenlose Felder bekommen die
+  Grenze · Raumfahrt: aus einem Wunder kommt eine Technologie · Atomwaffen: ein Blitz, die Armeen sind fort ·
+  Singularität: ein goldener Stern. Wo das Bild etwas braucht, das fehlt (keine Stadt), die schlichte
+  Kachel des Bogens, die grün wird (✓).
+* **Nach der Vorschau geändert:** Gentechnik zeigt unter der Nahrung, was sie dem Einkommen bringt (je vier
+  Wissenschaft eine Nahrung); die **Verteidigung** rechnet an einer **gewöhnlichen Stadt** (der größten; die
+  Hauptstadt nur, wenn es keine andere gibt) und zeigt unter dem Wert den Zuwachs – dort steht genau, was
+  der Text sagt (+5, die Macht, 3 je Bevölkerung); die **Wissenschaftliche Methode** zeigt alle fünf Rabatte
+  (je Zeitalter eine Kachel, Punkte = Zeitalter, dazu die Singularität): −2, −3, −4, −5, −10, im Marathon
+  doppelt, im alten Techtree die alten. Der Angriff zeigt seither ebenfalls den Zuwachs.
+
+### Nachgerechnet (Rückfrage des Autors)
+
+Die Zahlen der Vorschau stimmten – sie kommen aus denselben Funktionen wie das Stadtblatt
+(`defenseValue`, `techCost`), dort stand für dieselbe Hauptstadt ebenfalls 46. Nachzuprüfen waren sie am Bild
+nicht: Die Vorschau zeigte die Hauptstadt (Rom, 4 Bevölkerung) mit der **Großen Mauer** (sie rechnet mit der
+Bevölkerung des ganzen Reichs, 9) und zwei **Legionen** daneben (je 7), und die Hauptstadt verdoppelt alles
+(v115): ohne Technologie (9 + 14) · 2 = 46, Stadtmauern (9 + 5 + 14) · 2 = 56, Burgenbau (9 + 5 Macht + 14)
+· 2 = 56, Maschinengewehr (9 · 4 + 14) · 2 = 100. Die Methode nahm als Beispiel Papier (Mittelalter, 6) und
+zeigte 6 → 3 – richtig (−3 im Mittelalter), aber ohne zu sagen, welches Zeitalter. Seit der Änderung: an der
+gewöhnlichen Stadt der Vorschau (Antium, 3 Bevölkerung) 3 → 8, 3 → 8 und 3 → 12, daneben +5, +5, +9; die
+Methode mit allen fünf Rabatten. Mit der Großen Mauer rechnet das Maschinengewehr weiter mit der Bevölkerung
+des Reichs – so steht es in den Regeln; die Vorschau hat statt ihr jetzt das Orakel.
+
+### Umsetzung
+
+`js/ui/forschung.js` (neu): `mitForschung` um jede Aktion eines Menschen, die eine Technologie bringen kann
+(Technologiebogen, Fähigkeiten, Fenster der kostenlosen Technologien) – Stand davor über `animSnap`, neu ist,
+was `animNeueTechs` findet; `forschSzene` in `animFrame` (js/ui/turns.js), die Szene dauert
+max(Takt, Popup), `animNext` und `endAnim` schließen es. `forschZeigen` rechnet das Einkommen davor und
+danach (`incomeBreakdown`) und gibt der Bühne einen ctx (Reich, Technologie, beide Stände, Einkommen,
+Takt). Bewegt wird in CSS (`.fpop`, `.fb`, `.ff`, `.fx …` in css/style.css), der Takt als Variablen
+(--warte, --wachsen, --danach); was sich bewegt, steckt in einer inneren Gruppe (eine CSS-Transformation
+ersetzte sonst die Lage aus dem transform-Attribut – so lag in der ersten Vorschau ein Ring der
+Raketentechnik in der Ecke). Zahlen, die zählen: `requestAnimationFrame`, beim Schließen beendet. Die
+Vorschau selbst (Spiel mit Leiste zum Abspielen) gehört nicht ins Paket.
+
+### Abgesichert (v116)
+
+`smoke.js`: Forschen im Bogen zeigt das Popup mit Namen, Balken mit dem Zuwachs je Ertrag (gegen
+`incomeBreakdown`), Feld mit Gelände und Gewinn, ohne Gewinn immer das Feld, ein nachlaufender Tipp schließt
+nicht, ein späterer schon, „Keine“: nichts; jede der 67 Technologien hat ihr Popup und zeigt es; die Zahlen
+gegen die Regeln – Verteidigung an der gewöhnlichen Stadt +5, +Macht, +9 (gegen `defenseValue`), Methode
+−2 … −10, Gentechnik der Nahrungsgewinn, Stahl/Panzer 5 → 4/3 Münzen, ½ → ⅓/¼, −2 → −1/±0, Kurse 2 : 1 → 1 : 1,
+Siegschwellen (gegen `victoryOption`), Handelszuschlag, Sklaverei; im Nachspiel wartet die Szene (Langsam
+2 s, Schnell 1,2 s), ein Tipp überspringt den Zug; auf dem Analysebrett aus; reduzierte Bewegung zeigt gleich
+die Zahlen danach. Sichtprüfung aller 67 in Chromium (Bilder mitten in der Animation und am Ende).

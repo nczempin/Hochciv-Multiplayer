@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright 2026 Thomas Pantle */
 /* Hochzeivilization – Optik des gedruckten Spielbogens:
    Pergament, Salbeigrün, Kartenblau, dunkelrote Reichsgrenzen, Bleistiftstriche. */
 :root{
@@ -608,6 +610,40 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--red)}
 .seg.wide{display:flex;margin:0 0 12px}
 .seg.wide button{flex:1;padding:10px}
 
+/* ------------------------------------------------------------------ Analysebrett (v115)
+   Wie das Tutorialpanel: gestapelt unter der Karte, quer links daneben. Eine Liste der Schritte,
+   Zug für Zug unter einem Kopf (Runde, Reich), Varianten eingerückt; unten die Knöpfe. */
+#an-panel{flex:none;display:flex;flex-direction:column;max-height:38%;min-height:0;
+  background:var(--paper);border-top:1px solid var(--rule);box-shadow:0 -6px 18px rgba(60,48,20,.10)}
+#an-panel[hidden]{display:none}
+html.w-side body.an #stage{flex-direction:row-reverse}
+html.w-side body.an #an-panel{flex:0 0 clamp(230px,28%,340px);max-height:none;height:100%;
+  border-top:0;border-right:1px solid var(--rule);box-shadow:6px 0 18px rgba(60,48,20,.10)}
+html.w-side body.an .toast{left:auto;right:16px;transform:translateY(-18px);max-width:58%}
+html.w-side body.an .toast.show{transform:none}
+.an-liste{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:4px 0 8px;font-size:13px;line-height:1.3}
+.an-liste [data-id]{cursor:pointer}
+.an-kopf{display:flex;align-items:center;gap:7px;padding:7px 12px 3px;font-size:12px;color:var(--ink-soft);
+  font-variant-numeric:tabular-nums}
+.an-kopf i{width:9px;height:9px;border-radius:50%;flex:none}
+.an-kopf b{color:var(--ink);font-weight:700;min-width:14px}
+.an-schluss{color:var(--red);font-weight:700;font-size:12.5px}
+.an-z,.an-k{padding:4px 12px 4px 28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:6px;margin:0 4px}
+.an-k{padding-top:1px;padding-bottom:1px;font-size:11.5px;color:var(--ink-soft)}
+.an-v{margin:1px 4px 3px 22px;padding-left:4px;border-left:2px solid var(--rule);font-size:12.5px}
+.an-v .an-z,.an-v .an-k{padding-left:10px}
+.an-v .an-kopf{padding-left:8px}
+.an-liste .an-cur{background:var(--ink);color:var(--paper);border-radius:6px}
+.an-liste .an-cur b{color:var(--paper)}
+@media (hover:hover){.an-z:hover,.an-k:hover,.an-kopf:hover{background:rgba(42,39,33,.07)}}
+.an-nav{display:flex;gap:6px;padding:8px;border-top:1px solid var(--rule);flex:none}
+.an-nav button{flex:1;min-height:40px;display:flex;align-items:center;justify-content:center;padding:0;
+  border:1px solid var(--rule);background:transparent;border-radius:8px;color:var(--ink);font-size:16px;cursor:pointer}
+.an-nav button[hidden]{display:none}
+.an-nav button:disabled{opacity:.35;cursor:default}
+.an-nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.an-nav svg .f{fill:currentColor;stroke:none}
+
 /* ------------------------------------------------------------------ Tutorial */
 /* Gestapelt (hochkant/schmal) sitzt das Panel unter der Karte und nimmt höchstens 46 %
    der Höhe ein, damit die Karte sichtbar bleibt. Quer steht es links daneben – siehe
@@ -718,3 +754,80 @@ body.fg .tut-nav .btn.small{flex:1}
 .pl-abil{font-weight:600}
 .pl-dom{display:block;margin-top:2px;color:#b3321f}
 .pl-yield{display:block;margin-top:2px}
+
+/* Forschung sichtbar (v116, js/ui/forschung.js): ein Popup in der Bildschirmmitte, 1–2 s, schließt
+   sich selbst. Über Fenster, Blatt und Hinweis, unter dem Konfetti. Die ganze Fläche nimmt den Tipp
+   (schließen bzw. das Nachspiel überspringen) – kein Tipp erreicht darunter das Spiel. Den Takt
+   setzt das Skript: --warte (bis der Wechsel beginnt), --wachsen (wie lange er dauert), --danach
+   (wann die Summe erscheint). */
+.fpop{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+  padding:16px;cursor:pointer}
+.fpop[hidden]{display:none}
+.fpop-karte{background:var(--paper);border:1px solid var(--rule);border-radius:14px;
+  box-shadow:0 2px 0 rgba(0,0,0,.08),0 14px 40px rgba(60,48,20,.28);padding:12px 18px 14px;
+  min-width:228px;max-width:100%;text-align:center;animation:fpop-auf .2s ease-out both}
+.fpop.zu .fpop-karte{animation:fpop-zu .18s ease-in both}
+.fpop-name{margin:0 0 10px;font-family:var(--serif);font-size:19px;font-weight:600;line-height:1.2;
+  display:flex;align-items:center;justify-content:center;gap:8px}
+.fpop-name i{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+@keyframes fpop-auf{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes fpop-zu{to{opacity:0;transform:scale(.97)}}
+/* Balken: die drei Erträge des nächsten Zugs */
+.fb{display:grid;gap:8px;width:236px}
+.fb-z{display:grid;grid-template-columns:20px 1fr 30px 34px;align-items:center;gap:7px}
+.fb-z:not(.neu){opacity:.5}
+.fb-i{font-size:15px;line-height:1}
+.fb-s{height:12px;border-radius:6px;background:var(--paper-2);box-shadow:inset 0 0 0 1px var(--rule);overflow:hidden}
+.fb-s i{display:block;height:100%;background:var(--f);border-radius:6px;
+  transition:width var(--wachsen,700ms) cubic-bezier(.25,.8,.3,1) var(--warte,400ms)}
+.fb-n{font-family:var(--mono);font-size:14px;text-align:right}
+.fb-n.minus{color:var(--red)}
+.fb-d{font:700 12px var(--mono);font-style:normal;color:var(--f);text-align:left;opacity:0;
+  transition:opacity .25s ease-out var(--danach,1100ms)}
+.fb-d.minus{color:var(--red)}
+.fpop.los .fb-d,.fpop.still .fb-d{opacity:1}
+/* Feld: ein Feld mit seinen Chips, der neue Ertrag springt hinein */
+.ff{display:flex;flex-direction:column;align-items:center;gap:6px}
+.ff-feld{width:132px;height:auto;overflow:visible}
+.ff-chip .ff-in{transform-box:fill-box;transform-origin:center}
+.fpop.los .ff-chip.neu .ff-in{animation:ff-hops calc(var(--wachsen,700ms) * .8) ease-out var(--warte,400ms) both}
+.fpop.los .ff-chip.auf .ff-in{animation:ff-auf calc(var(--wachsen,700ms) * .8) ease-out var(--warte,400ms) both}
+@keyframes ff-hops{0%{transform:scale(1)}40%{transform:scale(1.45)}100%{transform:scale(1)}}
+@keyframes ff-auf{0%{transform:scale(0)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
+.ff-plus{display:flex;gap:12px;font:700 16px var(--mono);opacity:0;transform:translateY(4px);
+  transition:opacity .25s ease-out var(--danach,1100ms),transform .25s ease-out var(--danach,1100ms)}
+.fpop.los .ff-plus,.fpop.still .ff-plus{opacity:1;transform:none}
+.fpop.still .fpop-karte,.fpop.still .ff-in{animation:none!important}
+/* Bühne der übrigen Technologien (v116, js/ui/forschung.js): Skalieren um die eigene Mitte (fill-box),
+   Gleiten von --dx/--dy her, Linien ziehen sich (pathLength 100). Takt vom Popup. */
+.fx{display:block;margin:0 auto;overflow:visible}
+.fx .fx-auf,.fx .fx-spaet,.fx .fx-hops,.fx .fx-blitz,.fx .fx-welle{transform-box:fill-box;transform-origin:center}
+.fx .fx-auf{animation:fx-auf calc(var(--wachsen) * .7) ease-out var(--warte) both}
+.fx .fx-spaet{animation:fx-auf calc(var(--wachsen) * .6) ease-out var(--danach) both}
+.fx .fx-weg{animation:fx-weg calc(var(--wachsen) * .6) ease-in var(--warte) both}
+.fx .fx-blass{animation:fx-blass calc(var(--wachsen) * .6) ease-in var(--warte) both}
+.fx .fx-zieh{stroke-dasharray:100;stroke-dashoffset:100;animation:fx-zieh var(--wachsen) ease-out var(--warte) both}
+.fx .fx-gleit{animation:fx-gleit var(--wachsen) cubic-bezier(.4,0,.2,1) var(--warte) both}
+.fx .fx-flug{animation:fx-flug var(--wachsen) cubic-bezier(.4,0,.2,1) var(--warte) both}
+.fx .fx-bogen{animation:fx-bogen var(--wachsen) ease-in-out var(--warte) both}
+.fx .fx-hops{animation:fx-hops calc(var(--wachsen) * .8) ease-out var(--warte) both}
+.fx .fx-schrumpf{transform-box:fill-box;transform-origin:right center;animation:fx-schrumpf var(--wachsen) ease-out var(--warte) both}
+.fx .fx-blitz{animation:fx-blitz var(--wachsen) ease-out var(--warte) both}
+.fx .fx-welle{animation:fx-welle var(--wachsen) ease-out var(--warte) both}
+@keyframes fx-auf{0%{opacity:0;transform:scale(.3)}60%{opacity:1;transform:scale(1.15)}100%{opacity:1;transform:scale(1)}}
+@keyframes fx-weg{from{opacity:1}to{opacity:0}}
+@keyframes fx-blass{from{opacity:1}to{opacity:.45}}
+@keyframes fx-zieh{to{stroke-dashoffset:0}}
+@keyframes fx-gleit{from{transform:translate(var(--dx,0px),var(--dy,0px))}to{transform:translate(0,0)}}
+@keyframes fx-flug{0%{transform:translate(var(--dx,0px),0);opacity:1}85%{transform:translate(0,0);opacity:1}100%{transform:translate(0,0);opacity:0}}
+@keyframes fx-bogen{0%{transform:translate(var(--dx,0px),0)}50%{transform:translate(calc(var(--dx,0px) * .5),-26px)}100%{transform:translate(0,0)}}
+@keyframes fx-hops{0%{transform:scale(1)}40%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes fx-schrumpf{to{transform:scaleX(var(--s,1))}}
+@keyframes fx-blitz{0%{transform:scale(.1);opacity:.95}100%{transform:scale(1);opacity:0}}
+@keyframes fx-welle{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.4);opacity:0}}
+/* Reduzierte Bewegung: gleich der Stand danach */
+.fpop.still .fx *{animation:none!important}
+.fpop.still .fx .fx-weg,.fpop.still .fx .fx-flug,.fpop.still .fx .fx-blitz,.fpop.still .fx .fx-welle{opacity:0}
+.fpop.still .fx .fx-blass{opacity:.45}
+.fpop.still .fx .fx-zieh{stroke-dashoffset:0}
+.fpop.still .fx .fx-schrumpf{transform:scaleX(var(--s,1))}

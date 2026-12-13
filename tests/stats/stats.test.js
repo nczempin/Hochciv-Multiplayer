@@ -15,7 +15,7 @@
  *    the match record and GET /api/games/:id carry the same statistics; the player's profile and
  *    the match history on the account page draw the chart when the match is opened.
  * 4. Older statistics without income get it from the replay (Stats.enrich).
- * 3. Rundenspiel (finish-async.js in the container): the KI plays a real game to its end through
+ * 3. Korrespondenzspiel (finish-async.js in the container): the KI plays a real game to its end through
  *    the service – statistics stored with the game, in the finished view and the match record.
  *
  * Test accounts and games are deleted afterwards. Uses an installed Chrome or Edge (no browser
@@ -273,13 +273,13 @@ function rundenspiel() {
         const res = inServer(fs.readFileSync(path.join(__dirname, 'finish-async.js'), 'utf8'),
             { USER_A: a.id, NAME_A: a.name, USER_B: b.id, NAME_B: b.name });
         out = JSON.parse(res.split('\n').pop());
-        ok(out.status === 'finished', 'Rundenspiel: the KI played it to the end', `round ${out.round}`);
+        ok(out.status === 'finished', 'Korrespondenzspiel: the KI played it to the end', `round ${out.round}`);
         const rs = out.stats ? out.stats.rounds : [];
-        ok(out.stats && out.stats.final && rs[0] === 1 && rs[rs.length - 1] === out.round, 'Rundenspiel: statistics stored with the game, start to end', rs.join(','));
-        ok(out.stats && out.stats.players.includes(a.name) && out.stats.players.includes(b.name), 'Rundenspiel: the players are named', out.stats && out.stats.players.join(', '));
-        ok(out.viewStats === rs.length, 'Rundenspiel: the finished view has them (without bookkeeping)');
-        ok(out.firstOver && out.firstOver.status === 'finished' && out.firstOver.stats && out.firstOver.record, 'Rundenspiel: the first view of the end already has the statistics and the match', JSON.stringify(out.firstOver));
-        ok(out.game && out.game.rounds === rs.length && !out.game.owners, 'Rundenspiel: the match record has them', JSON.stringify(out.game));
+        ok(out.stats && out.stats.final && rs[0] === 1 && rs[rs.length - 1] === out.round, 'Korrespondenzspiel: statistics stored with the game, start to end', rs.join(','));
+        ok(out.stats && out.stats.players.includes(a.name) && out.stats.players.includes(b.name), 'Korrespondenzspiel: the players are named', out.stats && out.stats.players.join(', '));
+        ok(out.viewStats === rs.length, 'Korrespondenzspiel: the finished view has them (without bookkeeping)');
+        ok(out.firstOver && out.firstOver.status === 'finished' && out.firstOver.stats && out.firstOver.record, 'Korrespondenzspiel: the first view of the end already has the statistics and the match', JSON.stringify(out.firstOver));
+        ok(out.game && out.game.rounds === rs.length && !out.game.owners, 'Korrespondenzspiel: the match record has them', JSON.stringify(out.game));
     } finally {
         if (out && out.id) sql(`DELETE FROM async_games WHERE id = '${out.id}'`);
         sql(`DELETE FROM games WHERE participants::text LIKE '%${a.name}%'`);
