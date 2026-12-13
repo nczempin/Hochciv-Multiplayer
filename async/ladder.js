@@ -56,7 +56,7 @@ function seenAt(botId, now = Date.now()) {
     return new Date(lastSeen).toISOString();
 }
 
-/** Live ladder readiness and active ladder game IDs for a list of bot IDs. */
+/** Live ladder readiness and active ladder games (with status) for a list of bot IDs. */
 async function botStatus(botIds) {
     const ids = [...new Set((botIds || []).filter(Boolean))];
     const result = new Map();
@@ -64,7 +64,7 @@ async function botStatus(botIds) {
     const now = Date.now();
     for (const id of ids) {
         const lastSeenAt = seenAt(id, now);
-        result.set(id, { online: !!lastSeenAt, lastSeenAt, activeGameIds: [] });
+        result.set(id, { online: !!lastSeenAt, lastSeenAt, activeGames: [] });
     }
     const active = await AsyncGame.findAll({
         where: {
@@ -72,13 +72,13 @@ async function botStatus(botIds) {
             status: { [Op.notIn]: closedStatuses },
             participantIds: { [Op.overlap]: ids },
         },
-        attributes: ['id', 'participantIds'],
+        attributes: ['id', 'status', 'participantIds'],
         raw: true,
     });
     for (const game of active) {
         for (const id of game.participantIds || []) {
             const entry = result.get(id);
-            if (entry) entry.activeGameIds.push(game.id);
+            if (entry) entry.activeGames.push({ id: game.id, status: game.status });
         }
     }
     return result;

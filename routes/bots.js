@@ -51,7 +51,7 @@ function botJson(bot, owner, ladderState = null) {
         disabled: Bots.botBlockedReason(bot, owner),
         ladderOnline: ladderState ? ladderState.online : false,
         ladderLastSeenAt: ladderState ? ladderState.lastSeenAt : null,
-        ladderActiveGames: ladderState ? ladderState.activeGameIds : [],
+        ladderActiveGames: ladderState ? ladderState.activeGames : [],
     };
 }
 

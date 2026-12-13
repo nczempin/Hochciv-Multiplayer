@@ -54,19 +54,23 @@ async function run() {
         AsyncGame.findAll = async (opts) => {
             capturedQuery = opts;
             return [
-                { id: 'g-1', participantIds: ['b1', 'b2'] },
-                { id: 'g-2', participantIds: ['b1', 'b-other'] },
+                { id: 'g-1', status: 'playing', participantIds: ['b1', 'b2'] },
+                { id: 'g-2', status: 'placement', participantIds: ['b1', 'b-other'] },
             ];
         };
         const statusMap = await ladder.botStatus(['b1', 'b2', 'b1']);
         ok(capturedQuery && capturedQuery.where.arenaLadder === true, 'botStatus filters arenaLadder: true');
-        ok(capturedQuery && Array.isArray(capturedQuery.attributes) && capturedQuery.attributes.includes('id'), 'botStatus selects game id');
+        ok(capturedQuery && Array.isArray(capturedQuery.attributes)
+            && capturedQuery.attributes.includes('id')
+            && capturedQuery.attributes.includes('status'), 'botStatus selects game id and status');
         const s1 = statusMap.get('b1');
         const s2 = statusMap.get('b2');
-        ok(s1.online === true && typeof s1.lastSeenAt === 'string' && s1.activeGameIds.join(',') === 'g-1,g-2',
-            'botStatus reports online bot with both active game IDs', JSON.stringify(s1));
-        ok(s2.online === false && s2.lastSeenAt === null && s2.activeGameIds.join(',') === 'g-1',
-            'botStatus reports offline bot with its active game ID', JSON.stringify(s2));
+        ok(s1.online === true && typeof s1.lastSeenAt === 'string'
+            && s1.activeGames.map(g => `${g.id}:${g.status}`).join(',') === 'g-1:playing,g-2:placement',
+            'botStatus reports online bot with both active games and statuses', JSON.stringify(s1));
+        ok(s2.online === false && s2.lastSeenAt === null
+            && s2.activeGames.map(g => `${g.id}:${g.status}`).join(',') === 'g-1:playing',
+            'botStatus reports offline bot with its active game and status', JSON.stringify(s2));
 
         // 4. GET /api/bots includes ladderOnline, ladderLastSeenAt, ladderActiveGames
         const owner = { id: 'owner-1', username: 'Owner', role: 'botcreator', isBanned: false, isActive: true };
@@ -97,9 +101,11 @@ async function run() {
             'GET /api/bots responds with 200 and bot list', String(statusCode));
         const j1 = payload.bots.find(b => b.id === 'b1');
         const j2 = payload.bots.find(b => b.id === 'b2');
-        ok(j1.ladderOnline === true && typeof j1.ladderLastSeenAt === 'string' && j1.ladderActiveGames.join(',') === 'g-1,g-2',
+        ok(j1.ladderOnline === true && typeof j1.ladderLastSeenAt === 'string'
+            && j1.ladderActiveGames.map(g => `${g.id}:${g.status}`).join(',') === 'g-1:playing,g-2:placement',
             'GET /api/bots includes live status and active games for online bot', JSON.stringify(j1));
-        ok(j2.ladderOnline === false && j2.ladderLastSeenAt === null && j2.ladderActiveGames.join(',') === 'g-1',
+        ok(j2.ladderOnline === false && j2.ladderLastSeenAt === null
+            && j2.ladderActiveGames.map(g => `${g.id}:${g.status}`).join(',') === 'g-1:playing',
             'GET /api/bots includes offline status and active games for offline bot', JSON.stringify(j2));
     } finally {
         AsyncGame.findAll = origAsyncFindAll;
