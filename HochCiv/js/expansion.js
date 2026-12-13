@@ -308,6 +308,7 @@ function buildWonder(S, pi, city, wk, opts) {
     if (!pay(S, pi, 'coins', cost)) return T('Zu wenig Münzen (%s nötig).', cost);
   }
   const rangeBefore = moveAllowance(S, pi);
+  const incBefore = projectedIncome(S, pi);
   S.wonders.push({ k: wk, lvl: w.lvl, owner: pi, cityId: city.id, r: city.r, c: city.c });
   S.wpool[w.lvl] = poolOf(S, w.lvl).filter(k => k !== wk);
   refillPool(S, w.lvl);
@@ -322,7 +323,8 @@ function buildWonder(S, pi, city, wk, opts) {
     addFreePick(S, pi, { n: 1, unlockedOnly: true, why: 'Raumfahrt' });
     log(S, 'info', T('%s: Raumfahrt – eine Technologie gratis erforschbar.', civOf(p).n));
   }
-  if (!(opts && opts.noEffect)) applyWonderEffect(S, pi, city, w);
+  if (!(opts && opts.noEffect)) applyWonderEffect(S, pi, city, w, true);
+  logProjectedIncome(S, pi, incBefore);
   usaBonus(S, pi);                       // USA (v111): nach jedem Weltwunderbau eine Münze
   if (w.lvl === 3) {
     p.cultureWin = S.round;
@@ -331,7 +333,7 @@ function buildWonder(S, pi, city, wk, opts) {
   return null;
 }
 /* Sofortwirkungen. Dauerhafte Wunder wirken über hasWonder() an der jeweiligen Stelle. */
-function applyWonderEffect(S, pi, city, w) {
+function applyWonderEffect(S, pi, city, w, silentIncome) {
   const p = S.players[pi];
   switch (w.k) {
     case 'bibliothek':
@@ -350,13 +352,13 @@ function applyWonderEffect(S, pi, city, w) {
       });
       break;
     case 'gaerten':
-      for (const c of citiesOf(S, pi)) growFree(S, pi, c, 1, T('Hängende Gärten'));
+      for (const c of citiesOf(S, pi)) growFree(S, pi, c, 1, T('Hängende Gärten'), silentIncome);
       break;
     case 'freiheit':
-      for (const c of citiesOf(S, pi)) growFree(S, pi, c, 3, 'Freiheitsstatue');
+      for (const c of citiesOf(S, pi)) growFree(S, pi, c, 3, 'Freiheitsstatue', silentIncome);
       break;
     case 'angkor':
-      growFree(S, pi, city, 9, 'Angkor Wat');
+      growFree(S, pi, city, 9, 'Angkor Wat', silentIncome);
       break;
     case 'koloss': {
       /* Zwei kostenlose Armeen – sie erscheinen in DER STADT, DIE DEN KOLOSS GEBAUT HAT
@@ -375,7 +377,7 @@ function applyWonderEffect(S, pi, city, w) {
       break;
     case 'pentagon':
       p.power += 15;
-      log(S, 'act', T('%s: +15 Macht (Das Pentagon).', civOf(p).n), 'sonst');     // geschenkt, nicht gekauft
+      log(S, 'act', T('%s: +15 Macht (Das Pentagon) → %s.', civOf(p).n, p.power), 'sonst');     // geschenkt, nicht gekauft
       break;
     case 'taj':
       p.doubleIncome = S.round + 1;
