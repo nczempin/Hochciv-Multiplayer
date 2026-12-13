@@ -32,7 +32,7 @@ function testCreateLadderGame() {
         && r3.g.config.mapKey === 'plaettchen' && r3.g.config.isPublic
         && r3.g.config.ranked === true && r3.g.config.turnDays === 3 && r3.g.config.noKi,
         '3-bot pod has arena ladder config, public tile map, no KI');
-    ok(typeof L.leave(r3.g, 'b2') === 'string' && typeof L.cancel(r3.g, 'b1') === 'string' && r3.g.status === 'placement',
+    ok(L.leave(r3.g, 'b2')?.error && L.cancel(r3.g, 'b1')?.error && r3.g.status === 'placement',
         '3-bot ladder game cannot be left or cancelled');
 
     // 4-bot pod (default options)
