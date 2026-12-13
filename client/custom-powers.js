@@ -28,8 +28,7 @@
         'growCity',
         'buildArmy',
         'claimTile',
-        'researchTech',
-        'attack',
+        'research',
     ]);
 
     const VALID_RESOURCES = Object.freeze([
@@ -371,14 +370,14 @@
         }
         let val = evalAst(parsed.ast, vars || {});
         if (!Number.isFinite(val)) val = 0;
-        if (val > MAX_RESULT_ABS) val = MAX_RESULT_ABS;
-        if (val < -MAX_RESULT_ABS) val = -MAX_RESULT_ABS;
         if (bounds && typeof bounds.min === 'number' && Number.isFinite(bounds.min)) {
             val = Math.max(bounds.min, val);
         }
         if (bounds && typeof bounds.max === 'number' && Number.isFinite(bounds.max)) {
             val = Math.min(bounds.max, val);
         }
+        if (val > MAX_RESULT_ABS) val = MAX_RESULT_ABS;
+        if (val < -MAX_RESULT_ABS) val = -MAX_RESULT_ABS;
         return val;
     }
 
@@ -680,7 +679,7 @@
         return { ok: true, power: normalizePower(parsed), errors: [] };
     }
 
-    function exportCollection(powers, opts) {
+    function exportCollection(powers, opts, revisionsById) {
         if (!Array.isArray(powers)) {
             throw new Error('powers must be an array');
         }
@@ -692,7 +691,20 @@
             }
             return norm;
         });
-        return JSON.stringify({ schemaVersion: SCHEMA_VERSION, powers: out }, null, 2);
+        const payload = { schemaVersion: SCHEMA_VERSION, powers: out };
+        if (revisionsById && typeof revisionsById === 'object' && !Array.isArray(revisionsById)) {
+            const revOut = {};
+            for (const p of out) {
+                const list = revisionsById[p.id];
+                if (Array.isArray(list) && list.length) {
+                    revOut[p.id] = list.map(snap => normalizePower(snap));
+                }
+            }
+            if (Object.keys(revOut).length) {
+                payload.revisions = revOut;
+            }
+        }
+        return JSON.stringify(payload, null, 2);
     }
 
     function importCollection(json, opts) {
@@ -700,11 +712,11 @@
         try {
             parsed = typeof json === 'string' ? JSON.parse(json) : json;
         } catch (err) {
-            return { ok: false, powers: [], errors: [`Invalid JSON: ${err.message}`] };
+            return { ok: false, powers: [], revisions: {}, errors: [`Invalid JSON: ${err.message}`] };
         }
         const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.powers) ? parsed.powers : null);
         if (!list) {
-            return { ok: false, powers: [], errors: ['Imported JSON must be an array or { powers: [...] }'] };
+            return { ok: false, powers: [], revisions: {}, errors: ['Imported JSON must be an array or { powers: [...] }'] };
         }
         const errors = [];
         const powers = [];
@@ -723,7 +735,36 @@
             seenIds.add(norm.id);
             powers.push(norm);
         });
-        return { ok: errors.length === 0, powers: errors.length === 0 ? powers : [], errors };
+        const revisions = {};
+        if (!Array.isArray(parsed) && parsed.revisions !== undefined) {
+            if (!parsed.revisions || typeof parsed.revisions !== 'object' || Array.isArray(parsed.revisions)) {
+                errors.push('revisions: must be an object mapping power id to snapshot arrays');
+            } else {
+                for (const [id, snaps] of Object.entries(parsed.revisions)) {
+                    if (!Array.isArray(snaps)) {
+                        errors.push(`revisions.${id}: must be an array`);
+                        continue;
+                    }
+                    const normSnaps = [];
+                    snaps.forEach((snap, sIdx) => {
+                        const check = validatePower(snap, opts);
+                        if (!check.valid) {
+                            errors.push(...check.errors.map(e => `revisions.${id}[${sIdx}].${e}`));
+                            return;
+                        }
+                        const norm = normalizePower(snap);
+                        if (norm.id !== id) {
+                            errors.push(`revisions.${id}[${sIdx}].id: must match key '${id}'`);
+                            return;
+                        }
+                        normSnaps.push(norm);
+                    });
+                    revisions[id] = normSnaps;
+                }
+            }
+        }
+        const ok = errors.length === 0;
+        return { ok, powers: ok ? powers : [], revisions: ok ? revisions : {}, errors };
     }
 
     // ── In-memory CRUD store with revisions ───────────────────────────────────
@@ -787,12 +828,28 @@
             return list.map(deepClone);
         }
 
+        function restorePower(input, snapshotList) {
+            const normalized = normalizePower(input);
+            const check = validatePower(normalized, opts);
+            if (!check.valid) {
+                throw new Error(`Invalid initial power: ${check.errors.join('; ')}`);
+            }
+            if (items.has(normalized.id)) {
+                throw new Error(`Invalid initial power: id: power '${normalized.id}' already exists`);
+            }
+            items.set(normalized.id, normalized);
+            if (Array.isArray(snapshotList) && snapshotList.length) {
+                const frozenSnaps = snapshotList.map(snap => deepFreeze(deepClone(normalizePower(snap))));
+                revisions.set(normalized.id, frozenSnaps);
+            } else {
+                recordRevision(normalized);
+            }
+        }
+
+        const initialRevisions = opts && opts.revisions && typeof opts.revisions === 'object' ? opts.revisions : {};
         if (Array.isArray(initialPowers)) {
             for (const p of initialPowers) {
-                const res = createPower(p);
-                if (!res.ok) {
-                    throw new Error(`Invalid initial power: ${res.errors.join('; ')}`);
-                }
+                restorePower(p, initialRevisions[p && p.id]);
             }
         }
 
@@ -808,16 +865,30 @@
                 if (!p) throw new Error(`Power '${id}' not found`);
                 return pinPowerDefinition(p, opts);
             },
-            exportJson: () => exportCollection(listPowers(), opts),
+            exportJson: () => {
+                const revMap = {};
+                for (const id of items.keys()) {
+                    const list = revisions.get(id);
+                    if (list && list.length) revMap[id] = list;
+                }
+                return exportCollection(listPowers(), opts, revMap);
+            },
             importJson: json => {
                 const res = importCollection(json, opts);
                 if (!res.ok) return res;
                 for (const p of res.powers) {
-                    if (items.has(p.id)) {
+                    const importedRevs = res.revisions && Array.isArray(res.revisions[p.id]) && res.revisions[p.id].length
+                        ? res.revisions[p.id]
+                        : null;
+                    if (items.has(p.id) && !importedRevs) {
                         updatePower(p.id, p);
                     } else {
                         items.set(p.id, p);
-                        recordRevision(p);
+                        if (importedRevs) {
+                            revisions.set(p.id, importedRevs.map(snap => deepFreeze(deepClone(snap))));
+                        } else {
+                            recordRevision(p);
+                        }
                     }
                 }
                 return { ok: true, powers: listPowers(), errors: [] };

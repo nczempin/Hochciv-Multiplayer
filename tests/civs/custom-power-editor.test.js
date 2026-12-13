@@ -132,6 +132,9 @@ ok(CP.evaluateFormula('round((combatSuperiority + 1) / 2)', { combatSuperiority:
 ok(CP.evaluateFormula('min(max(totalPop - 3, 0), 8)', { totalPop: 2 }) === 0, 'min/max lower clamp');
 ok(CP.evaluateFormula('min(max(totalPop - 3, 0), 8)', { totalPop: 20 }) === 8, 'min/max upper clamp');
 ok(CP.evaluateFormula('10 / 0', {}) === 0, 'division by zero safely yields 0');
+ok(CP.evaluateFormula('1', {}, { min: 20000, max: 30000 }) === 10000, 'MAX_RESULT_ABS clamps result after user min bound');
+ok(CP.evaluateFormula('1', {}, { min: -30000, max: -20000 }) === -10000, 'MAX_RESULT_ABS clamps result after user max bound');
+ok(CP.VALID_ACTIONS.includes('research') && !CP.VALID_ACTIONS.includes('researchTech') && !CP.VALID_ACTIONS.includes('attack'), 'VALID_ACTIONS exposes research and omits unsupported researchTech/attack');
 ok(CP.validateExpression('floor(capitalPop / 2)').valid === true, 'valid expression accepted');
 ok(CP.validateExpression('floor()').valid === false, 'missing function args rejected');
 ok(CP.validateExpression('(capitalPop + 1').valid === false, 'unclosed parenthesis rejected');
@@ -151,6 +154,20 @@ ok(!badHookJson.ok, 'importPower rejects unknown hook in JSON');
 const colJson = CP.exportCollection([venicePower, sciencePower]);
 const colImp = CP.importCollection(colJson);
 ok(colImp.ok && colImp.powers.length === 2, 'exportCollection -> importCollection round-trip preserves 2 powers');
+
+const revStore = CP.createStore();
+revStore.createPower(sciencePower);
+revStore.updatePower('custom:scholar_city', { name: 'Akademie v2' });
+const savedJson = revStore.exportJson();
+const loadedCol = CP.importCollection(savedJson);
+const restoredStore = CP.createStore(loadedCol.powers, { revisions: loadedCol.revisions });
+const restoredPower = restoredStore.getPower('custom:scholar_city');
+const restoredRevs = restoredStore.getRevisions('custom:scholar_city');
+ok(loadedCol.ok && restoredPower && restoredPower.revision === 2, 'store export/import preserves revision number');
+ok(restoredRevs.length === 2 && restoredRevs[0].name === 'Gelehrtenstadt' && restoredRevs[1].name === 'Akademie v2', 'store export/import preserves revision history snapshots');
+
+const emptyImp = CP.importCollection(CP.exportCollection([]));
+ok(emptyImp.ok && emptyImp.powers.length === 0, 'empty collection export/import succeeds with 0 powers');
 
 // ── 6. Human-readable rule preview ──────────────────────────────────────────
 const previewDe = CP.describePower(venicePower, 'de');

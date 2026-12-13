@@ -76,15 +76,16 @@
     function loadInitial() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
-            if (!raw) return [VENICE_TEMPLATE];
+            if (!raw) return { powers: [VENICE_TEMPLATE], revisions: {} };
             const res = CP.importCollection(raw);
-            return res.ok && res.powers.length ? res.powers : [VENICE_TEMPLATE];
+            return res.ok ? { powers: res.powers, revisions: res.revisions || {} } : { powers: [VENICE_TEMPLATE], revisions: {} };
         } catch (_) {
-            return [VENICE_TEMPLATE];
+            return { powers: [VENICE_TEMPLATE], revisions: {} };
         }
     }
 
-    const store = CP.createStore(loadInitial());
+    const initialData = loadInitial();
+    const store = CP.createStore(initialData.powers, { revisions: initialData.revisions });
     let current = store.listPowers()[0] || CP.normalizePower(VENICE_TEMPLATE);
     let selectedId = store.getPower(current.id) ? current.id : null;
 
@@ -136,7 +137,10 @@
         }
         for (const p of list) {
             const li = document.createElement('li');
-            li.className = 'pe-list-item' + (p.id === selectedId ? ' active' : '');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pe-list-item' + (p.id === selectedId ? ' active' : '');
+            if (p.id === selectedId) btn.setAttribute('aria-current', 'true');
             const info = document.createElement('div');
             const title = document.createElement('strong');
             title.textContent = p.name;
@@ -144,14 +148,15 @@
             meta.textContent = `${p.id} · ${p.civ} · rev ${p.revision}`;
             info.appendChild(title);
             info.appendChild(meta);
-            li.appendChild(info);
-            li.addEventListener('click', () => {
+            btn.appendChild(info);
+            btn.addEventListener('click', () => {
                 selectedId = p.id;
                 current = store.getPower(p.id);
                 renderForm();
                 renderList();
                 clearStatus('pe-status');
             });
+            li.appendChild(btn);
             ul.appendChild(li);
         }
     }
@@ -173,10 +178,23 @@
         return sel;
     }
 
+    function makeField(labelText, control, fieldId) {
+        const field = document.createElement('div');
+        field.className = 'pe-field';
+        const lbl = document.createElement('label');
+        lbl.htmlFor = fieldId;
+        lbl.textContent = labelText;
+        control.id = fieldId;
+        field.appendChild(lbl);
+        field.appendChild(control);
+        return field;
+    }
+
     function renderEffects() {
         const host = $('pe-effects');
         host.innerHTML = '';
         current.effects.forEach((eff, idx) => {
+            const idPrefix = `pe-eff-${idx}`;
             const box = document.createElement('div');
             box.className = 'pe-effect';
 
@@ -201,17 +219,15 @@
                 const grid = document.createElement('div');
                 grid.className = 'pe-grid2';
 
-                const techField = document.createElement('div');
-                techField.className = 'pe-field';
-                techField.innerHTML = `<label>${tr('Technologie')}</label>`;
-                techField.appendChild(makeSelect(CP.DEFAULT_TECHS, eff.tech, v => {
-                    eff.tech = v;
-                    renderPreview();
-                }));
+                const techField = makeField(
+                    tr('Technologie'),
+                    makeSelect(CP.DEFAULT_TECHS, eff.tech, v => {
+                        eff.tech = v;
+                        renderPreview();
+                    }),
+                    `${idPrefix}-tech`
+                );
 
-                const claimsField = document.createElement('div');
-                claimsField.className = 'pe-field';
-                claimsField.innerHTML = `<label>${tr('Ansprüche pro Runde')}</label>`;
                 const inp = document.createElement('input');
                 inp.type = 'number';
                 inp.min = '1';
@@ -221,7 +237,7 @@
                     eff.claimsPerRound = Number(inp.value);
                     renderPreview();
                 });
-                claimsField.appendChild(inp);
+                const claimsField = makeField(tr('Ansprüche pro Runde'), inp, `${idPrefix}-claims`);
 
                 grid.appendChild(techField);
                 grid.appendChild(claimsField);
@@ -260,17 +276,15 @@
                 const grid = document.createElement('div');
                 grid.className = 'pe-grid2';
 
-                const actField = document.createElement('div');
-                actField.className = 'pe-field';
-                actField.innerHTML = `<label>${tr('Aktion')}</label>`;
-                actField.appendChild(makeSelect(CP.VALID_ACTIONS, eff.action, v => {
-                    eff.action = v;
-                    renderPreview();
-                }));
+                const actField = makeField(
+                    tr('Aktion'),
+                    makeSelect(CP.VALID_ACTIONS, eff.action, v => {
+                        eff.action = v;
+                        renderPreview();
+                    }),
+                    `${idPrefix}-action`
+                );
 
-                const reasonField = document.createElement('div');
-                reasonField.className = 'pe-field';
-                reasonField.innerHTML = `<label>${tr('Begründung')}</label>`;
                 const inp = document.createElement('input');
                 inp.type = 'text';
                 inp.value = eff.reason || '';
@@ -278,7 +292,7 @@
                     eff.reason = inp.value;
                     renderPreview();
                 });
-                reasonField.appendChild(inp);
+                const reasonField = makeField(tr('Begründung'), inp, `${idPrefix}-reason`);
 
                 grid.appendChild(actField);
                 grid.appendChild(reasonField);
@@ -287,20 +301,18 @@
                 const grid = document.createElement('div');
                 grid.className = 'pe-grid2';
 
-                const actField = document.createElement('div');
-                actField.className = 'pe-field';
-                actField.innerHTML = `<label>${tr('Aktion')}</label>`;
-                actField.appendChild(makeSelect(CP.VALID_ACTIONS, eff.action, v => {
-                    eff.action = v;
-                    renderPreview();
-                }));
+                const actField = makeField(
+                    tr('Aktion'),
+                    makeSelect(CP.VALID_ACTIONS, eff.action, v => {
+                        eff.action = v;
+                        renderPreview();
+                    }),
+                    `${idPrefix}-action`
+                );
 
                 const costRow = document.createElement('div');
                 costRow.className = 'pe-grid2';
 
-                const foodField = document.createElement('div');
-                foodField.className = 'pe-field';
-                foodField.innerHTML = `<label>${tr('Nahrung')}</label>`;
                 const foodInp = document.createElement('input');
                 foodInp.type = 'number';
                 foodInp.min = '0';
@@ -310,11 +322,8 @@
                     eff.cost.food = Number(foodInp.value);
                     renderPreview();
                 });
-                foodField.appendChild(foodInp);
+                const foodField = makeField(tr('Nahrung'), foodInp, `${idPrefix}-food`);
 
-                const coinField = document.createElement('div');
-                coinField.className = 'pe-field';
-                coinField.innerHTML = `<label>${tr('Münzen')}</label>`;
                 const coinInp = document.createElement('input');
                 coinInp.type = 'number';
                 coinInp.min = '0';
@@ -324,7 +333,7 @@
                     eff.cost.coins = Number(coinInp.value);
                     renderPreview();
                 });
-                coinField.appendChild(coinInp);
+                const coinField = makeField(tr('Münzen'), coinInp, `${idPrefix}-coins`);
 
                 costRow.appendChild(foodField);
                 costRow.appendChild(coinField);
@@ -336,17 +345,15 @@
                 const grid = document.createElement('div');
                 grid.className = 'pe-grid2';
 
-                const targetField = document.createElement('div');
-                targetField.className = 'pe-field';
-                targetField.innerHTML = `<label>${tr('Zielwert')}</label>`;
-                targetField.appendChild(makeSelect(CP.VALID_RESOURCES, eff.target, v => {
-                    eff.target = v;
-                    renderPreview();
-                }));
+                const targetField = makeField(
+                    tr('Zielwert'),
+                    makeSelect(CP.VALID_RESOURCES, eff.target, v => {
+                        eff.target = v;
+                        renderPreview();
+                    }),
+                    `${idPrefix}-target`
+                );
 
-                const exprField = document.createElement('div');
-                exprField.className = 'pe-field';
-                exprField.innerHTML = `<label>${tr('Ausdruck')}</label>`;
                 const exprInp = document.createElement('input');
                 exprInp.type = 'text';
                 exprInp.value = eff.expression || '';
@@ -355,7 +362,7 @@
                     eff.expression = exprInp.value;
                     renderPreview();
                 });
-                exprField.appendChild(exprInp);
+                const exprField = makeField(tr('Ausdruck'), exprInp, `${idPrefix}-expression`);
 
                 grid.appendChild(targetField);
                 grid.appendChild(exprField);
@@ -364,9 +371,6 @@
                 const bRow = document.createElement('div');
                 bRow.className = 'pe-grid2';
 
-                const minField = document.createElement('div');
-                minField.className = 'pe-field';
-                minField.innerHTML = `<label>${tr('Minimum')}</label>`;
                 const minInp = document.createElement('input');
                 minInp.type = 'number';
                 minInp.value = eff.min !== undefined ? String(eff.min) : '';
@@ -375,11 +379,8 @@
                     else eff.min = Number(minInp.value);
                     renderPreview();
                 });
-                minField.appendChild(minInp);
+                const minField = makeField(tr('Minimum'), minInp, `${idPrefix}-min`);
 
-                const maxField = document.createElement('div');
-                maxField.className = 'pe-field';
-                maxField.innerHTML = `<label>${tr('Maximum')}</label>`;
                 const maxInp = document.createElement('input');
                 maxInp.type = 'number';
                 maxInp.value = eff.max !== undefined ? String(eff.max) : '';
@@ -388,7 +389,7 @@
                     else eff.max = Number(maxInp.value);
                     renderPreview();
                 });
-                maxField.appendChild(maxInp);
+                const maxField = makeField(tr('Maximum'), maxInp, `${idPrefix}-max`);
 
                 bRow.appendChild(minField);
                 bRow.appendChild(maxField);
