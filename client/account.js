@@ -18,7 +18,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         const el = document.getElementById('my-stats-body');
         if (currentUser && el && !el.dataset.drawn) { el.dataset.drawn = '1'; GAMESTATS.render(el, { user: currentUser.id }); }
     };
-    const openFromHash = ACC.tabs(id => { if (id === 'tab-stats') drawStats(); });
+    const BOTS_REFRESH_MS = 15 * 1000;
+    let botsTimer = null;
+    let botsLoading = false;
+    let botsReloadQueued = false;
+    const isBotsTabVisible = () => !!(document.getElementById('tab-bots')?.classList.contains('active') && !document.hidden);
+    const stopBotsRefresh = () => {
+        if (botsTimer) { clearInterval(botsTimer); botsTimer = null; }
+    };
+    const startBotsRefresh = () => {
+        if (!currentUser || !currentUser.canCreateBots) return;
+        loadBots();
+        if (!botsTimer && isBotsTabVisible()) {
+            botsTimer = setInterval(() => {
+                if (!isBotsTabVisible()) { stopBotsRefresh(); return; }
+                if (!botsLoading) loadBots();
+            }, BOTS_REFRESH_MS);
+        }
+    };
+    const openFromHash = ACC.tabs(id => {
+        if (id === 'tab-stats') drawStats();
+        if (id === 'tab-bots') startBotsRefresh();
+        else stopBotsRefresh();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (isBotsTabVisible()) startBotsRefresh();
+        else stopBotsRefresh();
+    });
     openFromHash();                       // again below, once "Meine Bots" may be visible
 
     // --- Init & Auth Check ---
@@ -428,6 +454,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // --- Bot accounts (routes/bots.js) ---
     async function loadBots() {
+        if (botsLoading) {
+            botsReloadQueued = true;
+            return;
+        }
+        botsLoading = true;
         const all = document.getElementById('bots-all').checked;
         const tbody = document.querySelector('#table-bots tbody');
         try {
@@ -442,11 +473,30 @@ document.addEventListener('DOMContentLoaded', async () => {
             tbody.innerHTML = myBots.length ? myBots.map(b => {
                 const id = esc(b.id);
                 const status = b.disabled ? `<br><small style="color:var(--red);">${esc(txs(b.disabled))}</small>` : '';
+                const activeGames = Array.isArray(b.ladderActiveGames) ? b.ladderActiveGames : [];
+                const lastSeenTitle = b.ladderLastSeenAt
+                    ? ` title="${esc(tx('Zuletzt gesehen: %s', new Date(b.ladderLastSeenAt).toLocaleString(HC_I18N.locale())))}"`
+                    : '';
+                const readiness = b.arenaLadderOptIn
+                    ? (b.ladderOnline
+                        ? `<span class="badge" style="color:var(--ok);border-color:var(--ok);"${lastSeenTitle}>${tx('Online')}</span>`
+                        : `<small${lastSeenTitle}>${tx('Offline')}</small>`)
+                    : `<small>${tx('Nicht angemeldet')}</small>`;
+                const gameLinks = activeGames.length
+                    ? `<br>${activeGames.map((g, i) => {
+                        const label = activeGames.length > 1 ? tx('Partie %s', i + 1) : tx('Laufende Partie');
+                        if (g && (g.status === 'playing' || g.status === 'finished')) {
+                            return `<a href="/?async=${encodeURIComponent(g.id)}" target="_blank" rel="noopener">${label}</a>`;
+                        }
+                        return `<small title="${esc(tx('Noch nicht zuschaubar – startet nach dem Startplättchen.'))}">${label} (${tx('Startphase')})</small>`;
+                    }).join(', ')}`
+                    : '';
                 return `<tr>
                     <td>${nameLink(b.username, b.id)}${status}</td>
                     <td>${b.owner ? esc(b.owner.username) : '–'}</td>
                     <td>${esc(b.mmr)}</td>
                     <td>${esc(b.gamesPlayed)}</td>
+                    <td>${readiness}${gameLinks}</td>
                     <td>
                         <button class="btn small" data-bot-description="${id}">${tx('Beschreibung bearbeiten')}</button>
                         <label class="acc-check"><input type="checkbox" data-bot-ladder-opt-in="${id}" ${b.arenaLadderOptIn ? 'checked' : ''}> ${tx('An der Arena für Rundenspiele teilnehmen')}</label>
@@ -455,9 +505,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <button class="btn small error" data-bot-delete="${id}">${tx('Löschen')}</button>
                     </td>
                 </tr>`;
-            }).join('') : `<tr><td colspan="5" class="acc-empty">${tx('Noch keine Bots.')}</td></tr>`;
+            }).join('') : `<tr><td colspan="6" class="acc-empty">${tx('Noch keine Bots.')}</td></tr>`;
         } catch (e) {
-            tbody.innerHTML = `<tr><td colspan="5" class="acc-empty">${tx('Fehler beim Laden.')}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" class="acc-empty">${tx('Fehler beim Laden.')}</td></tr>`;
+        } finally {
+            botsLoading = false;
+            if (botsReloadQueued) {
+                botsReloadQueued = false;
+                loadBots();
+            }
         }
     }
     function showBotToken(name, token) {
@@ -480,6 +536,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!res?.ok) {
             field.checked = !optedIn;
             botMsg(tx('Fehler'));
+        } else {
+            loadBots();
         }
         field.disabled = false;
     });

@@ -17,6 +17,7 @@ const rateLimitLib = require('../utils/rateLimit');
 const { sequelize, User } = require('../models');
 const { BOT_DESCRIPTION_MAX_LENGTH } = require('../config');
 const Bots = require('../utils/bots');
+const ladder = require('../async/ladder');
 const { deleteAccount } = require('../utils/deleteAccount');
 const { detachUser } = require('../utils/detachUser');
 const { USERNAME_RE, isAuthenticated, noBots, requireRecentAuth, str, destroyOtherSessions } = require('../utils/auth');
@@ -35,7 +36,7 @@ const rateLimit = rateLimitLib({
 const isAdmin = user => user.role === 'admin' || user.role === 'superadmin';
 const limitJson = n => (n === Infinity ? null : n);
 
-function botJson(bot, owner) {
+function botJson(bot, owner, ladderState = null) {
     return {
         id: bot.id,
         username: bot.username,
@@ -48,6 +49,9 @@ function botJson(bot, owner) {
         owner: owner ? { id: owner.id, username: owner.username } : null,
         // why it can't play right now (owner banned, role taken away, …), null when it can
         disabled: Bots.botBlockedReason(bot, owner),
+        ladderOnline: ladderState ? ladderState.online : false,
+        ladderLastSeenAt: ladderState ? ladderState.lastSeenAt : null,
+        ladderActiveGames: ladderState ? ladderState.activeGames : [],
     };
 }
 
@@ -77,12 +81,16 @@ router.get('/', async (req, res) => {
             order: [['createdAt', 'ASC']],
         });
         const ownerIds = [...new Set(bots.map(b => b.ownerId).filter(Boolean))];
-        const owners = new Map((await User.findAll({ where: { id: ownerIds } })).map(o => [o.id, o]));
+        const [ownersList, ladderStates] = await Promise.all([
+            User.findAll({ where: { id: ownerIds } }),
+            ladder.botStatus(bots.map(b => b.id)),
+        ]);
+        const owners = new Map(ownersList.map(o => [o.id, o]));
         res.json({
             canCreate: Bots.canCreateBots(req.user),
             limit: limitJson(Bots.botLimitOf(req.user)),
             own: await countBots(req.user.id),
-            bots: bots.map(b => botJson(b, owners.get(b.ownerId) || null)),
+            bots: bots.map(b => botJson(b, owners.get(b.ownerId) || null, ladderStates.get(b.id) || null)),
         });
     } catch (err) {
         console.error('[Bots] List', err);
