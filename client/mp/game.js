@@ -70,6 +70,35 @@ if (originalSaveGame) {
     };
 }
 
+// ── The analysis board (v115) of an ended game ──────────────────────────────
+// The end screen's „Analysebrett" (the game's end.js) opens it once the server has sent the game's
+// record with the ended state (S.hist, engine-adapter.js). On the board every seat is played here,
+// on this device: its moves and „Zug beenden" never go to the server (ACTIONS, the turn button),
+// and the server's updates of the ended game do not replace the board's state (MP.applyState).
+MP.onBoard = () => typeof anAktiv === 'function' && anAktiv();
+/** Close the board without going back to the end screen (another screen, another game). */
+MP.leaveBoard = function () {
+    if (!MP.onBoard()) return;
+    S = anSchliessen();
+    document.body.classList.remove('an');
+    const panel = $('an-panel');
+    if (panel) panel.hidden = true;
+};
+// The board's list of steps and its ⏮ ◀ ▶ ⏭ ✕ sit where the chat button and the player list are:
+// those are for the running game and step aside while the board is open
+(function () {
+    const style = document.createElement('style');
+    style.textContent = 'body.an #mp-chat, body.an #mp-players-container, body.an #mp-next-game, body.an .mp-waiting-toast { display: none !important; }';
+    document.head.appendChild(style);
+})();
+const originalShowScreen = window.show;
+if (originalShowScreen) {
+    window.show = function (id) {
+        if (id !== 'screen-game') MP.leaveBoard();
+        return originalShowScreen.apply(this, arguments);
+    };
+}
+
 // ── Monkey Patch gameOver(): player names (with profile links) under the engine's result ──
 const originalGameOver = window.gameOver;
 if (originalGameOver) {
@@ -101,7 +130,7 @@ if (originalGameOver) {
 const originalRunBots = window.runBots;
 if (originalRunBots) {
     window.runBots = function () {
-        if (MP.active) {
+        if (MP.active && !MP.onBoard()) {
             if (typeof S !== 'undefined' && S && S.over) return gameOver();
             if (MP.isMyTurn()) return humanTurnStart();
             MP.syncTurnBlocker();
@@ -127,7 +156,7 @@ const originalHumanTurnStart = window.humanTurnStart;
 if (originalHumanTurnStart) {
     window.humanTurnStart = function () {
         // Only open the turn-start dialogs (food, free pick …) for the player whose turn it is.
-        if (MP.active && typeof S !== 'undefined' && S && !S.over && !MP.isMyTurn()) {
+        if (MP.active && !MP.onBoard() && typeof S !== 'undefined' && S && !S.over && !MP.isMyTurn()) {
             MP.syncTurnBlocker();
             return redraw();
         }
@@ -229,7 +258,7 @@ for (const [fnName, makePayload] of Object.entries(ACTIONS)) {
         // Only actions on the live state go to the server. The game also runs them on throwaway
         // copies to plan (growAllPlan prices "Alle Städte wachsen" when Fähigkeiten opens) –
         // sending those made every city grow just by opening the sheet.
-        if (MP.active && state === S) {
+        if (MP.active && state === S && !MP.onBoard()) {
             if (MP.spectator) return TX('Du schaust nur zu.');
             const pi = fnName === 'moveArmy' ? args[0].owner : args[0];
             if (pi !== MP.playerIndex) return TX('Du bist nicht am Zug (oder nicht deine Armee).');
@@ -253,7 +282,7 @@ const patchTurnButton = setInterval(() => {
         clearInterval(patchTurnButton);
         const origEnd = aEnd.onclick;
         aEnd.onclick = () => {
-            if (MP.active) {
+            if (MP.active && !MP.onBoard()) {
                 if (!S || S.over) return;
                 if (MP.spectator) return toast(TX('Du schaust nur zu.'));
                 if (!MP.isMyTurn()) return toast(TX('Du bist nicht am Zug!'));

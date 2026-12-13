@@ -30,7 +30,9 @@ const BOT_ONLY = `EXISTS (SELECT 1 FROM game_players gp WHERE gp."gameId" = g.id
 const MAX_FRAMES = 3000;                     // a safety net – real games have a few hundred turns
 
 const turnKey = S => `${S.round}:${S.cur}${S.over ? ':over' : ''}`;
-const pack = S => zlib.brotliCompressSync(JSON.stringify(S), FAST);
+// without the record for the analysis board (S.hist, engine-adapter.js): it grows with every action,
+// and a replay frame is the board's state, not its history
+const pack = ({ hist, ...S }) => zlib.brotliCompressSync(JSON.stringify(S), FAST);
 
 /** Live game: add the state as a frame if a new turn has begun. Returns the recorder. */
 function addLive(rec, S) {

@@ -136,6 +136,12 @@ const MP = {
 
     /** A new authoritative state arrived: redraw, start our turn if it just began. */
     applyState: function (state) {
+        // The analysis board of the ended game is open (client/mp/game.js): it keeps its own state.
+        // A running game's state is another game – the board closes for it.
+        if (MP.onBoard && MP.onBoard()) {
+            if (!state || state.over) return;
+            MP.leaveBoard();
+        }
         if (state && state.over) MP.translateOver(state.over);
         S = state;
         MP.syncTurnBlocker();
@@ -457,6 +463,7 @@ const MP = {
                 if (MP.asyncId) return;
                 MP.alert('start', '▶ ' + TX('Das Spiel beginnt'));
                 MP.clearScenes();
+                if (MP.leaveBoard) MP.leaveBoard();
                 S = data.state;
                 MP.stateRev = data.rev != null ? data.rev : null;
                 MP.playerIndex = data.yourIndex;
@@ -539,6 +546,7 @@ const MP = {
             });
 
             this.socket.on('game:over', winData => {
+                if (MP.onBoard && MP.onBoard()) return;
                 S.over = MP.translateOver(winData);
                 gameOver();
             });

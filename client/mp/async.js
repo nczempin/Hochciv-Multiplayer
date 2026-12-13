@@ -700,6 +700,7 @@ const ASYNC = {
         const sc = view.scenes, seen = this.sceneSeen(view.id);
         if (sc) this.sceneSeen(view.id, sc.to);
         if (fresh) {
+            if (MP.leaveBoard) MP.leaveBoard();
             closeModal();
             if (typeof draftState !== 'undefined') draftState = null;
             placeState = null;
