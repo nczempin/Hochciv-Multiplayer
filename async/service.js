@@ -643,7 +643,11 @@ async function processResult(g) {
             const ladder = require('./ladder');
             ladder.changed();
             if (g.config.arenaPair?.leg === 1 && !g.config.arenaPair.cancelled && !g.seats.some(s => s.replaced)) {
-                ladder.startReturnLeg(g).catch(err => console.error(`[Ladder] Return leg for ${g.id} failed:`, err));
+                try {
+                    await ladder.startReturnLeg(g);
+                } catch (err) {
+                    console.error(`[Ladder] Return leg for ${g.id} failed:`, err);
+                }
             }
         }
     } catch (err) {
@@ -696,8 +700,8 @@ async function create(user, body, internal) {
     // the bots of one owner together (utils/account-limits.js)
     const tooMany = await Limits.gamesAllowed(user, { create: true });
     if (tooMany) return tooMany;
-    // arena: only createLadderGame (the bot ladder) sets it, never a request
-    const opts = Object.assign({}, body || {}, { challenge: internal && internal.challenge || undefined, seed: internal && internal.seed || undefined, arena: undefined });
+    // arena/engine: only createLadderGame (the bot ladder) sets them, never a request
+    const opts = Object.assign({}, body || {}, { challenge: internal && internal.challenge || undefined, seed: internal && internal.seed || undefined, arena: undefined, engine: undefined });
     const made = L.create(userOf(user), opts);
     if (made.error) return made;
     const { g } = made;
@@ -1283,6 +1287,7 @@ async function sweep() {
             }
         }
         await retryResults();
+        await require('./ladder').recoverPendingReturnLegs().catch(err => console.error('[Ladder] Return leg recovery failed:', err));
         // Evict idle games from memory
         for (const [id, e] of cache) if (Date.now() - e.touched > IDLE_MS && evictable(id, e)) cache.delete(id);
     } catch (err) {
@@ -1346,23 +1351,36 @@ async function removeUser(userId) {
     const invited = `"data"->'invites' @> ${sequelize.escape(JSON.stringify([{ userId }]))}::jsonb`;
     const rows = await AsyncGame.findAll({
         where: { [Op.or]: [{ participantIds: { [Op.contains]: [userId] } }, sequelize.literal(invited)] },
-        attributes: ['id', 'status', 'participantIds'],
+        attributes: ['id', 'status', 'participantIds',
+            [sequelize.literal("data->'config'->'arenaPair' IS NOT NULL"), 'isArenaPair']],
     });
-    if (rows.some(r => ['civdraft', 'placement', 'draft'].includes(r.status) && r.participantIds.includes(userId))) {
+    if (rows.some(r => {
+        if (!r.participantIds.includes(userId)) return false;
+        if (r.status === 'placement' && r.get('isArenaPair')) return false;
+        return ['civdraft', 'placement', 'draft'].includes(r.status);
+    })) {
         return L.IN_PREPHASE;
     }
+    const cancelledPairs = [];
     for (const row of rows) {
         let names = [];
+        let pairToCancel = null;
         const res = await withGame(row.id, g => {
             names = g.seats.filter(s => s.userId === userId && s.name).map(s => s.name);
+            const wasCancelled = g.status === 'cancelled';
             const err = L.removeUser(g, userId);
             if (err) return err;
+            if (!wasCancelled && g.status === 'cancelled' && g.config?.arenaPair?.cancelled && g.config.arenaPair.pairId) {
+                pairToCancel = { pairId: g.config.arenaPair.pairId, reason: g.cancelReason };
+            }
             return syncChat(g).then(() => ({ ok: true }));       // their messages left the chat
         });
         if (res && res.error) return res;
+        if (pairToCancel) cancelledPairs.push(pairToCancel);
         // the frames recorded so far for the replay (utils/replay.js)
         for (const from of names) await Replay.renameInFrames(row.id, from, L.DELETED_NAME);
     }
+    for (const p of cancelledPairs) await require('./ladder').cancelPair(p.pairId, p.reason);
     return { ok: true };
 }
 
@@ -1373,7 +1391,7 @@ function evict(id) {
 }
 
 module.exports = {
-    init, evict, flushAll, withGame, create, createLadderGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, actions, place, draftPick, civDraftPick, chat, report, resign,
+    init, evict, flushAll, withGame, create, createLadderGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, place, draftPick, civDraftPick, chat, report, resign,
     setNotifyEmail, setNotifyDiscord, sweep, room, removeUser, purgeEndedChats,
     ACTIVE, MAX_ACTIVE_PER_USER,
     processResult,      // for tests/score

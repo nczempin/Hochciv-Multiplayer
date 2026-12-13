@@ -86,7 +86,8 @@ async function bookedGames(rules) {
             sequelize.literal("data->'result'->>'gameId' IS NOT NULL")] },
         attributes: ['status', 'participantIds',
             [sequelize.literal("jsonb_build_object('gameId', data->'result'->'gameId')"), 'result'],
-            [sequelize.literal("jsonb_build_object('arenaPair', data->'config'->'arenaPair')"), 'config']],
+            [sequelize.literal("jsonb_build_object('arenaPair', data->'config'->'arenaPair')"), 'config'],
+            [sequelize.literal("COALESCE(data->'seats', '[]'::jsonb)"), 'seats']],
         order: [['createdAt', 'ASC'], ['id', 'ASC']], raw: true,
     });
 }
@@ -165,20 +166,35 @@ const pointsOf = (winners, name) => {
  */
 function selectMatchups(bots, games, avoidRematches) {
     const past = new Map(), last = new Map(), count = new Map(), seenPairs = new Set();
+    const pairs = new Map();
     for (const game of games) {
-        if (!counted(game)) continue;
         const pair = pairOf(game);
-        if (pair) {
-            if (seenPairs.has(pair.pairId)) continue;
-            seenPairs.add(pair.pairId);
-        }
-        const [a, b] = game.participantIds;
+        if (!pair) continue;
+        if (!pairs.has(pair.pairId)) pairs.set(pair.pairId, {});
+        pairs.get(pair.pairId)[pair.leg] = game;
+    }
+    const record = (a, b) => {
         last.set(a, b);
         last.set(b, a);
         count.set(a, (count.get(a) || 0) + 1);
         count.set(b, (count.get(b) || 0) + 1);
         const k = opponentKey(a, b);
         past.set(k, (past.get(k) || 0) + 1);
+    };
+    for (const game of games) {
+        const pair = pairOf(game);
+        if (pair) {
+            if (seenPairs.has(pair.pairId)) continue;
+            const { 1: leg1, 2: leg2 } = pairs.get(pair.pairId);
+            if (!isValidPair(leg1, leg2)) continue;
+            seenPairs.add(pair.pairId);
+            const [a, b] = leg1.participantIds;
+            record(a, b);
+            continue;
+        }
+        if (!counted(game)) continue;
+        const [a, b] = game.participantIds;
+        record(a, b);
     }
     const pool = [...bots].sort((a, b) => (count.get(a.id) || 0) - (count.get(b.id) || 0));
     const matches = [];
@@ -204,6 +220,7 @@ async function tick() {
         schedule(options.pairingIntervalSeconds);
         if (!options.enabled) return;
         lastCheckAt = new Date().toISOString();
+        await recoverPendingReturnLegs();
         const ids = presentBotIds();
         if (ids.length < 2) return;
         const ready = await availableBots(ids, await activeLadderGames());
@@ -390,10 +407,50 @@ async function startReturnLeg(leg1) {
         pairId: pair.pairId,
         leg: 2,
         pairSeed: leg1.config.pairSeed,
+        engine: leg1.engine || undefined,
     });
     if (res.error) console.error('[Ladder] Return leg:', res.error);
     else console.log(`[Ladder] ${u1.username} – ${u0.username}: game ${res.id} (double-header leg 2)`);
     return res.id || null;
+}
+
+/** Recover booked double-header openers whose return leg was never created (error or restart). */
+async function recoverPendingReturnLegs() {
+    const rows = await AsyncGame.findAll({
+        where: {
+            arenaLadder: true,
+            status: 'finished',
+            [Op.and]: [
+                sequelize.literal("data->'result'->>'gameId' IS NOT NULL"),
+                sequelize.literal("(data->'config'->'arenaPair'->>'leg')::int = 1"),
+                sequelize.literal("COALESCE((data->'config'->'arenaPair'->>'cancelled')::boolean, false) = false"),
+                sequelize.literal(`NOT EXISTS (
+                    SELECT 1 FROM jsonb_array_elements(COALESCE(data->'seats', '[]'::jsonb)) AS s
+                    WHERE COALESCE((s->>'replaced')::boolean, false)
+                )`),
+                sequelize.literal(`NOT EXISTS (
+                    SELECT 1 FROM async_games leg2
+                    WHERE leg2."arenaLadder" = true
+                      AND leg2.data->'config'->'arenaPair'->>'pairId' = "AsyncGame".data->'config'->'arenaPair'->>'pairId'
+                      AND (leg2.data->'config'->'arenaPair'->>'leg')::int = 2
+                )`),
+            ],
+        },
+        attributes: ['id', 'status', 'data'],
+        order: [['createdAt', 'ASC'], ['id', 'ASC']],
+    });
+    const created = [];
+    for (const row of rows) {
+        const d = row.data || {};
+        const leg1 = { id: row.id, status: row.status, engine: d.engine, config: d.config || {}, seats: d.seats || [], result: d.result || null };
+        try {
+            const id = await startReturnLeg(leg1);
+            if (id) created.push(id);
+        } catch (err) {
+            console.error(`[Ladder] Recovery return leg for ${row.id} failed:`, err);
+        }
+    }
+    return created;
 }
 
 /** Cancel any active sibling game(s) belonging to a double-header pair. */
@@ -458,4 +515,4 @@ async function report(requestedVersion) {
     return { version: rules, editions: cache.editions, standings, games };
 }
 
-module.exports = { settings, configure, status, botStatus, seen, seenAt, start, tick, report, enter, book, startReturnLeg, cancelPair, changed, selectMatchups, standingsOf };
+module.exports = { settings, configure, status, seen, start, tick, report, enter, book, startReturnLeg, recoverPendingReturnLegs, cancelPair, changed, selectMatchups, standingsOf };

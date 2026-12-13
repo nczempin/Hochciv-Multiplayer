@@ -156,6 +156,28 @@ function unit() {
     ok(ids(ladder.selectMatchups([B('a'), B('b'), B('c')],
         [pGame('p1', 1, 'a', 'b', ['A']), pGame('p1', 2, 'b', 'a', ['B'])], true)).includes('c'),
     'completed double-header pair counts as one matchup in selectMatchups');
+    ok(ids(ladder.selectMatchups([B('a'), B('b')],
+        [pGame('p-inc', 1, 'a', 'b', ['A'])], true)) === 'a-b',
+    'incomplete double-header pair (missing leg 2) does not block rematch');
+    ok(ids(ladder.selectMatchups([B('a'), B('b')],
+        [pGame('p-can', 1, 'a', 'b', ['A']), { status: 'cancelled', result: null, participantIds: ['b', 'a'], config: { arenaPair: { pairId: 'p-can', leg: 2, cancelled: true } }, seats: seats('b', 'a') }], true)) === 'a-b',
+    'cancelled double-header pair does not block rematch');
+    ok(ids(ladder.selectMatchups([B('a'), B('b')],
+        [pGame('p-rep', 1, 'a', 'b', ['A']), pGame('p-rep', 2, 'b', 'a', ['B'], { seats: seats('b', 'a', true) })], true)) === 'a-b',
+    'replaced double-header pair does not block rematch');
+
+    // Double-header leg 2 preserves leg 1 engine version when provided
+    const pinned = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1, pairId: 'pair-eng', leg: 2, pairSeed: 4242, engine: 'v999' });
+    ok(!pinned.error && pinned.g.engine === 'v999', 'createLadderGame preserves passed engine version for leg 2');
+
+    // Account deletion cancels paired placement instead of rejecting with IN_PREPHASE
+    const pairPlace = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1, pairId: 'pair-del', leg: 1, pairSeed: 4343 }).g;
+    const delErr = L.removeUser(pairPlace, 'b1');
+    ok(delErr === null && pairPlace.status === 'cancelled' && pairPlace.config.arenaPair.cancelled === true,
+        'removeUser cancels paired placement instead of returning IN_PREPHASE');
+    const singlePlace = L.createLadderGame(bot(1), bot(2), { ranked: true, turnDays: 1 }).g;
+    ok(L.removeUser(singlePlace, 'b1') === L.IN_PREPHASE && singlePlace.status === 'placement',
+        'removeUser still rejects ordinary (non-paired) placement with IN_PREPHASE');
 
     // Double-header standings
     const pairTable = ladder.standingsOf([

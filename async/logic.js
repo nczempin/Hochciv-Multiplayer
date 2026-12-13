@@ -230,8 +230,9 @@ function create(host, opts) {
     config.playerBotFilter = config.playerBots ? BotFilter.clean(raw.playerBotFilter) : null;
     if (host.isBot) config.hostBotOwnerId = host.ownerId || null;
 
+    const requestedEngine = opts && typeof opts.engine === 'string' && opts.engine ? opts.engine : null;
     const g = {
-        engine: engine.version(),           // played with this engine version to the end
+        engine: requestedEngine || engine.version(), // played with this engine version to the end
         hostUserId: host.id, status: 'setup', config,
         seats: [], invites: [], pre: null, hold: false, state: null, result: null,
     };
@@ -663,8 +664,8 @@ function finishPlacement(g) {
 const validPairSeed = seed => Number.isInteger(seed) && seed >= 1 && seed < 2 ** 31;
 const pickSeeded = (list, rng) => list[Math.floor(rng() * list.length)];
 function pairedDeal(g, pairSeed) {
-    const E = ENG(g).getEngine();
-    const rng = typeof E.mapRng === 'function' ? E.mapRng(pairSeed) : (() => {
+    const eng = ENG(g).getEngine();
+    const rng = typeof eng.mapRng === 'function' ? eng.mapRng(pairSeed) : (() => {
         let s = (pairSeed >>> 0) || 1;
         return () => { s = (Math.imul(1664525, s) + 1013904223) >>> 0; return s / 4294967296; };
     })();
@@ -672,8 +673,9 @@ function pairedDeal(g, pairSeed) {
     const civ0 = pickSeeded(civs, rng);
     const others = civs.filter(k => k !== civ0);
     const civ1 = pickSeeded(others.length ? others : civs, rng);
+    const allCivs = eng.ALL_CIVS || E().ALL_CIVS || [];
     const abilityFor = civ => {
-        const def = civDef(civ);
+        const def = allCivs.find(c => c.k === civ) || null;
         return def && def.abilities && def.abilities.length ? pickSeeded(def.abilities, rng).k : 'basis';
     };
     return [
@@ -682,7 +684,7 @@ function pairedDeal(g, pairSeed) {
     ];
 }
 
-function createLadderGame(a, b, { ranked = false, turnDays = 1, pairId = null, leg = null, pairSeed = null } = {}) {
+function createLadderGame(a, b, { ranked = false, turnDays = 1, pairId = null, leg = null, pairSeed = null, engine: engineVersion = null } = {}) {
     if (!a.isBot || !b.isBot || a.id === b.id) return fail('arena_needs_two_bots');
     if (pairId != null) {
         if (leg !== 1 && leg !== 2) return { error: 'Ungültiges Doppelspiel-Bein.' };
@@ -692,6 +694,7 @@ function createLadderGame(a, b, { ranked = false, turnDays = 1, pairId = null, l
         const slot1 = leg === 1 ? b : a;
         const made = create(slot0, {
             arena: true,
+            engine: engineVersion || undefined,
             config: { mapKey: 'plaettchen', playerCount: 2, kiCount: 0, civMode: 'fixed',
                 turnOrder: 'pick', ranked, isPublic: true, turnDays },
         });
@@ -1018,7 +1021,8 @@ const IN_PREPHASE = Object.freeze(fail('async_prephase'));
  */
 function removeUser(g, userId) {
     const seats = g.seats.filter(s => s.userId === userId);
-    if (seats.length && (g.status === 'placement' || g.status === 'draft' || g.status === 'civdraft')) {
+    const cancellablePairedPlacement = g.status === 'placement' && !!(g.config && g.config.arenaPair);
+    if (seats.length && !cancellablePairedPlacement && (g.status === 'placement' || g.status === 'draft' || g.status === 'civdraft')) {
         return IN_PREPHASE;
     }
     g.invites = g.invites.filter(i => i.userId !== userId);
