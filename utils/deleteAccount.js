@@ -64,6 +64,7 @@ async function deleteAccount(user, { io = null, byAdmin = null } = {}) {
         await friends.removeUser(user.id, transaction);
         await seasons.removeUser(user.id, transaction);
         await challenge.removeUser(user.id, transaction);
+        await require('./tournament-scheduler').removeUser(user.id, transaction);
         await user.destroy({ transaction });
     });
     // the statistics and profiles read the seats' accounts (utils/facts.js listeners)

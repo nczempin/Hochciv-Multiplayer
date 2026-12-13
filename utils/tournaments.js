@@ -52,6 +52,8 @@ function buildFixtures(entrants, options = {}, helpers = {}) {
     const uuidFn = helpers.uuidFn || randomUUID;
     const seedFn = helpers.seedFn || (() => randomInt(2 ** 31));
     const flipFn = helpers.flipFn || (() => randomInt(2) === 1);
+    const userIds = helpers.userIds || null;
+    const idOf = name => (userIds && Object.prototype.hasOwnProperty.call(userIds, name) ? userIds[name] : null);
 
     return roundRobin(entrants).map(({ round, pair, a, b }) => {
         const swap = flipFn();
@@ -64,6 +66,8 @@ function buildFixtures(entrants, options = {}, helpers = {}) {
             leg: 1,
             a: seatA,
             b: seatB,
+            ...(idOf(seatA) ? { aId: idOf(seatA) } : {}),
+            ...(idOf(seatB) ? { bId: idOf(seatB) } : {}),
             ranked,
             seed: seedFn(),
             gameId: uuidFn(),
@@ -79,7 +83,7 @@ function buildFixtures(entrants, options = {}, helpers = {}) {
 function createTournamentEvent({ sequence, version, options = {}, bots = [], now = new Date(), uuidFn, seedFn, flipFn }) {
     const iso = now instanceof Date ? now.toISOString() : String(now);
     const entrants = bots.map(b => (typeof b === 'string' ? b : b.username));
-    const userIds = {};
+    const userIds = Object.create(null);
     for (const b of bots) {
         if (b && typeof b === 'object' && b.username && b.id) {
             userIds[b.username] = b.id;
@@ -90,7 +94,7 @@ function createTournamentEvent({ sequence, version, options = {}, bots = [], now
         ranked: Boolean(options.ranked),
         maxConcurrent: options.maxConcurrent ?? DEFAULT_SCHEDULE_OPTIONS.maxConcurrent,
     };
-    const fixtures = buildFixtures(entrants, cleanOptions, { uuidFn, seedFn, flipFn });
+    const fixtures = buildFixtures(entrants, cleanOptions, { uuidFn, seedFn, flipFn, userIds });
 
     return {
         id: `rr-${sequence}`,
@@ -225,9 +229,9 @@ function roundHalf(value, decimals = 2) {
  * Returns { entrants: string[], cells: { [rowName]: { [colName]: { score, games } | null } } }.
  */
 function buildCrossTable(entrants, fixtures) {
-    const cells = {};
+    const cells = Object.create(null);
     for (const row of entrants) {
-        cells[row] = {};
+        cells[row] = Object.create(null);
         for (const col of entrants) {
             cells[row][col] = null;
         }
@@ -269,8 +273,28 @@ function mergeLiveFixtures(event, gamesById = new Map(), replayIds = new Set(), 
             sessionId: f.sessionId || null,
         };
 
+        if (f.terminal) {
+            return {
+                ...base,
+                state: f.terminal,
+                score: typeof f.score === 'number' ? f.score : null,
+                watch: null,
+                replay: null,
+                reason: f.reason || null,
+            };
+        }
+
         const game = f.gameId ? gamesById.get(f.gameId) : null;
         if (!game) {
+            if (typeof f.score === 'number') {
+                return {
+                    ...base,
+                    state: 'finished',
+                    score: f.score,
+                    watch: null,
+                    replay: replayIds.has(f.gameId) ? f.gameId : null,
+                };
+            }
             const match = f.sessionId ? liveBySessionId.get(f.sessionId) : null;
             const watch = match ? { code: match.joinCode, password: match.password } : null;
             return {
@@ -283,9 +307,24 @@ function mergeLiveFixtures(event, gamesById = new Map(), replayIds = new Set(), 
         }
 
         const participants = Array.isArray(game.participants) ? game.participants : [];
-        const pa = participants.find(p => p.name === f.a);
-        const pb = participants.find(p => p.name === f.b);
+        const userIds = event.userIds || {};
+        const idA = f.aId || (Object.prototype.hasOwnProperty.call(userIds, f.a) ? userIds[f.a] : null);
+        const idB = f.bId || (Object.prototype.hasOwnProperty.call(userIds, f.b) ? userIds[f.b] : null);
+        const matchParticipant = (id, name) => (id
+            ? participants.find(p => p.dbUserId === id || p.replacedUserId === id)
+            : participants.find(p => p.name === name));
+        const pa = matchParticipant(idA, f.a);
+        const pb = matchParticipant(idB, f.b);
         if (!pa || !pb || participants.length !== 2) {
+            if (typeof f.score === 'number') {
+                return {
+                    ...base,
+                    state: 'finished',
+                    score: f.score,
+                    watch: null,
+                    replay: replayIds.has(f.gameId) ? f.gameId : null,
+                };
+            }
             return {
                 ...base,
                 state: 'error',
@@ -312,6 +351,7 @@ function mergeLiveFixtures(event, gamesById = new Map(), replayIds = new Set(), 
 function summarizeEvent(event, hydratedFixtures) {
     const fixtures = hydratedFixtures || event.fixtures || [];
     const finishedCount = fixtures.filter(f => f.state === 'finished').length;
+    const terminalCount = fixtures.filter(f => f.state === 'skipped' || f.state === 'forfeit').length;
     const liveCount = fixtures.filter(f => f.state === 'live').length;
     const standings = hydratedFixtures ? calculateStandings(event.entrants || [], hydratedFixtures) : [];
     return {
@@ -328,7 +368,7 @@ function summarizeEvent(event, hydratedFixtures) {
         games: fixtures.length,
         finished: finishedCount,
         live: liveCount,
-        playing: finishedCount < fixtures.length && !event.finishedAt,
+        playing: (finishedCount + terminalCount) < fixtures.length && !event.finishedAt,
         standings,
     };
 }

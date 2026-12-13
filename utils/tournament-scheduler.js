@@ -5,15 +5,17 @@
  *   · `arena-live-schedule`   – schedule config & active tournament pointer
  *   · `arena-live-ev:<id>`    – stored tournament event record (entrants, fixtures, metadata)
  *
- * The scheduler creates ordinary live sessions via sessions.createSession() so opted-in bots
- * play through their normal clients and spectators can watch from Multiplayer or fixture links.
- * Results and replay links are read from the existing `games` and `replays` tables.
+ * The scheduler creates server-owned live lobbies via sessions.createServerLobby() so opted-in
+ * bots play through their normal clients and spectators can watch active games from Multiplayer
+ * or fixture links. Results and replay links are read from the existing `games` and `replays` tables.
  */
 const { Op } = require('sequelize');
 const { Game, Replay, Setting, User, sequelize } = require('../models');
 const engine = require('../engine-adapter');
 const sessions = require('../sessions');
+const BotFilter = require('./botfilter');
 const { botBlockedReason } = require('./bots');
+const { DELETED_NAME } = require('../async/logic');
 const serverState = require('./serverState');
 const T = require('./tournaments');
 
@@ -21,6 +23,8 @@ const SCHEDULE_KEY = 'arena-live-schedule';
 const EVENT_PREFIX = 'arena-live-ev:';
 const DEFAULT_TICK_MS = 15 * 1000;
 const testTickMs = Number(process.env.ARENA_TOURNAMENT_TICK_MS);
+const JOIN_DEADLINE_MS = Number(process.env.ARENA_JOIN_DEADLINE_MS) || 2 * 60 * 1000;
+const DEFER_MS = Number(process.env.ARENA_DEFER_MS) || 60 * 1000;
 
 const DEFAULT_SCHEDULE = {
     enabled: false,
@@ -34,6 +38,7 @@ let timer = null;
 let ticking = false;
 let stopped = false;
 let lastTickAt = null;
+let activeIo = null;
 
 function eventKey(id) {
     return EVENT_PREFIX + id;
@@ -181,12 +186,12 @@ async function status() {
 async function listEvents({ limit = 5, offset = 0 } = {}) {
     const safeLimit = Math.min(Math.max(Number(limit) || 5, 1), 100);
     const safeOffset = Math.max(Number(offset) || 0, 0);
-    const rows = await Setting.findAll({
+    const { count: total, rows: slice } = await Setting.findAndCountAll({
         where: { key: { [Op.startsWith]: EVENT_PREFIX } },
         order: [['createdAt', 'DESC']],
+        limit: safeLimit,
+        offset: safeOffset,
     });
-    const total = rows.length;
-    const slice = rows.slice(safeOffset, safeOffset + safeLimit);
     const events = [];
     for (const row of slice) {
         const parsed = JSON.parse(row.value);
@@ -206,7 +211,17 @@ async function getEvent(id) {
     return hydrateEvent(event);
 }
 
+function botIdFor(event, fixture, side) {
+    const idField = side === 'a' ? fixture.aId : fixture.bId;
+    if (idField) return idField;
+    const name = side === 'a' ? fixture.a : fixture.b;
+    const userIds = event && event.userIds;
+    if (userIds && Object.prototype.hasOwnProperty.call(userIds, name)) return userIds[name];
+    return null;
+}
+
 function lobbyConfigFor(event, fixture) {
+    const allowedBotIds = [botIdFor(event, fixture, 'a'), botIdFor(event, fixture, 'b')].filter(Boolean);
     return {
         isPublic: true,
         isArenaTournament: true,
@@ -217,23 +232,49 @@ function lobbyConfigFor(event, fixture) {
         wonders: Boolean(event.wonders),
         expCivs: Boolean(event.expCivs),
         ranked: Boolean(fixture.ranked),
-        turnSeconds: event.turnSeconds,
+        turnTime: event.turnSeconds,
         seed: fixture.seed,
-        maxPlayers: 2,
-        playerBots: 'allow',
-        allowedBotNames: [fixture.a, fixture.b],
+        playerCount: 2,
+        kiCount: 0,
+        noKi: true,
+        playerBots: true,
+        playerBotLimit: 2,
+        playerBotFilter: BotFilter.clean({ only: true, allow: allowedBotIds }),
     };
 }
 
+function maybeStartFixture(session) {
+    if (!session || session.status !== 'lobby') return;
+    if (session.players.length < 2 || !session.players.every(p => p.connected)) return;
+    if (!activeIo) return;
+    const game = require('../sockets/game');
+    const err = game.startGame(activeIo, session);
+    if (err) console.error(`[Tournaments] Start failed in ${session.id}:`, err);
+}
+
 function createFixtureSession(event, fixture) {
+    const existing = sessions.findSessionByFixture(fixture.id);
+    if (existing) {
+        if (!existing.arena) {
+            existing.arena = {
+                tournamentId: event.id,
+                fixtureId: fixture.id,
+                onConnect: () => maybeStartFixture(existing),
+            };
+        }
+        return { sessionId: existing.id, joinCode: existing.joinCode, password: existing.password };
+    }
     const config = lobbyConfigFor(event, fixture);
-    const hostInfo = {
-        clientId: `arena-scheduler-${event.id}-${fixture.id}`,
-        name: 'Bot Arena',
-        isScheduler: true,
-    };
-    const created = sessions.createSession(config, hostInfo);
+    const created = sessions.createServerLobby(config, { joinDeadlineMs: JOIN_DEADLINE_MS });
     if (!created || typeof created === 'string') return null;
+    const session = sessions.getSession(created.sessionId);
+    if (session) {
+        session.arena = {
+            tournamentId: event.id,
+            fixtureId: fixture.id,
+            onConnect: () => maybeStartFixture(session),
+        };
+    }
     return created;
 }
 
@@ -254,49 +295,101 @@ async function tick() {
                 if (!event) {
                     schedule.active = null;
                 } else {
+                    const now = Date.now();
                     const gameIds = (event.fixtures || []).map(f => f.gameId).filter(Boolean);
                     const finishedGames = gameIds.length
-                        ? await Game.findAll({ where: { id: gameIds }, attributes: ['id'], transaction })
+                        ? await Game.findAll({ where: { id: gameIds }, attributes: ['id', 'version', 'participants'], transaction })
                         : [];
-                    const finishedSet = new Set(finishedGames.map(g => g.id));
+                    const finishedMap = new Map(finishedGames.map(g => [g.id, g]));
 
                     const busyBots = new Set();
                     let activeLive = 0;
+                    let dirty = false;
+                    let pendingBooking = 0;
+
                     for (const f of event.fixtures || []) {
-                        if (finishedSet.has(f.gameId)) continue;
+                        if (finishedMap.has(f.gameId)) {
+                            if (typeof f.score !== 'number') {
+                                const [hydrated] = T.mergeLiveFixtures({ ...event, fixtures: [f] }, finishedMap, new Set(), new Map());
+                                if (hydrated && hydrated.state === 'finished' && typeof hydrated.score === 'number') {
+                                    f.score = hydrated.score;
+                                    f.sessionId = null;
+                                    dirty = true;
+                                }
+                            }
+                            continue;
+                        }
+                        if (f.terminal) continue;
                         if (f.sessionId) {
-                            const s = sessions.getSession(f.sessionId);
-                            if (s && s.status !== 'finished') {
+                            const s = sessions.getSession(f.sessionId) || sessions.findSessionByFixture(f.id);
+                            if (s && (s.status !== 'finished' || s.resultState === 'pending')) {
+                                f.sessionId = s.id;
                                 busyBots.add(f.a);
                                 busyBots.add(f.b);
                                 activeLive += 1;
                                 continue;
                             }
+                            if (s && s.status === 'finished' && s.resultState === 'booked') {
+                                busyBots.add(f.a);
+                                busyBots.add(f.b);
+                                activeLive += 1;
+                                pendingBooking += 1;
+                                continue;
+                            }
                             f.sessionId = null;
+                            f.attempts = (f.attempts || 0) + 1;
+                            f.notBefore = now + DEFER_MS;
+                            dirty = true;
                         }
                     }
 
-                    if (finishedSet.size >= (event.fixtures || []).length) {
+                    const eligibleBots = await optedInBots(transaction);
+                    const eligibleIds = new Set(eligibleBots.map(b => b.id));
+                    const maxConcurrent = event.maxConcurrent || T.DEFAULT_SCHEDULE_OPTIONS.maxConcurrent;
+
+                    for (const f of event.fixtures || []) {
+                        if (finishedMap.has(f.gameId) || f.terminal || f.sessionId) continue;
+                        if (activeLive >= maxConcurrent) break;
+                        if (f.notBefore && f.notBefore > now) continue;
+                        if (busyBots.has(f.a) || busyBots.has(f.b)) continue;
+
+                        const existing = sessions.findSessionByFixture(f.id);
+                        if (existing) {
+                            f.sessionId = existing.id;
+                            busyBots.add(f.a);
+                            busyBots.add(f.b);
+                            activeLive += 1;
+                            dirty = true;
+                            continue;
+                        }
+
+                        const idA = botIdFor(event, f, 'a');
+                        const idB = botIdFor(event, f, 'b');
+                        if ((idA && !eligibleIds.has(idA)) || (idB && !eligibleIds.has(idB))) {
+                            f.terminal = 'skipped';
+                            f.reason = 'entrant_unavailable';
+                            f.sessionId = null;
+                            dirty = true;
+                            continue;
+                        }
+
+                        const session = createFixtureSession(event, f);
+                        if (session) {
+                            f.sessionId = session.sessionId;
+                            busyBots.add(f.a);
+                            busyBots.add(f.b);
+                            activeLive += 1;
+                            dirty = true;
+                        }
+                    }
+
+                    const doneCount = (event.fixtures || []).filter(f => finishedMap.has(f.gameId) || Boolean(f.terminal)).length;
+                    if (doneCount >= (event.fixtures || []).length && pendingBooking === 0) {
                         event.finishedAt = new Date().toISOString();
                         await saveEvent(event, transaction);
                         schedule.active = null;
                         schedule.waiting = null;
                     } else {
-                        const maxConcurrent = event.maxConcurrent || T.DEFAULT_SCHEDULE_OPTIONS.maxConcurrent;
-                        let dirty = false;
-                        for (const f of event.fixtures || []) {
-                            if (activeLive >= maxConcurrent) break;
-                            if (finishedSet.has(f.gameId) || f.sessionId) continue;
-                            if (busyBots.has(f.a) || busyBots.has(f.b)) continue;
-                            const session = createFixtureSession(event, f);
-                            if (session) {
-                                f.sessionId = session.id;
-                                busyBots.add(f.a);
-                                busyBots.add(f.b);
-                                activeLive += 1;
-                                dirty = true;
-                            }
-                        }
                         if (dirty) await saveEvent(event, transaction);
                         return;
                     }
@@ -332,7 +425,61 @@ async function tick() {
     }
 }
 
-function start(intervalMs) {
+/**
+ * Anonymizes a deleted account inside stored tournament archive records while keeping
+ * persisted fixture scores intact so standings stay accurate.
+ */
+async function removeUser(userId, transaction) {
+    if (!userId) return;
+    const rows = await Setting.findAll({
+        where: { key: { [Op.startsWith]: EVENT_PREFIX } },
+        transaction,
+    });
+    for (const row of rows) {
+        if (!row.value) continue;
+        const event = JSON.parse(row.value);
+        const userIds = event.userIds || {};
+        const oldNames = new Set();
+        for (const [name, id] of Object.entries(userIds)) {
+            if (id === userId) oldNames.add(name);
+        }
+        const fixtureMatch = (event.fixtures || []).some(f => f.aId === userId || f.bId === userId);
+        if (oldNames.size === 0 && !fixtureMatch) continue;
+
+        const existingEntrants = new Set(event.entrants || []);
+        let anonName = DELETED_NAME;
+        let suffix = 2;
+        while (existingEntrants.has(anonName)) {
+            anonName = `${DELETED_NAME} ${suffix++}`;
+        }
+
+        event.entrants = (event.entrants || []).map(n => (oldNames.has(n) ? anonName : n));
+        const nextUserIds = Object.create(null);
+        for (const [name, id] of Object.entries(userIds)) {
+            if (!oldNames.has(name) && id !== userId) nextUserIds[name] = id;
+        }
+        event.userIds = nextUserIds;
+
+        for (const f of event.fixtures || []) {
+            if (f.aId === userId || oldNames.has(f.a)) {
+                f.a = anonName;
+                delete f.aId;
+            }
+            if (f.bId === userId || oldNames.has(f.b)) {
+                f.b = anonName;
+                delete f.bId;
+            }
+        }
+        await saveEvent(event, transaction);
+    }
+}
+
+function setIo(io) {
+    activeIo = io || null;
+}
+
+function start(intervalMs, io) {
+    if (io) activeIo = io;
     if (timer) return;
     stopped = false;
     const ms = intervalMs || (testTickMs > 0 ? testTickMs : DEFAULT_TICK_MS);
@@ -358,6 +505,8 @@ module.exports = {
     getEvent,
     optedInBots,
     lobbyConfigFor,
+    removeUser,
+    setIo,
     tick,
     start,
     stop,

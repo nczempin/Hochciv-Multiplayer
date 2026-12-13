@@ -131,8 +131,8 @@ module.exports = function registerHandlers(io) {
                 me.dbOwnerId = socket.request.user.ownerId || null;
             }
 
-            // Reclaim host if the lobby was abandoned
-            if (oldHostOffline && s.hostIndex !== playerIndex) {
+            // Reclaim host if the lobby was abandoned (never on server-owned tournament lobbies)
+            if (!s.serverOwned && oldHostOffline && s.hostIndex !== playerIndex) {
                 s.hostIndex = playerIndex;
             }
 
@@ -153,6 +153,8 @@ module.exports = function registerHandlers(io) {
 
             // A lobby of the matchmaking starts as soon as everyone is there (sockets/match.js)
             if (s.match && s.match.onConnect) s.match.onConnect();
+            // A server-owned arena tournament lobby starts once both assigned bots connect
+            if (s.arena && s.arena.onConnect) s.arena.onConnect();
 
             // Marathon draft in progress: show the reconnecting player the draft screen
             if (s.status === 'draft' && s.draft) {
@@ -1139,6 +1141,7 @@ function checkGameOver(io, session) {
     io.to(session.id).emit('game:stats', { stats: Stats.publicStats(session.stats) });
     // Always record history, calculate MMR only if ranked
     const isRanked = session.gameConfig && session.gameConfig.ranked === true;
+    session.resultState = 'pending';
     processGameOverMmr(session, io, session.id, isRanked);
 }
 
@@ -1399,7 +1402,10 @@ function timeOutTurn(io, session) {
  */
 async function processGameOverMmr(session, io, sessionId, isRanked = false) {
     try {
-        if (!engine.getEngine().victoryScore) return console.error('victoryScore function not exposed from engine');
+        if (!engine.getEngine().victoryScore) {
+            session.resultState = 'failed';
+            return console.error('victoryScore function not exposed from engine');
+        }
 
         // Compile participant data
         const playersData = [];
@@ -1458,11 +1464,13 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
         const resigned = playersData.filter(x => x.resigned && x.replacedUserId);
         if (isRanked) resigned.forEach(p => { p.penalty = -Resign.MMR_PENALTY; });
         const version = engine.getEngine().APP_VERSION || 'Unknown';
+        const arenaGameId = session.gameConfig && session.gameConfig.arenaGameId;
         const game = await Rating.book({
             players: playersData,
             ranked: isRanked,
             penalty: { userIds: resigned.map(p => p.replacedUserId), mmr: Resign.MMR_PENALTY },
             record: players => ({
+                ...(arenaGameId ? { id: arenaGameId } : {}),
                 version,
                 durationRounds: session.state.round,
                 winnerUsername: players.find(p => p.isWinner)?.dbUsername || null,
@@ -1470,6 +1478,7 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
                 stats: Stats.publicStats(session.stats),
             }),
         });
+        session.resultState = 'booked';
 
         // The replay (utils/replay.js) – then the end screen can offer it
         let replay = false;
@@ -1487,6 +1496,7 @@ async function processGameOverMmr(session, io, sessionId, isRanked = false) {
         console.log(`[Stats] Successfully processed game ${sessionId}. Ranked: ${isRanked}. History saved.`);
 
     } catch (err) {
+        session.resultState = 'failed';
         console.error('[Stats] Failed to process game over logic:', err);
     }
 }
@@ -1507,6 +1517,8 @@ async function convertAllOnShutdown(io) {
     for (const [id, session] of sessions.getAllSessions()) {
         const S = session.state;
         if (session.status !== 'playing' || !S || S.over || session.converting || session.converted) continue;
+        // Arena tournament fixtures are retried live after restart instead of converting to async games
+        if (session.gameConfig && session.gameConfig.isArenaTournament === true) continue;
         const account = p => p && p.kind === 'human' && p.dbUserId && !p.resigned;
         const lp = [session.players[session.hostIndex]].concat(session.players).find(account);
         if (!lp) { out.push({ session: id, error: 'no account' }); continue; }

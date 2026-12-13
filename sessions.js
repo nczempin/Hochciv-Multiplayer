@@ -146,6 +146,63 @@ function createSession(gameConfig, hostInfo) {
 }
 
 /**
+ * Create a server-owned lobby with no placeholder player or human host (used by live
+ * bot tournaments, utils/tournament-scheduler.js). Players cannot inherit host controls
+ * or modify gameConfig.
+ * @param {object} gameConfig
+ * @param {object} [opts] - { joinDeadlineMs, onExpire }
+ * @returns {object|string} { sessionId, joinCode, password } or error string
+ */
+function createServerLobby(gameConfig, opts = {}) {
+    if (sessions.size >= config.MAX_SESSIONS) return 'Der Server ist voll. Bitte versuche es später erneut.';
+    const sessionId = generateId();
+    const joinCode = generateJoinCode();
+    const password = generatePassword();
+    const deadlineMs = Number(opts.joinDeadlineMs) > 0 ? Number(opts.joinDeadlineMs) : config.UNUSED_LOBBY_MS;
+
+    const session = {
+        id: sessionId,
+        joinCode,
+        password,
+        gameConfig,
+        isPublic: gameConfig.isPublic === true,
+        serverOwned: true,
+        status: 'lobby',
+        createdAt: Date.now(),
+        lastActivity: Date.now(),
+        emptySince: null,
+        joinDeadline: Date.now() + deadlineMs,
+        hostIndex: -1,
+        players: [],
+        state: null,
+        spectators: [],
+    };
+
+    sessions.set(sessionId, session);
+    codeIndex.set(joinCode, sessionId);
+    setTimeout(() => {
+        const s = sessions.get(sessionId);
+        if (s && s.status === 'lobby' && s.players.filter(p => p.connected).length < humanSeats(s)) {
+            if (typeof opts.onExpire === 'function') opts.onExpire(s);
+            removeSession(sessionId);
+        }
+    }, deadlineMs).unref();
+    return { sessionId, joinCode, password };
+}
+
+/** Find an active (non-finished or result-pending) session for a tournament fixture ID. */
+function findSessionByFixture(fixtureId) {
+    if (!fixtureId) return null;
+    for (const s of sessions.values()) {
+        if (s.gameConfig && s.gameConfig.arenaFixtureId === fixtureId
+            && (s.status !== 'finished' || s.resultState === 'pending')) {
+            return s;
+        }
+    }
+    return null;
+}
+
+/**
  * Join an existing session.
  * @param {string} joinCode
  * @param {string} password  – 6-digit numeric
@@ -174,6 +231,9 @@ function joinSession(joinCode, password, playerInfo, opts) {
     if (isBanned(session, clientId, playerInfo.userId)) return BANNED;
     // a seat is found by the secret clientId (sessionStorage of the tab), never by the name
     if (session.status !== 'lobby') return 'Das Spiel hat schon begonnen. Zurück auf deinen Platz kommst du nur im selben Browser-Tab, in dem du beigetreten bist.';
+    if (session.serverOwned && session.gameConfig && session.gameConfig.isArenaTournament && !playerInfo.botUserId) {
+        return 'Diese Turnier-Lobby ist für zugewiesene Spieler-Bots reserviert.';
+    }
     if (session.players.length >= humanSeats(session)) return 'Sitzung ist voll.';
     if (playerInfo.botUserId) {
         const policy = playerBotPolicy(session);
@@ -487,8 +547,15 @@ function resetForRematch(sessionId) {
 function getPublicSessions(forBot) {
     const list = [];
     for (const [, s] of sessions) {
-        // nobody connected: abandoned, removed by the next cleanup – nothing to join or watch
-        if (!s.isPublic || s.status === 'finished' || !s.players.some(p => p.connected)) continue;
+        // nobody connected: abandoned, removed by the next cleanup – nothing to join or watch.
+        // Exception: pending server-owned tournament lobbies are exposed only to their assigned bots.
+        if (!s.isPublic || s.status === 'finished') continue;
+        const hasConnected = s.players.some(p => p.connected);
+        if (!hasConnected) {
+            const isArenaLobby = s.serverOwned && s.gameConfig && s.gameConfig.isArenaTournament === true && s.status === 'lobby';
+            if (!isArenaLobby || !forBot) continue;
+            if (BotFilter.reason(s, { id: forBot.id, ownerId: forBot.ownerId, friend: false })) continue;
+        }
         const row = sessionSummary(s);
         if (forBot) {
             const host = s.players[s.hostIndex];
@@ -529,7 +596,7 @@ function sessionSummary(s) {
         joinCode: s.joinCode,
         password: s.password,
         status: s.status,
-        hostName: s.players[s.hostIndex] ? s.players[s.hostIndex].name : 'Host',
+        hostName: s.players[s.hostIndex] ? s.players[s.hostIndex].name : (s.serverOwned ? 'Bot Arena' : 'Host'),
         playersCount: s.players.length,
         maxPlayers: humanSeats(s),
         mapKey: s.gameConfig.mapKey || '0',
@@ -596,6 +663,8 @@ function recordActivity(sessionId) {
 
 module.exports = {
     createSession,
+    createServerLobby,
+    findSessionByFixture,
     joinSession,
     addSpectator,
     spectatorCount,
