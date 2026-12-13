@@ -7,7 +7,7 @@
 const L = require('../../async/logic');
 const ladder = require('../../async/ladder');
 const service = require('../../async/service');
-const { Setting } = require('../../models');
+const { AsyncGame, Setting, User } = require('../../models');
 
 let failed = 0;
 const ok = (cond, name, info) => {
@@ -169,6 +169,119 @@ function testConcurrency() {
         false, 3, 1
     );
     ok(withActivePod.length === 0, '3-bot pod: 3 busy bots at maxActive=1 leave only 1 free, so no pod');
+
+    // Active game blocks rematch across ticks when avoidRematches=true
+    const activeRematchBlocked = ladder.selectMatchups(
+        [B('a'), B('b')],
+        [active(['a', 'b'])],
+        true, 2, 2
+    );
+    ok(activeRematchBlocked.length === 0,
+        'active duel blocks identical rematch across ticks when avoidRematches=true');
+
+    const activeRematchAllowed = ladder.selectMatchups(
+        [B('a'), B('b')],
+        [active(['a', 'b'])],
+        false, 2, 2
+    );
+    ok(activeRematchAllowed.length === 1 && podKey(activeRematchAllowed[0]) === 'a-b',
+        'active duel still allows rematch when avoidRematches=false');
+
+    // Same-tick activePairs prevents repeating a pair across 3 concurrent duels with 4 bots
+    const c4Max3 = ladder.selectMatchups(
+        [B('a'), B('b'), B('c'), B('d')],
+        [], true, 2, 3
+    );
+    ok(c4Max3.length === 6 && new Set(c4Max3.map(podKey)).size === 6,
+        'maxActive=3 with avoidRematches=true schedules all 6 unique duels without repeats', c4Max3.map(podKey).join(' '));
+
+    // Account-wide remaining capacity caps pairing alongside ladder maxActive
+    const accountCap = new Map([['a', 1], ['b', 1]]);
+    const cappedByAccount = ladder.selectMatchups(
+        [B('a'), B('b')], [], false, 2, 3, accountCap
+    );
+    ok(cappedByAccount.length === 1,
+        'accountRemaining=1 caps bots to 1 new duel even when ladder maxActive=3');
+
+    const accountCapZero = new Map([['a', 0], ['b', 3]]);
+    ok(ladder.selectMatchups([B('a'), B('b')], [], false, 2, 3, accountCapZero).length === 0,
+        'accountRemaining=0 prevents scheduling a duel');
+}
+
+async function testTickFixes() {
+    const origSettingFind = Setting.findByPk;
+    const origAsyncFind = AsyncGame.findAll;
+    const origUserFind = User.findAll;
+    const origCreate = service.createLadderGame;
+    const origLog = console.log;
+    const origErr = console.error;
+
+    const bots = [1, 2, 3, 4].map(n => ({
+        id: 'tb' + n, username: 'TickBot' + n, ownerId: 'owner' + n,
+        accountType: 'bot', arenaLadderOptIn: true, isActive: true, mmr: 1000,
+    }));
+    const created = [];
+    let currentSettings = {
+        enabled: true, turnDays: 1, avoidRematches: false, sameOwnerRanked: false,
+        pairingIntervalSeconds: 60, placement: 'leaderboard', recentGamesLimit: 30,
+        playerCount: 4, maxActivePerBot: 3,
+    };
+    let nonLadderGames = [];
+    let ladderActiveGames = [];
+
+    Setting.findByPk = async () => ({ value: JSON.stringify(currentSettings) });
+    User.findAll = async ({ where }) => {
+        if (where && where.accountType === 'bot') return bots;
+        return bots.map(b => ({ id: b.ownerId, isActive: true, role: 'botcreator' }));
+    };
+    AsyncGame.findAll = async (opts) => {
+        if (opts.where && opts.where.arenaLadder && opts.where.status === 'finished') return [];
+        if (opts.where && opts.where.arenaLadder) return ladderActiveGames;
+        return [...ladderActiveGames, ...nonLadderGames];
+    };
+    service.createLadderGame = async (pod, opts) => {
+        created.push({ pod, opts });
+        return { id: 'g' + created.length };
+    };
+    console.log = () => {};
+    console.error = () => {};
+
+    try {
+        for (const b of bots) ladder.seen(b);
+
+        // 4-bot pod with multiple owners must be unrated (MAX_RANKED_EMPIRES = 3)
+        await ladder.tick();
+        console.log = origLog;
+        ok(created.length === 3 && created.every(c => c.pod.length === 4 && c.opts.ranked === false),
+            'tick creates 4-bot multi-owner pods as unrated');
+
+        // 29 non-ladder active games per bot -> only 1 ladder duel allowed despite maxActivePerBot=3
+        console.log = () => {};
+        created.length = 0;
+        currentSettings = { ...currentSettings, playerCount: 2, maxActivePerBot: 3, avoidRematches: false };
+        const twoBots = bots.slice(0, 2);
+        nonLadderGames = Array.from({ length: service.MAX_ACTIVE_PER_USER - 1 }, () => ({
+            status: 'playing', participantIds: twoBots.map(b => b.id),
+        }));
+        const origBotFilter = User.findAll;
+        User.findAll = async ({ where }) => {
+            if (where && where.accountType === 'bot') return twoBots;
+            return twoBots.map(b => ({ id: b.ownerId, isActive: true, role: 'botcreator' }));
+        };
+        await ladder.tick();
+        User.findAll = origBotFilter;
+        console.log = origLog;
+        ok(created.length === 1 && created[0].opts.ranked === true,
+            'tick respects account-wide MAX_ACTIVE_PER_USER with 29 non-ladder games', String(created.length));
+    } finally {
+        Setting.findByPk = origSettingFind;
+        AsyncGame.findAll = origAsyncFind;
+        User.findAll = origUserFind;
+        service.createLadderGame = origCreate;
+        console.log = origLog;
+        console.error = origErr;
+        for (const b of bots) ladder.seen({ ...b, arenaLadderOptIn: false });
+    }
 }
 
 async function testConfigure() {
@@ -215,6 +328,7 @@ async function testConfigure() {
     testPodMatchups();
     testConcurrency();
     await testConfigure();
+    await testTickFixes();
     console.log(failed ? `\n${failed} check(s) failed` : '\nall passed');
     process.exit(failed ? 1 : 0);
 })().catch(err => { console.error(err); process.exit(1); });
