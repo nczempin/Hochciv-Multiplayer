@@ -128,7 +128,7 @@ test('createTournamentEvent produces durable record with userIds and defaults', 
     assert.equal(event.maxConcurrent, 2);
     assert.equal(event.finishedAt, null);
     assert.deepEqual(event.entrants, ['DonBot', 'NovaBot']);
-    assert.deepEqual(event.userIds, { DonBot: 'u1', NovaBot: 'u2' });
+    assert.deepEqual({ ...event.userIds }, { DonBot: 'u1', NovaBot: 'u2' });
     assert.equal(event.fixtures.length, 1);
 });
 
@@ -314,6 +314,127 @@ test('organizerAccess scopes permissions properly', () => {
     assert.equal(T.organizerAccess({ role: 'tournamentdirector' }), 'manage');
     assert.equal(T.organizerAccess({ role: 'admin' }), 'manage');
     assert.equal(T.organizerAccess({ role: 'superadmin' }), 'manage');
+});
+
+// ── Review-fix regression tests ──────────────────────────────────────────────────
+test('buildCrossTable and createTournamentEvent safely handle __proto__ username', () => {
+    const event = T.createTournamentEvent({
+        sequence: 1,
+        version: 'v1',
+        bots: [{ id: '11111111-1111-4111-8111-111111111111', username: '__proto__' }, { id: '22222222-2222-4222-8222-222222222222', username: 'BotB' }],
+        flipFn: () => false,
+    });
+    assert.equal(Object.getPrototypeOf(event.userIds), null);
+    assert.equal(event.userIds['__proto__'], '11111111-1111-4111-8111-111111111111');
+    const fixtures = [{ a: '__proto__', b: 'BotB', state: 'finished', score: 1 }];
+    const table = T.buildCrossTable(['__proto__', 'BotB'], fixtures);
+    assert.equal(Object.getPrototypeOf(table.cells), null);
+    assert.equal(table.cells['__proto__'].BotB.score, 1);
+    assert.equal(table.cells.BotB['__proto__'].score, 0);
+});
+
+test('mergeLiveFixtures matches by account ID (including replacedUserId) and preserves persisted score', () => {
+    const idA = '11111111-1111-4111-8111-111111111111';
+    const idB = '22222222-2222-4222-8222-222222222222';
+    const event = {
+        entrants: ['Alpha', 'Beta'],
+        userIds: { Alpha: idA, Beta: idB },
+        fixtures: [
+            { id: 'f1', round: 1, pair: 1, a: 'Alpha', b: 'Beta', aId: idA, bId: idB, gameId: 'g1' },
+            { id: 'f2', round: 2, pair: 2, a: 'Alpha', b: 'Beta', aId: idA, bId: idB, gameId: 'g2', score: 1 },
+            { id: 'f3', round: 3, pair: 3, a: 'Alpha', b: 'Beta', gameId: 'g3', terminal: 'skipped', reason: 'entrant_unavailable' },
+        ],
+    };
+    const gamesById = new Map([
+        ['g1', {
+            id: 'g1',
+            participants: [
+                { dbUserId: idA, name: 'DisplayA', isWinner: false },
+                { replacedUserId: idB, name: 'DisplayB', isWinner: true },
+            ],
+        }],
+        ['g2', {
+            id: 'g2',
+            participants: [
+                { dbUserId: null, name: 'Gelöschtes Konto', isWinner: true },
+                { dbUserId: idB, name: 'Beta', isWinner: false },
+            ],
+        }],
+    ]);
+    const merged = T.mergeLiveFixtures(event, gamesById);
+    assert.equal(merged[0].state, 'finished');
+    assert.equal(merged[0].score, 0);
+    assert.equal(merged[1].state, 'finished');
+    assert.equal(merged[1].score, 1);
+    assert.equal(merged[2].state, 'skipped');
+    assert.equal(merged[2].reason, 'entrant_unavailable');
+
+    const summary = T.summarizeEvent(event, merged);
+    assert.equal(summary.playing, false);
+});
+
+test('server-owned tournament lobby contracts with sessions.js', () => {
+    const sessions = require('../../sessions');
+    const idA = '11111111-1111-4111-8111-111111111111';
+    const idB = '22222222-2222-4222-8222-222222222222';
+    const idC = '33333333-3333-4333-8333-333333333333';
+    const BotFilter = require('../../utils/botfilter');
+
+    const cfg = {
+        isPublic: true,
+        isArenaTournament: true,
+        arenaTournamentId: 'rr-test',
+        arenaFixtureId: 'fix-contract-1',
+        arenaGameId: '44444444-4444-4444-8444-444444444444',
+        mapKey: 'random',
+        wonders: false,
+        expCivs: false,
+        ranked: true,
+        turnTime: 120,
+        seed: 123,
+        playerCount: 2,
+        kiCount: 0,
+        noKi: true,
+        playerBots: true,
+        playerBotLimit: 2,
+        playerBotFilter: BotFilter.clean({ only: true, allow: [idA, idB] }),
+    };
+    const created = sessions.createServerLobby(cfg, { joinDeadlineMs: 60000 });
+    assert.ok(created && created.sessionId && created.joinCode && created.password);
+    try {
+        const s = sessions.getSession(created.sessionId);
+        assert.equal(s.serverOwned, true);
+        assert.equal(s.hostIndex, -1);
+        assert.equal(s.players.length, 0);
+        assert.equal(sessions.findSessionByFixture('fix-contract-1'), s);
+
+        // Hidden from anonymous public list while empty
+        assert.equal(sessions.getPublicSessions().some(x => x.id === created.sessionId), false);
+        // Visible to assigned bot while empty
+        assert.equal(sessions.getPublicSessions({ id: idA, ownerId: null, friendIds: new Set() }).some(x => x.id === created.sessionId), true);
+        // Hidden from unassigned bot while empty
+        assert.equal(sessions.getPublicSessions({ id: idC, ownerId: null, friendIds: new Set() }).some(x => x.id === created.sessionId), false);
+
+        // Human (non-bot) rejected from player seat
+        const humanJoin = sessions.joinSession(created.joinCode, created.password, { name: 'Human', clientId: 'c-human' });
+        assert.ok(humanJoin && typeof humanJoin.error === 'string');
+
+        // Unassigned bot rejected
+        const botCJoin = sessions.joinSession(created.joinCode, created.password, { name: 'BotC', clientId: 'c-botC', botUserId: idC });
+        assert.ok(botCJoin && typeof botCJoin.error === 'string');
+
+        // Both assigned bots allowed
+        const botAJoin = sessions.joinSession(created.joinCode, created.password, { name: 'BotA', clientId: 'c-botA', botUserId: idA });
+        assert.equal(botAJoin.sessionId, created.sessionId);
+        const botBJoin = sessions.joinSession(created.joinCode, created.password, { name: 'BotB', clientId: 'c-botB', botUserId: idB });
+        assert.equal(botBJoin.sessionId, created.sessionId);
+
+        // Spectator allowed publicly
+        const spec = sessions.addSpectator(created.joinCode, created.password, { name: 'Watcher', clientId: 'c-spec' });
+        assert.equal(spec.spectator, true);
+    } finally {
+        sessions.removeSession(created.sessionId);
+    }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

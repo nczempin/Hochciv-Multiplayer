@@ -89,6 +89,8 @@ async function convertAllOnShutdown(io) {
         const id = session.id;
         const S = session.state;
         if (session.status !== 'playing' || !S || S.over || session.converting || session.converted) continue;
+        // Arena tournament fixtures are retried live after restart instead of converting to async games
+        if (session.gameConfig && session.gameConfig.isArenaTournament === true) continue;
         const account = p => p && p.kind === 'human' && p.dbUserId && !p.resigned;
         const lp = [session.players[session.hostIndex]].concat(session.players).find(account);
         if (!lp) { out.push({ session: id, error: 'no account' }); continue; }

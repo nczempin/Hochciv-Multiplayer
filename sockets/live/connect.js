@@ -74,8 +74,8 @@ module.exports = function connectHandlers(c) {
             c.me.dbOwnerId = socket.request.user.ownerId || null;
         }
 
-        // Reclaim host if the lobby was abandoned
-        if (oldHostOffline && s.hostIndex !== playerIndex) {
+        // Reclaim host if the lobby was abandoned (never on server-owned tournament lobbies)
+        if (!s.serverOwned && oldHostOffline && s.hostIndex !== playerIndex) {
             s.hostIndex = playerIndex;
         }
 
@@ -96,6 +96,8 @@ module.exports = function connectHandlers(c) {
 
         // A lobby of the matchmaking starts as soon as everyone is there (sockets/match.js)
         if (s.match && s.match.onConnect) s.match.onConnect();
+        // A server-owned arena tournament lobby starts once both assigned bots connect
+        if (s.arena && s.arena.onConnect) s.arena.onConnect();
 
         // Marathon draft in progress: show the reconnecting player the draft screen
         if (s.status === 'draft' && s.draft) {
