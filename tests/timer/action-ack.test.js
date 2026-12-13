@@ -158,29 +158,68 @@ async function testLiveActionAck() {
 
 async function testAsyncActionAck() {
     let nextResult = { ok: true };
+    let nextError = null;
     stubModule('async/service.js', {
         init: () => {},
-        action: async () => nextResult,
+        action: async () => {
+            if (nextError) throw nextError;
+            return nextResult;
+        },
     });
 
     const registerAsyncHandlers = require(path.join(ROOT, 'sockets/async.js'));
     const io = createFakeIo();
     registerAsyncHandlers(io);
+
+    // 1. Unauthenticated request includes receivedAt
+    const unauthSocket = createFakeSocket(null);
+    io.connect(unauthSocket);
+    const tu0 = Date.now();
+    const unauthAck = await unauthSocket.trigger('async:action', { id: 'g1', type: 'move', params: {} });
+    const tu1 = Date.now();
+    assert.strictEqual(unauthAck.error, 'Bitte anmelden.');
+    assert(unauthAck.receivedAt >= tu0 && unauthAck.receivedAt <= tu1, 'async unauth receivedAt out of range');
+
     const socket = createFakeSocket({ id: 'u1' });
     io.connect(socket);
 
+    // 2. Non-string game ID includes receivedAt
+    const ti0 = Date.now();
+    const badIdAck = await socket.trigger('async:action', { id: 123, type: 'move', params: {} });
+    const ti1 = Date.now();
+    assert.strictEqual(badIdAck.error, 'Ungültiges Spiel.');
+    assert(badIdAck.receivedAt >= ti0 && badIdAck.receivedAt <= ti1, 'async bad-id receivedAt out of range');
+
+    // 3. Valid action includes receivedAt
     const t0 = Date.now();
     const okAck = await socket.trigger('async:action', { id: 'g1', type: 'move', params: {} });
     const t1 = Date.now();
     assert.strictEqual(okAck.ok, true);
     assert(okAck.receivedAt >= t0 && okAck.receivedAt <= t1, 'async ok receivedAt out of range');
 
+    // 4. Service error result includes receivedAt
     nextResult = { error: 'Nicht am Zug.' };
     const t2 = Date.now();
     const errAck = await socket.trigger('async:action', { id: 'g1', type: 'move', params: {} });
     const t3 = Date.now();
     assert.strictEqual(errAck.error, 'Nicht am Zug.');
     assert(errAck.receivedAt >= t2 && errAck.receivedAt <= t3, 'async err receivedAt out of range');
+
+    // 5. Rejected service.action() call includes receivedAt
+    nextError = new Error('boom');
+    const origConsoleError = console.error;
+    let rejAck;
+    const t4 = Date.now();
+    try {
+        console.error = () => {};
+        rejAck = await socket.trigger('async:action', { id: 'g1', type: 'move', params: {} });
+    } finally {
+        console.error = origConsoleError;
+        nextError = null;
+    }
+    const t5 = Date.now();
+    assert.strictEqual(rejAck.error, 'Serverfehler');
+    assert(rejAck.receivedAt >= t4 && rejAck.receivedAt <= t5, 'async rejected receivedAt out of range');
 
     console.log('PASS  sockets/async.js async:action ack (receivedAt)');
 }
