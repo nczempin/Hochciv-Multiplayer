@@ -365,21 +365,27 @@ module.exports = function registerHandlers(io) {
 
         // ── Game action ──────────────────────────────────────────────────────
         on(socket, 'action', (data, ack) => {
-            if (!bound()) return ack({ error: 'Nicht verbunden.' });
+            const receivedAt = Date.now();
+            const reply = (res) => {
+                const ti = bound() && session.status === 'playing' && session.state ? turnInfo(session) : null;
+                const leftMs = ti && ti.left != null ? ti.left : null;
+                return ack(leftMs !== null ? { ...res, receivedAt, leftMs } : { ...res, receivedAt });
+            };
+            if (!bound()) return reply({ error: 'Nicht verbunden.' });
             if (session.status !== 'playing')
-                return ack({ error: 'Spiel läuft nicht.' });
+                return reply({ error: 'Spiel läuft nicht.' });
             if (!session.state)
-                return ack({ error: 'Spielstatus fehlt.' });
-            if (typeof data.type !== 'string') return ack({ error: 'Ungültige Aktion.' });
+                return reply({ error: 'Spielstatus fehlt.' });
+            if (typeof data.type !== 'string') return reply({ error: 'Ungültige Aktion.' });
             const params = data.params && typeof data.params === 'object' ? data.params : {};
 
             const finalIndex = engine.stateIndexOf(session.state, myIndex(), me);
 
-            if (me.resigned) return ack({ error: 'Du hast aufgegeben.' });
-            if (session.paused) return ack({ error: 'Das Spiel ist pausiert.' });
-            if (session.converting) return ack({ error: 'Das Spiel wird gerade als Rundenspiel fortgesetzt.' });
+            if (me.resigned) return reply({ error: 'Du hast aufgegeben.' });
+            if (session.paused) return reply({ error: 'Das Spiel ist pausiert.' });
+            if (session.converting) return reply({ error: 'Das Spiel wird gerade als Rundenspiel fortgesetzt.' });
             if (session.state.cur !== finalIndex)
-                return ack({ error: 'Du bist nicht am Zug.' });
+                return reply({ error: 'Du bist nicht am Zug.' });
 
             engine.attachScenes(session.state, session);      // what everybody sees played (utils/scenes.js)
             const err = engine.applyAction(session.state, finalIndex, data.type, params, () => {
@@ -388,11 +394,11 @@ module.exports = function registerHandlers(io) {
             });
             // Refused (F30): the client already played the move on its own copy, so it gets the
             // authoritative state back with the reason and puts its board back.
-            if (err) return ack({ error: err, state: engine.stateForPlayer(session.state, finalIndex), rev: session.rev || 0 });
+            if (err) return reply({ error: err, state: engine.stateForPlayer(session.state, finalIndex), rev: session.rev || 0 });
 
             sessions.recordActivity(sessionId);
             me.missedTurns = 0;             // acting is being there (turn timer)
-            ack({ ok: true });
+            reply({ ok: true });
 
             // Re-sync all connected clients immediately after a valid action
             broadcastState(io, session);
