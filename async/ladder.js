@@ -21,14 +21,19 @@
  */
 const { Op } = require('sequelize');
 const { AsyncGame, Setting, User, sequelize } = require('../models');
-const { version } = require('../engine-adapter');
+const { version, OLD_VERSIONS } = require('../engine-adapter');
 const { botBlockedReason } = require('../utils/bots');
 const serverState = require('../utils/serverState');
 const { fail } = require('../utils/errors');
 
 const key = 'arena-correspondence-ladder';
+const MAP_KEYS = ['plaettchen', '0'];
+const CAPABILITIES = ['marathon'];
+const availableEngineVersions = () => [version(), ...OLD_VERSIONS];
 const defaults = { enabled: false, turnDays: 3, avoidRematches: true, sameOwnerRanked: false,
-    pairingIntervalSeconds: 15, placement: 'leaderboard', recentGamesLimit: 30 };
+    pairingIntervalSeconds: 15, placement: 'leaderboard', recentGamesLimit: 30,
+    mapKey: 'plaettchen', wonders: false, events: false, marathon: false, hexTiles: false,
+    engineVersion: null };
 const enrolled = { accountType: 'bot', arenaLadderOptIn: true };
 const REPORT_CACHE_MS = 60 * 1000;
 const closedStatuses = ['finished', 'cancelled'];
@@ -42,32 +47,85 @@ let running = false;
 let lastCheckAt = null;
 let reportCache = null;                     // { at, editions, byVersion: Map(version → Promise of the report) }
 
+function normalizeCapabilities(raw) {
+    if (Array.isArray(raw)) {
+        const out = new Set();
+        for (const item of raw) {
+            if (typeof item !== 'string' || !CAPABILITIES.includes(item)) {
+                return { error: 'Unbekannte Bot-Fähigkeit.' };
+            }
+            out.add(item);
+        }
+        return { capabilities: [...out] };
+    }
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        const out = [];
+        for (const [keyName, enabled] of Object.entries(raw)) {
+            if (!CAPABILITIES.includes(keyName) || typeof enabled !== 'boolean') {
+                return { error: 'Ungültige Bot-Fähigkeiten.' };
+            }
+            if (enabled) out.push(keyName);
+        }
+        return { capabilities: out };
+    }
+    return { error: 'Ungültige Bot-Fähigkeiten.' };
+}
+
+function advertiseCapabilities(bot, raw) {
+    if (!bot) return { error: 'Bot nicht gefunden.' };
+    if (!bot.arenaLadderOptIn) return { error: 'Dieser Bot ist nicht für die Arena angemeldet.' };
+    const normalized = normalizeCapabilities(raw);
+    if (normalized.error) return normalized;
+    presence.set(bot.id, { at: Date.now(), capabilities: normalized.capabilities });
+    return normalized;
+}
+
 function seen(bot) {
-    if (bot.arenaLadderOptIn) presence.set(bot.id, Date.now());
-    else presence.delete(bot.id);
+    if (bot.arenaLadderOptIn) {
+        const prev = presence.get(bot.id);
+        presence.set(bot.id, { at: Date.now(), capabilities: prev && Array.isArray(prev.capabilities) ? prev.capabilities : [] });
+    } else {
+        presence.delete(bot.id);
+    }
 }
 
 async function settings() {
     const row = await Setting.findByPk(key);
-    return row ? { ...defaults, ...JSON.parse(row.value) } : defaults;
+    const merged = row ? { ...defaults, ...JSON.parse(row.value) } : { ...defaults };
+    merged.hexTiles = false;
+    return merged;
 }
 
 /** @returns the stored settings, or { error } */
 async function configure(body, by) {
     const { enabled, turnDays, avoidRematches, sameOwnerRanked, pairingIntervalSeconds, placement,
-        recentGamesLimit } = body || {};
+        recentGamesLimit, mapKey, wonders, events, marathon, hexTiles, engineVersion } = body || {};
+    const validVersions = availableEngineVersions();
     if (!TURN_DAYS.includes(turnDays) || [enabled, avoidRematches, sameOwnerRanked].some(v => typeof v !== 'boolean')
         || (pairingIntervalSeconds !== undefined && (!Number.isInteger(pairingIntervalSeconds)
             || pairingIntervalSeconds < 5 || pairingIntervalSeconds > 300))
         || (placement !== undefined && !['leaderboard', 'main-menu'].includes(placement))
-        || (recentGamesLimit !== undefined && (!Number.isSafeInteger(recentGamesLimit) || recentGamesLimit < 1))) {
+        || (recentGamesLimit !== undefined && (!Number.isSafeInteger(recentGamesLimit) || recentGamesLimit < 1))
+        || (mapKey !== undefined && !MAP_KEYS.includes(mapKey))
+        || [wonders, events, marathon, hexTiles].some(v => v !== undefined && typeof v !== 'boolean')
+        || (engineVersion !== undefined && engineVersion !== null
+            && (typeof engineVersion !== 'string' || !validVersions.includes(engineVersion)))) {
         return fail('invalid_value');
+    }
+    if (hexTiles === true) {
+        return { error: 'Hex-Plättchen werden in der Arena für 2-Spieler-Partien nicht unterstützt.' };
     }
     const saved = await settings();
     const options = { enabled, turnDays, avoidRematches, sameOwnerRanked,
         pairingIntervalSeconds: pairingIntervalSeconds ?? saved.pairingIntervalSeconds,
         placement: placement ?? saved.placement,
-        recentGamesLimit: recentGamesLimit ?? saved.recentGamesLimit };
+        recentGamesLimit: recentGamesLimit ?? saved.recentGamesLimit,
+        mapKey: mapKey ?? saved.mapKey,
+        wonders: wonders ?? saved.wonders,
+        events: events ?? saved.events,
+        marathon: marathon ?? saved.marathon,
+        hexTiles: false,
+        engineVersion: engineVersion !== undefined ? engineVersion : saved.engineVersion };
     await Setting.upsert({ key, value: JSON.stringify(options), updatedBy: by || null });
     schedule(options.pairingIntervalSeconds);
     changed();
@@ -109,7 +167,10 @@ function activeLadderGames() {
 
 function presentBotIds() {
     const now = Date.now();
-    for (const [id, lastSeen] of presence) if (now - lastSeen > readyForMs) presence.delete(id);
+    for (const [id, entry] of presence) {
+        const lastSeen = typeof entry === 'number' ? entry : entry.at;
+        if (now - lastSeen > readyForMs) presence.delete(id);
+    }
     return [...presence.keys()];
 }
 
@@ -126,13 +187,43 @@ async function availableBots(ids, ladderActive) {
     for (const game of active) for (const id of game.participantIds) total.set(id, (total.get(id) || 0) + 1);
     const owners = await User.findAll({ where: { id: bots.map(bot => bot.ownerId).filter(Boolean) } });
     const byId = new Map(owners.map(owner => [owner.id, owner]));
-    return bots.filter(bot => !busy.has(bot.id) && (total.get(bot.id) || 0) < service.MAX_ACTIVE_PER_USER
-        && !botBlockedReason(bot, byId.get(bot.ownerId)));
+    return bots
+        .filter(bot => !busy.has(bot.id) && (total.get(bot.id) || 0) < service.MAX_ACTIVE_PER_USER
+            && !botBlockedReason(bot, byId.get(bot.ownerId)))
+        .map(bot => {
+            const entry = presence.get(bot.id);
+            if (entry && Array.isArray(entry.capabilities) && entry.capabilities.length
+                && bot.capabilities === undefined && bot.arenaCapabilities === undefined) {
+                bot.arenaCapabilities = entry.capabilities;
+            }
+            return bot;
+        });
+}
+
+/**
+ * Whether a bot advertises support for the rule options of a ladder game.
+ * Bots without explicit capability metadata default to basic capabilities
+ * (no pre-phases such as Marathon draft).
+ */
+function eligibleForRules(bot, options = {}) {
+    if (!bot) return false;
+    const raw = bot.capabilities ?? bot.arenaCapabilities;
+    const caps = Array.isArray(raw) ? new Set(raw)
+        : raw instanceof Set ? raw
+        : (raw && typeof raw === 'object') ? raw
+        : null;
+    const supports = flag => {
+        if (!caps) return false;
+        if (caps instanceof Set) return caps.has(flag);
+        return caps[flag] === true;
+    };
+    if (options.marathon && !supports('marathon')) return false;
+    return true;
 }
 
 async function status() {
-    const [optedIn, active] = await Promise.all([User.count({ where: enrolled }), activeLadderGames()]);
-    const ready = await availableBots(presentBotIds(), active);
+    const [optedIn, active, options] = await Promise.all([User.count({ where: enrolled }), activeLadderGames(), settings()]);
+    const ready = (await availableBots(presentBotIds(), active)).filter(bot => eligibleForRules(bot, options));
     return { optedIn, available: ready.length, activeGames: active.length, lastCheckAt };
 }
 
@@ -182,13 +273,22 @@ async function tick() {
         lastCheckAt = new Date().toISOString();
         const ids = presentBotIds();
         if (ids.length < 2) return;
-        const ready = await availableBots(ids, await activeLadderGames());
+        const ready = (await availableBots(ids, await activeLadderGames())).filter(bot => eligibleForRules(bot, options));
         if (ready.length < 2) return;
         const service = require('./service');
-        const rules = version();              // ladder games are played with the current game version
+        const rules = options.engineVersion || version(); // pinned engine version, or current server version
         for (const [a, b] of selectMatchups(ready, await bookedGames(rules), options.avoidRematches)) {
             const ranked = a.ownerId !== b.ownerId || options.sameOwnerRanked;
-            const result = await service.createLadderGame(a, b, { ranked, turnDays: options.turnDays });
+            const result = await service.createLadderGame(a, b, {
+                ranked,
+                turnDays: options.turnDays,
+                mapKey: options.mapKey,
+                wonders: options.wonders,
+                events: options.events,
+                marathon: options.marathon,
+                hexTiles: options.hexTiles,
+                engineVersion: options.engineVersion,
+            });
             if (result.error) console.error('[Ladder]', result.error);
             else console.log(`[Ladder] ${a.username} – ${b.username}: game ${result.id}`);
         }
@@ -231,8 +331,17 @@ function standingsOf(field) {
     return rank([...scores.values()]);
 }
 
-/** One winner wins, more than one is a draw (for the bots that played to the end). */
-const outcome = (winners, name) => ({ draw: winners.length !== 1, win: winners.length === 1 && winners.includes(name) });
+/**
+ * One winner wins; no winners is a draw; multiple winners is a draw only for the tied winners
+ * (for the bots that played to the end).
+ */
+const outcome = (winners, name) => {
+    const list = Array.isArray(winners) ? winners : [];
+    return {
+        draw: list.length === 0 || (list.length > 1 && list.includes(name)),
+        win: list.length === 1 && list.includes(name),
+    };
+};
 
 /** Score rate, the best first; a bot without a counted game has none and comes last. */
 const rank = rows => rows.map(({ name, games, wins, draws }) => ({ name, games, wins, draws, score: games ? (wins + draws / 2) / games : null }))
@@ -302,4 +411,6 @@ async function report(requestedVersion) {
     return { version: rules, editions: cache.editions, standings, games };
 }
 
-module.exports = { settings, configure, status, seen, start, tick, report, enter, book, changed, selectMatchups, standingsOf };
+module.exports = { settings, configure, status, seen, advertiseCapabilities, normalizeCapabilities,
+    start, tick, report, enter, book, changed,
+    selectMatchups, standingsOf, eligibleForRules, availableEngineVersions, MAP_KEYS, CAPABILITIES };
