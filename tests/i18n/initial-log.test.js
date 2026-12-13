@@ -111,6 +111,30 @@ const cases = [
         },
         'Start Vikings (bot): power 0, income 1 science, 1 food, 2 coins.',
     ],
+    [
+        'marathon multiple abilities',
+        {
+            k: 'Start %s%s (%s): Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
+            a: ['Russland', '', 'Siedlertrecks, Günstige Forschung', 0, 3, 2, 1],
+        },
+        'Start Russia (Settler trains, Cheap research): power 0, income 3 science, 2 food, 1 coins.',
+    ],
+    [
+        'named human with faction and ability',
+        {
+            k: 'Start %s%s (%s): Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
+            a: ['Alice', '', 'Russland, Siedlertrecks', 0, 3, 2, 1],
+        },
+        'Start Alice (Russia, Settler trains): power 0, income 3 science, 2 food, 1 coins.',
+    ],
+    [
+        'named human with faction only',
+        {
+            k: 'Start %s%s (%s): Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
+            a: ['Alice', '', 'Russland', 0, 3, 2, 1],
+        },
+        'Start Alice (Russia): power 0, income 3 science, 2 food, 1 coins.',
+    ],
 ];
 
 for (const [name, t, want] of cases) {
@@ -143,7 +167,7 @@ for (let i = 0; i < S.players.length; i++) {
     const civDe = ctx.DATA_DE.civ[p.civ];
     const civEn = ctx.DATA_EN.civ[p.civ];
     const abils = E.abilInfos(p);
-    const abilDe = abils.map(a => a.n).join(' + ');
+    const abilDe = abils.map(a => a.n).join(', ');
     const abilEn = abils.length ? ctx.DATA_EN.abil[p.civ][p.ability || 'basis'][0] : '';
     const tagDe = p.kind === 'bot' ? ' (Bot)' : p.kind === 'ki' ? ' (KI)' : '';
     const tagEn = p.kind === 'bot' ? ' (bot)' : p.kind === 'ki' ? ' (AI)' : '';
@@ -175,6 +199,50 @@ for (let i = 0; i < S.players.length; i++) {
         const gotEn = ctx.LOGTEXT.text({ m: found.e.m, t });
         ok(gotEn === wantEn, `EN initial snapshot for player ${i} (${p.civ}/${p.kind})`, gotEn);
     }
+}
+
+// ── 3. Named multiplayer human, Marathon drafted abilities, and roman duplicate ──
+const S2 = engine.createGame({
+    gameConfig: { mapKey: 'random', playerCount: 2, seed: 7, marathon: true },
+    players: [
+        {
+            civ: 'russland',
+            kind: 'human',
+            name: 'Alice',
+            drafted: ['russland:siedler', 'griechenland:basis'],
+        },
+        {
+            civ: 'russland',
+            kind: 'ki',
+            roman: 'II',
+            drafted: ['england:basis', 'wikinger:basis'],
+        },
+    ],
+});
+const start2 = S2.log.filter(e => e.m.startsWith('Start '));
+ok(start2.length === 2, 'marathon game logs two Start entries', start2.length);
+{
+    const inc0 = E.income(S2, 0);
+    const wantDe0 = `Start Alice (Russland, Siedlertrecks, Günstige Forschung): Macht ${S2.players[0].power}, Einkommen ${inc0.sci} Wissenschaft, ${inc0.food} Nahrung, ${inc0.coins} Münzen.`;
+    const wantEn0 = `Start Alice (Russia, Settler trains, Cheap research): power ${S2.players[0].power}, income ${inc0.sci} science, ${inc0.food} food, ${inc0.coins} coins.`;
+    const entry0 = start2.find(e => e.m === wantDe0);
+    ok(!!entry0, 'DE named marathon player snapshot includes faction and comma-separated abilities', entry0 ? entry0.m : start2.map(e => e.m).join(' | '));
+    if (entry0) {
+        const gotEn0 = ctx.LOGTEXT.text({
+            m: entry0.m,
+            t: [{
+                k: 'Start %s%s (%s): Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
+                a: ['Alice', '', 'Russland, Siedlertrecks, Günstige Forschung', S2.players[0].power, inc0.sci, inc0.food, inc0.coins],
+            }],
+        });
+        ok(gotEn0 === wantEn0, 'EN named marathon player snapshot translates faction and both abilities', gotEn0);
+    }
+
+    const inc1 = E.income(S2, 1);
+    const abilDe1 = E.abilInfos(S2.players[1]).map(a => a.n).join(', ');
+    const wantDe1 = `Start Russland II (KI) (${abilDe1}): Macht ${S2.players[1].power}, Einkommen ${inc1.sci} Wissenschaft, ${inc1.food} Nahrung, ${inc1.coins} Münzen.`;
+    const entry1 = start2.find(e => e.m === wantDe1);
+    ok(!!entry1, 'DE roman duplicate does not repeat faction name', entry1 ? entry1.m : start2.map(e => e.m).join(' | '));
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');

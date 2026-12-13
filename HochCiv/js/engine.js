@@ -444,14 +444,18 @@ function newGame(cfg) {
   S.cur = startIdx;
   // Startübersicht vor Zug 1: Fraktion (mit Fähigkeit), Startmacht und Anfangseinkommen
   S.players.forEach((p, i) => {
-    const abils = abilInfos(p).map(a => a.n).join(' + ');
+    const civ = civOf(p).n;
+    const baseCiv = (CIV_BY_KEY[p.civ] || BARB_CIV).n;
+    const showFaction = !p.roman && p.name && p.name !== baseCiv;
+    const abils = abilInfos(p).map(a => a.n).join(', ');
+    const meta = [showFaction ? baseCiv : '', abils].filter(Boolean).join(', ');
     const inc = income(S, i);
-    if (abils) {
+    if (meta) {
       log(S, 'info', T('Start %s%s (%s): Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
-        civOf(p).n, kindTag(p), abils, p.power, inc.sci, inc.food, inc.coins));
+        civ, kindTag(p), meta, p.power, inc.sci, inc.food, inc.coins));
     } else {
       log(S, 'info', T('Start %s%s: Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
-        civOf(p).n, kindTag(p), p.power, inc.sci, inc.food, inc.coins));
+        civ, kindTag(p), p.power, inc.sci, inc.food, inc.coins));
     }
   });
   startRound(S);          // Ereignis der ersten Runde
