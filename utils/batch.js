@@ -43,6 +43,7 @@ function recordBatch(state, opts) {
         count,
         submittedAt,
         turnStartedAt,
+        pausedMs,
         leftMs,
         totalMs,
         ok,
@@ -52,15 +53,20 @@ function recordBatch(state, opts) {
     } = opts || {};
 
     const now = typeof submittedAt === 'number' ? submittedAt : Date.now();
+    const currentPausedMs = typeof pausedMs === 'number' && pausedMs > 0 ? pausedMs : 0;
     const turnKey = `${round}:${cur}`;
     if (!Array.isArray(state.batchLog)) state.batchLog = [];
 
     let prevAt = null;
+    let prevPausedMs = 0;
     let firstBatchAt = null;
     for (let i = state.batchLog.length - 1; i >= 0; i--) {
         const b = state.batchLog[i];
         if (b && b.turnKey === turnKey) {
-            if (prevAt === null) prevAt = b.submittedAt;
+            if (prevAt === null) {
+                prevAt = b.submittedAt;
+                prevPausedMs = typeof b.pausedMs === 'number' && b.pausedMs > 0 ? b.pausedMs : 0;
+            }
             firstBatchAt = b.submittedAt;
         } else {
             break;
@@ -70,8 +76,10 @@ function recordBatch(state, opts) {
     const baseTurnStart = typeof turnStartedAt === 'number'
         ? turnStartedAt
         : (firstBatchAt != null ? firstBatchAt : now);
-    const elapsedMs = prevAt != null ? Math.max(0, now - prevAt) : Math.max(0, now - baseTurnStart);
-    const turnElapsedMs = Math.max(0, now - baseTurnStart);
+    const turnElapsedMs = Math.max(0, (now - baseTurnStart) - currentPausedMs);
+    const elapsedMs = prevAt != null
+        ? Math.max(0, (now - prevAt) - Math.max(0, currentPausedMs - prevPausedMs))
+        : turnElapsedMs;
 
     const entry = {
         turnKey,
@@ -81,6 +89,7 @@ function recordBatch(state, opts) {
         submittedAt: now,
         elapsedMs,
         turnElapsedMs,
+        ...(currentPausedMs > 0 ? { pausedMs: currentPausedMs } : {}),
         leftMs: leftMs != null ? leftMs : null,
         totalMs: totalMs != null ? totalMs : null,
         fromLogSeq: Number.isInteger(fromLogSeq) ? fromLogSeq : null,

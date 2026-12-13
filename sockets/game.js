@@ -435,6 +435,7 @@ module.exports = function registerHandlers(io) {
             const turnKey = `${roundBefore}:${curBefore}`;
             const tc = session.turnClock && session.turnClock.key === turnKey ? session.turnClock : null;
             const turnStartedAt = tc && typeof tc.startedAt === 'number' ? tc.startedAt : undefined;
+            const turnPausedMs = tc && typeof tc.pausedMs === 'number' ? tc.pausedMs : undefined;
             const fromLogSeq = Number.isInteger(session.state.logSeq) ? session.state.logSeq : null;
 
             engine.attachScenes(session.state, session);      // what everybody sees played (utils/scenes.js)
@@ -465,6 +466,7 @@ module.exports = function registerHandlers(io) {
                     count: applied,
                     submittedAt: receivedAt,
                     turnStartedAt,
+                    pausedMs: turnPausedMs,
                     leftMs,
                     totalMs,
                     ok: !err,
@@ -616,12 +618,22 @@ module.exports = function registerHandlers(io) {
             const pause = data.pause !== false;
             if (!!session.paused === pause) return ack({ ok: true });
             const tc = session.turnClock;
+            const now = Date.now();
             if (pause) {
                 // the time left of the running turn waits with the game
-                if (tc && tc.deadline) { tc.left = Math.max(0, tc.deadline - Date.now()); tc.deadline = null; }
-                session.paused = { by: me.name, at: Date.now() };
+                if (tc) {
+                    if (tc.deadline) { tc.left = Math.max(0, tc.deadline - now); tc.deadline = null; }
+                    if (tc.pausedAt == null) tc.pausedAt = now;
+                }
+                session.paused = { by: me.name, at: now };
             } else {
-                if (tc && tc.left != null) { tc.deadline = Date.now() + tc.left; tc.left = null; }
+                if (tc) {
+                    if (tc.left != null) { tc.deadline = now + tc.left; tc.left = null; }
+                    if (tc.pausedAt != null) {
+                        tc.pausedMs = (tc.pausedMs || 0) + Math.max(0, now - tc.pausedAt);
+                        tc.pausedAt = null;
+                    }
+                }
                 session.paused = null;
             }
             sessions.recordActivity(sessionId);
@@ -1442,8 +1454,9 @@ function updateTurnClock(session) {
     const human = !engine.isAutoPlayer(S.players[S.cur]);
     const now = Date.now();
     // paused (F27): the new turn's time waits until the game goes on
-    session.turnClock = session.paused ? { key, startedAt: now, deadline: null, left: ms && human ? ms : null }
-        : { key, startedAt: now, deadline: ms && human ? now + ms : null };
+    session.turnClock = session.paused
+        ? { key, startedAt: now, pausedMs: 0, pausedAt: now, deadline: null, left: ms && human ? ms : null }
+        : { key, startedAt: now, pausedMs: 0, pausedAt: null, deadline: ms && human ? now + ms : null };
 }
 
 /** For the clients: { total, left } in ms (left null: no clock running now), or null without a limit. */
