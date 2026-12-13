@@ -150,8 +150,13 @@ const spot4 = findFreeTile(S);
 const err4 = engine.applyAction(S, vi, 'claimTile', { r: spot4[0], c: spot4[1] }, null);
 ok(!!err4 && err4.includes('3'), '4th claim refused before researching Colonialism', err4);
 
-// Research Colonialism (add to techs) in the same round -> stacks to 6 with shared counter
-vp.techs.kolonialismus = true;
+// Research Colonialism via the real research action in the same round -> stacks to 6 with shared counter
+const colTech = TECHS.find(t => t.k === 'kolonialismus');
+vp.avail.kolonialismus = true;
+ok(E.researchable(S, vi).some(t => t.k === 'kolonialismus'), 'Colonialism is offered by researchable()');
+vp.res.sci = E.techCost(S, vi, colTech);
+const rErr = engine.applyAction(S, vi, 'research', { tech: 'kolonialismus' }, null);
+ok(!rErr && has(vp, 'kolonialismus'), 'Venice researches Colonialism via applyAction', rErr);
 ok(E.claimMax(S, vi) === 6, 'Venice has 6 claims/round after Colonialism');
 ok(E.claimsLeft(S, vi) === 3, 'shared counter leaves 3 claims after Colonialism (6 - 3)');
 for (let i = 0; i < 3; i++) {
@@ -213,16 +218,18 @@ const ngErr = E.canGrow(S, vi, city);
 ok(!!ngErr && ngErr.includes('Sturmflut'), 'Venice respects noGrow sustainability/event block', ngErr);
 delete city.noGrow;
 
-// If Venice can grow this city (not blocked by negative food), grow with 0 food & 0 coins
+// Enable a feeding technology so the positive fixture is guaranteed to allow growth
+const prevTechs = { ...vp.techs };
+vp.techs.gentechnik = true;
 const canGrowErr = E.canGrow(S, vi, city);
-if (!canGrowErr) {
-    const gErr = E.growCity(S, vi, city);
-    ok(!gErr && city.pop === 3, 'Venice grows city for 0 food and 0 coins', gErr);
-    const gErr2 = E.canGrow(S, vi, city);
-    ok(!!gErr2, 'Venice cannot grow the same city twice in one round', gErr2);
-} else {
-    ok(canGrowErr.includes('Nahrungsproduktion'), 'if blocked before growing, it is due to food sustainability', canGrowErr);
-}
+ok(!canGrowErr, 'Venice canGrow succeeds with 0 food and 0 coins', canGrowErr);
+const gErr = E.growCity(S, vi, city);
+ok(!gErr && city.pop === 3, 'Venice grows city for 0 food and 0 coins', gErr);
+const gErr2 = E.canGrow(S, vi, city);
+ok(!!gErr2, 'Venice cannot grow the same city twice in one round', gErr2);
+
+// Restore original technologies before the separate huge-city sustainability check
+vp.techs = prevTechs;
 
 // Check food sustainability check explicitly with a huge pop city
 const hugeCity = { id: S.nextId++, owner: vi, r: cSpot[0], c: cSpot[1], pop: 20, cap: true, grown: 0, born: 0 };
