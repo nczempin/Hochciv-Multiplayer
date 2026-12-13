@@ -89,12 +89,15 @@ function sync(E, S) {
 function fights(S) {
     const log = logOf(S);
     if (!log) return undefined;
-    return {
-        push(e) {
-            const { snap, ...k } = e;
-            push(log, S, { pi: e.pi, t: 'f', k: JSON.parse(JSON.stringify(k)) }, Object.assign({}, tip(log), snap));
-        },
+    // an array with its own push: the analysis board's record (js/analyse.js) keeps a list argument
+    // as an empty list – any other object as a copy, and the board's replay of finishTurn needs push
+    const rec = [];
+    rec.push = function (e) {
+        const { snap, ...k } = e;
+        push(log, S, { pi: e.pi, t: 'f', k: JSON.parse(JSON.stringify(k)) }, Object.assign({}, tip(log), snap));
+        return 0;
     };
+    return rec;
 }
 
 /** Frames up to index `count` go into the base. */

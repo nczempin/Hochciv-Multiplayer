@@ -30,8 +30,9 @@ const bySeat = cfg => CivDraft.modesOf(cfg).turnOrder !== 'classic';
 // Same order as the <script> tags in Hochciv's index.html (minus the DOM-only firstgame.js and js/ui/*.js).
 // ki.js (KI players, kiPlaceSeat) and marathon.js (v83) are pure rule code and must be loaded too.
 // anim.js (v94) records actions as scenes – without a DOM; the server uses it for utils/scenes.js.
-const FILES = ['data.js', 'civs.js', 'i18n.js', 'hex.js', 'tiles.js', 'engine.js', 'expansion.js', 'bots.js', 'ki.js', 'marathon.js', 'anim.js'];
-const OPTIONAL_FILES = new Set(['ki.js', 'marathon.js', 'anim.js']);
+// analyse.js (v115) records the game for the analysis board of the end screen (recordGames below).
+const FILES = ['data.js', 'civs.js', 'i18n.js', 'hex.js', 'tiles.js', 'engine.js', 'expansion.js', 'bots.js', 'ki.js', 'marathon.js', 'analyse.js', 'anim.js'];
+const OPTIONAL_FILES = new Set(['ki.js', 'marathon.js', 'analyse.js', 'anim.js']);
 
 /* Older versions stay as long as Korrespondenzspiele started on them are running – remove an entry
    (and its folder and OLD_VERSIONS in mp.js) once none is left. utils/game-page.js serves
@@ -45,6 +46,8 @@ const GAME_DIRS = {
     v107: path.resolve(__dirname, 'HochCiv-v107', 'js'),
 };
 const OLD_VERSIONS = Object.keys(GAME_DIRS).filter(v => v !== 'current');
+// Ids of armies a seat gets with its ability after the record began (applyLateAbility): + the seat
+const LATE_ARMY_ID = 1e6;
 // Korrespondenzspiele from before the version was recorded were started on v83. Its folder is gone, so
 // this is only their label: forVersion runs them on the current engine.
 const LEGACY_VERSION = 'v83';
@@ -108,6 +111,7 @@ function makeAdapter(engineDir, label) {
             };
             vm.runInContext(`if (typeof LOG_HOOK !== "undefined") LOG_HOOK = typeof animSnap === "function"
                 ? (S, e) => { __logText(S, e); __sceneHook(S, e); } : (S, e) => __logText(S, e);`, sandbox);
+            recordGames();
 
             console.log(`[Engine Adapter] Loaded Hochciv game engine ${label} from ${dir}`);
             return true;
@@ -116,6 +120,30 @@ function makeAdapter(engineDir, label) {
             return false;
         }
     }
+
+    /* The analysis board (v115, js/analyse.js): the game page replays a finished game from S.hist –
+       its state before the first action, every action and every roll. In the browser the game
+       records the one state it shows (histZiel). The server holds many games in one sandbox, so
+       here every state that carries S.hist records itself: around each outermost action the
+       state becomes the recorded one. createGame starts the record (S.hist); the KI's planning
+       copies leave it out (engine.js), and the replay on the board has S.analyse. Clients get it only once
+       the game is over (stateForPlayer) – its start state holds the dice seed. */
+    function recordGames() {
+        vm.runInContext(`(function () {
+            if (typeof HIST_AKTIONEN === 'undefined' || typeof histStart !== 'function') return;
+            for (const n of HIST_AKTIONEN) {
+                const inner = globalThis[n];
+                if (typeof inner !== 'function') continue;
+                globalThis[n] = function (X) {
+                    if (HIST_TIEFE > 0 || !X || !X.hist || X.kiSim || X.analyse || X === HIST_ZIEL) return inner.apply(this, arguments);
+                    const before = HIST_ZIEL;
+                    HIST_ZIEL = X;
+                    try { return inner.apply(this, arguments); } finally { HIST_ZIEL = before; }
+                };
+            }
+        })();`, sandbox);
+    }
+    const records = () => typeof E.histStart === 'function';
 
     // Attempt initial load
     ensureEngineLoaded();
@@ -196,6 +224,8 @@ function makeAdapter(engineDir, label) {
            knows – stateForPlayer never sends it. The setup rolled before (avail, wpool) and the
            weekly challenge's fixedDice stay as they are. */
         S.seed = crypto.randomInt(2 ** 31) | 0;
+        // from here on the game is recorded for the analysis board (recordGames)
+        if (records()) E.histStart(S);
         return S;
     }
 
@@ -675,14 +705,27 @@ function makeAdapter(engineDir, label) {
      * starts with 2 pop) and the free Viking army.
      */
     function applyLateAbility(S, pi, ability) {
+        // A recorded game (S.hist) gets the same change in its start state, or the analysis board
+        // would replay the game without it. The Viking army then takes an id of its own outside
+        // S.nextId: the board replays every later object with the id it had in the game.
+        const lateId = S.hist ? LATE_ARMY_ID + pi : null;
+        lateAbility(S, pi, ability, lateId);
+        if (S.hist && S.hist.start) {
+            const X = JSON.parse(S.hist.start);
+            lateAbility(X, pi, ability, lateId);
+            S.hist.start = JSON.stringify(X);
+        }
+    }
+    function lateAbility(S, pi, ability, armyId) {
         const p = S.players[pi];
+        if (!p) return;
         p.ability = ability || 'basis';
         const cap = S.cities.find(c => c.owner === pi && c.cap);
         if (!cap) return;
         cap.pop = E.isAbil(p, 'siedler') ? 2 : 1;
         const wantArmy = E.hasAbil(p, 'wikinger', 'basis');
         const has = S.armies.some(a => a.owner === pi);
-        if (wantArmy && !has) S.armies.push({ id: S.nextId++, owner: pi, r: cap.r, c: cap.c, mp: 0, born: S.round });
+        if (wantArmy && !has) S.armies.push({ id: armyId != null ? armyId : S.nextId++, owner: pi, r: cap.r, c: cap.c, mp: 0, born: S.round });
         if (!wantArmy) S.armies = S.armies.filter(a => a.owner !== pi);
     }
 
@@ -781,6 +824,9 @@ function makeAdapter(engineDir, label) {
     function stateForPlayer(state, _pi) {
         const copy = { ...state };
         delete copy.seed;
+        // the record for the analysis board: its start state holds the dice seed (and it only
+        // grows) – the clients get it with the ended game, for the end screen's „Analysebrett"
+        if (!state.over) delete copy.hist;
         // the weekly challenge's fixed dice: with them (and fixedRand, public engine code) a client
         // could work out every tech roll and event of the week before it happens
         delete copy.fixedDice;

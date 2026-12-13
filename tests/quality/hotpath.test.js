@@ -29,6 +29,9 @@ const ok = (cond, name, info) => {
     const old = JSON.parse(before);
     delete old.seed;
     delete old.fixedDice;
+    // the record for the analysis board comes only with the ended game (its start state holds the seed)
+    ok(!('hist' in view) && !!S.hist, 'CQ-08 no record of the running game for the client');
+    delete old.hist;
     ok(JSON.stringify(view) === JSON.stringify(old), 'CQ-08 the client gets everything else');
     ok(view.players === S.players, 'CQ-08 a shallow copy: no deep clone per update');
     // the callers send the view at once and keep nothing of it

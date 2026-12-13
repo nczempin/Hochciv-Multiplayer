@@ -107,7 +107,8 @@ function unit() {
     play(S2, null, 24);
     // without the log's language parts (e.t, utils/logtext.js): its memory of outputs is shared by
     // all games and emptied when full, so whether a tech name is marked depends on earlier games
-    const plain = X => JSON.stringify(X, (k, v) => (k === 't' && Array.isArray(v) ? undefined : v));
+    // and without the analysis board's record (S.hist): its start state holds the seed drawn for S2
+    const plain = X => JSON.stringify(X, (k, v) => ((k === 't' && Array.isArray(v)) || (k === 'hist' && v === X.hist) ? undefined : v));
     ok(plain(S) === plain(S2), 'unit: the game is the same with and without recording');
 
     // battles: a long game until there is one

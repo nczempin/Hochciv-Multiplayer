@@ -39,6 +39,7 @@ The server limits logins and other requests per minute, so tests run back to bac
 | `account/pages.test.js` | account and admin pages: own pages, sections in the address, admin page only for admins, iframe break-out, phone width | default |
 | `admin/running-games.test.js` | admin page *Laufende Spiele* | default |
 | `abilities/grow-all.test.js` | opening *Fähigkeiten* sends no action (planned growth stays local) | default |
+| `analysis/analysis.test.js` | the analysis board on the end screen: the server's record of a game (only with the ended game, replays it to its end, not in replay frames, late abilities), „Analysebrett“ after a live game, stepping through it, a variant played on the device (nothing sent), state updates leave it alone, ✕ back to the end screen | default |
 | `alerts/alerts.test.js` | sound and tab alerts: tones for join, ready, start, turn and chat, the blinking title of a hidden tab, the sound switch | default |
 | `auth/code-resume.test.js` | a step waiting for an e-mailed code (activation, password reset) survives a reload of the tab, also in the game's login dialog; logging in to an account not activated yet opens its activation form | default |
 | `auth/google-app-login.test.js` | Android Google sign-in (`/api/auth/google/*`) | override file with a token stub (see header) |
