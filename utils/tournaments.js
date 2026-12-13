@@ -184,9 +184,10 @@ function computeKiFixtureRatingUpdate({
     if (typeof scoreA !== 'number') {
         throw new Error('scoreA must be a number (1, 0.5, or 0) for rating updates.');
     }
+    const isDraw = scoreA === 0.5;
     const [resA, resB] = calculateMMR([
-        { dbUserId: idA, mmr: ratingA, points: pointsA, isWinner: scoreA === 1 },
-        { dbUserId: idB, mmr: ratingB, points: pointsB, isWinner: scoreA === 0 },
+        { dbUserId: idA, mmr: ratingA, points: pointsA, isWinner: scoreA === 1, isDraw },
+        { dbUserId: idB, mmr: ratingB, points: pointsB, isWinner: scoreA === 0, isDraw },
     ]);
     return {
         ranked: true,

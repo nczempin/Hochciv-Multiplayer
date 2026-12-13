@@ -36,6 +36,8 @@ function calculateMMR(players) {
                 S_A = 1; S_B = 0;
             } else if (B.isWinner) {
                 S_A = 0; S_B = 1;
+            } else if (A.isDraw && B.isDraw) {
+                S_A = 0.5; S_B = 0.5;
             } else {
                 // If neither is the absolute winner (or comparing 2nd vs 3rd place), fallback to points
                 if (A.points > B.points) { S_A = 1; S_B = 0; }

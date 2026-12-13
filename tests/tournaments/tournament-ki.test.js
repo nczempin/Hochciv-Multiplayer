@@ -348,6 +348,20 @@ test('computeKiFixtureRatingUpdate returns zero deltas for unrated and Elo delta
     assert.equal(ratedDraw.applied, true);
     assert.equal(ratedDraw.deltaA, 0);
     assert.equal(ratedDraw.deltaB, 0);
+
+    // Unequal-point draw with equal ratings must still be 0/0 (not treated as win/loss)
+    const unequalDraw = T.computeKiFixtureRatingUpdate({
+        idA: 'BotAlpha',
+        idB: 'ki:mittel',
+        ratingA: 1000,
+        ratingB: 1000,
+        scoreA: 0.5,
+        pointsA: 120,
+        pointsB: 80,
+        ranked: true,
+    });
+    assert.equal(unequalDraw.deltaA, 0);
+    assert.equal(unequalDraw.deltaB, 0);
 });
 
 test('softResetKiRatings produces season standings and soft-resets MMR halfway to 1000', () => {

@@ -43,6 +43,12 @@ async function processGameOverMmr(session, io, isRanked = false) {
                 ...(lp.entryId ? { entryId: lp.entryId } : {}),
                 ...(lp.entryLabel ? { entryLabel: lp.entryLabel } : {}),
                 isBot: isBotSeat(lp),
+                ...(lp.kind === 'ki' ? {
+                    isKi: true,
+                    kiLevel: lp.kiLevel || null,
+                    kiId: lp.kiId || (lp.kiLevel ? `ki:${lp.kiLevel}` : null),
+                    kiRanked: Boolean(lp.kiRanked),
+                } : {}),
                 botAccount: !!lp.playerBot,
                 points: points,
                 scoreDetails: scoreDetails,

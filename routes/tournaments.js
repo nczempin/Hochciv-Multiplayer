@@ -54,7 +54,7 @@ router.get('/schedule', requireOrganizer, async (_req, res) => {
 router.post('/schedule', requireOrganizer, async (req, res) => {
     const validated = T.validateScheduleRequest(req.body);
     if (!validated.ok) return res.status(400).json({ error: validated.error });
-    if (req.body && req.body.kiOpponents !== undefined) {
+    if (validated.options && req.body && req.body.kiOpponents !== undefined) {
         const kiCheck = T.validateKiOpponents(req.body.kiOpponents);
         if (!kiCheck.ok) return res.status(400).json({ error: kiCheck.error });
         validated.options.kiOpponents = kiCheck.value;
