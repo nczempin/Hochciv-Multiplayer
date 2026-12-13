@@ -20,6 +20,7 @@ const REPLAY = {
     at: 0,
     timer: null,
     analysis: null,
+    replayAnalysis: null,
     SPEED_MS: 1200,
 
     /** `make`: open the save dialog of a challenge at once (?challenge=1 – "Challenge erstellen", client/scenario.js). */
@@ -42,9 +43,10 @@ const REPLAY = {
 
         this.id = id;
         this.doc = doc;
-        this.analysis = typeof AnalysisBoard !== 'undefined'
+        this.replayAnalysis = typeof AnalysisBoard !== 'undefined'
             ? AnalysisBoard.createSession(doc, { id })
             : null;
+        this.analysis = this.replayAnalysis;
         const first = doc.frames[0];
         Object.assign(MP, { active: true, replay: true, analysis: false, spectator: true, playerIndex: -1, lobbyIndex: null, asyncId: null, sessionId: null });
         MP.players = first.players.map((p, i) => ({
@@ -67,6 +69,9 @@ const REPLAY = {
     go: function (k, first) {
         const frames = this.doc.frames;
         this.at = Math.max(0, Math.min(frames.length - 1, k));
+        if (this.replayAnalysis && this.analysis !== this.replayAnalysis) {
+            this.analysis = this.replayAnalysis;
+        }
         if (this.analysis) this.analysis.jumpTo(this.at);
         if (typeof MP !== 'undefined' && MP.analysis) { MP.analysis = false; MP.spectator = true; }
         S = JSON.parse(JSON.stringify(frames[this.at]));        // the game's screens may change S
@@ -105,8 +110,11 @@ const REPLAY = {
 
     /** Exit analysis mode and return to the original replay frame without losing branches. */
     exitAnalysis: function () {
-        if (!this.analysis || !this.doc) return;
-        this.analysis.exitAnalysis();
+        if (!this.doc) return;
+        if (this.replayAnalysis) {
+            this.analysis = this.replayAnalysis;
+        }
+        if (this.analysis) this.analysis.exitAnalysis();
         MP.analysis = false;
         MP.spectator = true;
         const cred = $('mp-cred-box');
@@ -149,7 +157,8 @@ const REPLAY = {
     /** Export the current position as JSON (clipboard or prompt fallback). */
     exportPosition: function () {
         if (!this.analysis) return;
-        const payload = JSON.stringify(this.analysis.exportPosition());
+        const liveOpts = MP.analysis && typeof S !== 'undefined' && S ? { state: S } : undefined;
+        const payload = JSON.stringify(this.analysis.exportPosition(liveOpts));
         const done = () => toast(TX('Stellung als JSON kopiert.'));
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(payload).then(done, () => prompt(TX('Spielstand (JSON):'), payload));
@@ -163,15 +172,20 @@ const REPLAY = {
         if (typeof AnalysisBoard === 'undefined') return;
         const input = raw !== undefined ? raw : prompt(TX('Spielstand (JSON) einfügen:'));
         if (!input) return;
-        let session;
+        let session, forked;
         try {
             session = AnalysisBoard.createSession(input);
+            forked = session.forkFrom(0);
+            if (!AnalysisBoard.isRenderableState(forked.state)) {
+                const err = new Error('Invalid renderable state');
+                err.code = 'invalid_state';
+                throw err;
+            }
         } catch (e) {
             return toast(TX('Ungültiger Spielstand.'));
         }
         this.pause();
         this.analysis = session;
-        const forked = this.analysis.forkFrom(0);
         S = forked.state;
         MP.analysis = true;
         MP.spectator = false;

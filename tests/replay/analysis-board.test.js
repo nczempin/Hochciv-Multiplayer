@@ -81,6 +81,31 @@ test('parseSpielstand rejects invalid JSON, empty frames, and invalid states', (
     assert.throws(() => AnalysisBoard.parseSpielstand(null), err => err.code === 'invalid_state');
     assert.throws(() => AnalysisBoard.parseSpielstand([]), err => err.code === 'invalid_state');
     assert.throws(() => AnalysisBoard.parseSpielstand({ frames: [{ players: 'bad' }] }), err => err.code === 'invalid_state');
+    assert.throws(() => AnalysisBoard.parseSpielstand({ players: [] }), err => err.code === 'invalid_state');
+    assert.throws(() => AnalysisBoard.parseSpielstand({ players: [null], cur: 0 }), err => err.code === 'invalid_state');
+    assert.throws(() => AnalysisBoard.parseSpielstand({ players: [{ civ: 'rom' }], cur: 1 }), err => err.code === 'invalid_state');
+    assert.throws(() => AnalysisBoard.parseSpielstand({ players: [{ civ: 'rom' }], cur: -1 }), err => err.code === 'invalid_state');
+    assert.throws(() => AnalysisBoard.parseSpielstand({ players: [{ civ: 'rom' }], cur: 0.5 }), err => err.code === 'invalid_state');
+    assert.throws(() => AnalysisBoard.parseSpielstand({ players: [{ civ: 'rom' }] }), err => err.code === 'invalid_state');
+    assert.throws(() => AnalysisBoard.parseSpielstand({ players: [{ civ: 'rom' }], cur: 0, round: -1 }), err => err.code === 'invalid_state');
+});
+
+test('isRenderableState checks required fields for game redraw()', () => {
+    const valid = {
+        round: 1,
+        cur: 0,
+        players: [{ name: 'Alice', civ: 'rom' }],
+        map: { rows: [] },
+        armies: [],
+        cities: [],
+    };
+    assert.strictEqual(AnalysisBoard.isRenderableState(valid), true);
+    assert.strictEqual(AnalysisBoard.isRenderableState({ round: 1, cur: 0, players: [{ name: 'Alice', civ: 'rom' }] }), false);
+    assert.strictEqual(AnalysisBoard.isRenderableState({ ...valid, armies: null }), false);
+    assert.strictEqual(AnalysisBoard.isRenderableState({ ...valid, cities: null }), false);
+    assert.strictEqual(AnalysisBoard.isRenderableState({ ...valid, map: null }), false);
+    assert.strictEqual(AnalysisBoard.isRenderableState({ ...valid, round: undefined }), false);
+    assert.strictEqual(AnalysisBoard.isRenderableState({ ...valid, players: [{ name: 'Alice' }] }), false);
 });
 
 // ── jumpTo & clamping ────────────────────────────────────────────────────────────────────────
@@ -254,6 +279,33 @@ test('multiple branches can coexist and switch cleanly without overwriting repla
     assert.strictEqual(b2.state.players[1].gold, 14);
 });
 
+test('forkFrom rejects duplicate explicit IDs and skips used IDs when generating', () => {
+    const session = AnalysisBoard.createSession(makeSampleReplay());
+    const explicit = session.forkFrom(0, { id: 'branch-1', label: 'explicit' });
+    assert.strictEqual(explicit.branchId, 'branch-1');
+
+    assert.throws(
+        () => session.forkFrom(1, { id: 'branch-1' }),
+        err => err.code === 'duplicate_branch_id'
+    );
+    assert.strictEqual(session.getBranches().length, 1);
+    assert.strictEqual(session.getStatus().activeBranchId, 'branch-1');
+
+    const auto = session.forkFrom(2);
+    assert.strictEqual(auto.branchId, 'branch-2');
+    assert.strictEqual(auto.state.round, 2);
+    assert.strictEqual(session.getCurrentState().round, 2);
+
+    const moved = session.getCurrentState();
+    moved.players[0].gold = 333;
+    session.pushMove(moved);
+
+    session.switchBranch('branch-1');
+    assert.strictEqual(session.getCurrentState().players[0].gold, 10);
+    session.switchBranch('branch-2');
+    assert.strictEqual(session.getCurrentState().players[0].gold, 333);
+});
+
 // ── exportPosition round-trip ────────────────────────────────────────────────────────────────
 
 test('exportPosition produces JSON that round-trips into a fresh session', () => {
@@ -276,6 +328,19 @@ test('exportPosition produces JSON that round-trips into a fresh session', () =>
     assert.strictEqual(restored.getCurrentState().players[0].gold, 88);
     assert.strictEqual(restored.getCurrentState().round, 3);
     assert.strictEqual(restored.getSourceMeta().id, 'replay-123');
+});
+
+test('exportPosition supports exporting a live state override without mutating session history', () => {
+    const session = AnalysisBoard.createSession(makeSampleReplay());
+    session.forkFrom(1, { label: 'live-export' });
+    const live = session.getCurrentState();
+    live.players[0].gold = 999;
+
+    const exported = session.exportPosition({ state: live });
+    live.players[0].gold = 1;
+
+    assert.strictEqual(exported.state.players[0].gold, 999);
+    assert.strictEqual(session.getCurrentState().players[0].gold, 12);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

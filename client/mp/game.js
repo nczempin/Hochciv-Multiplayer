@@ -104,7 +104,7 @@ const originalGameOver = window.gameOver;
 if (originalGameOver) {
     window.gameOver = function () {
         const r = originalGameOver.apply(this, arguments);
-        if (MP.active) {
+        if (MP.active && !MP.analysis) {
             // "Zurück zum Menü" deletes the local game ('hochciv.save') – here it only leaves
             const menu = $('go-menu');
             if (menu) menu.onclick = () => MP.leaveToMenu();
@@ -130,7 +130,7 @@ if (originalGameOver) {
 const originalRunBots = window.runBots;
 if (originalRunBots) {
     window.runBots = function () {
-        if (MP.active && !MP.onBoard()) {
+        if (MP.active && !MP.analysis && !MP.onBoard()) {
             if (typeof S !== 'undefined' && S && S.over) return gameOver();
             if (MP.isMyTurn()) return humanTurnStart();
             MP.syncTurnBlocker();
@@ -148,7 +148,7 @@ for (const name of ['endAnim', 'endCombat']) {
         const running = typeof ui !== 'undefined' && ui && (name === 'endAnim'
             ? ui.anim && ui.anim.i < ui.anim.szenen.length
             : ui.combat && ui.combat.i < ui.combat.kaempfe.length);
-        if (MP.active && running) MP.skipScenes();
+        if (MP.active && !MP.analysis && running) MP.skipScenes();
         return original.apply(this, arguments);
     };
 }
@@ -206,7 +206,7 @@ if (originalDrawDraft) {
 const originalDraftChoose = window.draftChoose;
 if (originalDraftChoose) {
     window.draftChoose = function (id) {
-        if (MP.active) {
+        if (MP.active && !MP.analysis) {
             const D = draftState && draftState.D;
             if (!D || D.at >= D.order.length) return;
             if (D.order[D.at] !== MP.draftMine()) return toast(TX('Du bist nicht am Zug!'));
@@ -259,6 +259,7 @@ for (const [fnName, makePayload] of Object.entries(ACTIONS)) {
         // copies to plan (growAllPlan prices "Alle Städte wachsen" when Fähigkeiten opens) –
         // sending those made every city grow just by opening the sheet.
         if (MP.active && state === S && !MP.onBoard()) {
+            if (MP.analysis) return orig(state, ...args);
             if (MP.spectator) return TX('Du schaust nur zu.');
             const pi = fnName === 'moveArmy' ? args[0].owner : args[0];
             if (pi !== MP.playerIndex) return TX('Du bist nicht am Zug (oder nicht deine Armee).');
@@ -282,7 +283,7 @@ const patchTurnButton = setInterval(() => {
         clearInterval(patchTurnButton);
         const origEnd = aEnd.onclick;
         aEnd.onclick = () => {
-            if (MP.active && !MP.onBoard()) {
+            if (MP.active && !MP.analysis && !MP.onBoard()) {
                 if (!S || S.over) return;
                 if (MP.spectator) return toast(TX('Du schaust nur zu.'));
                 if (!MP.isMyTurn()) return toast(TX('Du bist nicht am Zug!'));
