@@ -32,6 +32,7 @@ const engine = require('../../engine-adapter');
 const sessions = require('../../sessions');
 const asyncLogic = require('../../async/logic');
 const challenge = require('../../utils/challenge');
+const Scenes = require('../../utils/scenes');
 const registerGameHandlers = require('../../sockets/game');
 
 const BASE = (process.argv[2] || 'http://localhost:3000').replace(/\/$/, '');
@@ -107,14 +108,64 @@ function unitEngineAndLogic() {
         s0.wonders = s0.wonders || [];
         s0.wonders.push({ owner: human0, k: 'orakel', cityId: 0 });
         s0.evNext = null;
+        const logLenBefore = (s0.log || []).length;
+        const logSeqBefore = s0.logSeq || 0;
         const specView = adapter.stateForPlayer(s0, -1);
         const oppView = adapter.stateForPlayer(s0, human1);
         const ownerView = adapter.stateForPlayer(s0, human0);
         ok(!!s0.evNext && typeof s0.evNext.row === 'number', `unit (${ver}): ensureOracleEvent populates S.evNext on server`);
+        ok((s0.log || []).length === logLenBefore && (s0.logSeq || 0) === logSeqBefore
+            && specView.log.length === logLenBefore && oppView.log.length === logLenBefore,
+            `unit (${ver}): ensureOracleEvent does not leak rolls into S.log or S.logSeq`,
+            `len=${logLenBefore}->${(s0.log || []).length}, seq=${logSeqBefore}->${s0.logSeq || 0}`);
         ok(specView.evNext === null && oppView.evNext === null, `unit (${ver}): spectator and non-owner get evNext=null even with Oracle active`);
         ok(ownerView.evNext && ownerView.evNext.row === s0.evNext.row && ownerView.evNext.col === s0.evNext.col
             && ownerView.seed === undefined && ownerView.fixedDice === undefined,
             `unit (${ver}): Oracle owner gets evNext while seed & fixedDice remain stripped`);
+    }
+
+    // Deterministic regression: createGame must stay in [1, 2^31 - 1] even if crypto.randomInt returns 0
+    {
+        const origRandomInt = crypto.randomInt;
+        const eng = engine.getEngine();
+        const origNewGame = eng.newGame;
+        let seenZeroInitSeed = null;
+        let sZero;
+        crypto.randomInt = () => 0;
+        eng.newGame = function (cfg) { seenZeroInitSeed = cfg.seed; return origNewGame.apply(this, arguments); };
+        try {
+            sZero = engine.createGame({
+                gameConfig: { mapKey: '0', events: true, wonders: true, difficulty: 'mittel' },
+                players: [
+                    { civ: 'griechenland', ability: 'basis', kind: 'human', name: 'P0' },
+                    { civ: 'russland', ability: 'basis', kind: 'ki', name: 'P1' },
+                ],
+            });
+        } finally {
+            crypto.randomInt = origRandomInt;
+            eng.newGame = origNewGame;
+        }
+        ok(isPositiveSeed(seenZeroInitSeed) && isPositiveSeed(sZero.seed),
+            'unit (current): createGame returns positive [1, 2^31-1] seed when crypto.randomInt returns 0',
+            `init=${seenZeroInitSeed}, live=${sZero.seed}`);
+    }
+
+    // Scenes.chain must strip kiRng from base.players and frames[*].d.players[*]
+    {
+        const sceneLog = {
+            n0: 0,
+            base: { cities: [], armies: [], roads: {}, bought: {}, wonders: [], players: [{ civ: 'a', kiRng: 111 }, { civ: 'b' }] },
+            frames: [
+                { n: 1, seq: 1, pi: 0, t: 'a', m: 'act', d: { players: { 0: { s: { kiRng: 222, food: 3 }, x: [] } } } },
+                { n: 2, seq: 2, pi: 0, t: 's', d: { players: { 0: { s: { kiRng: 333 }, x: [] } } } },
+            ],
+        };
+        const out = Scenes.chain(sceneLog, { afterN: 0 });
+        ok(out && out.base.players.every(p => p.kiRng === undefined)
+            && out.frames[0].d.players[0].s.kiRng === undefined && out.frames[0].d.players[0].s.food === 3
+            && out.frames[1].d === undefined,
+            'unit (scenes): Scenes.chain strips kiRng from base and frame deltas',
+            JSON.stringify(out));
     }
 
     // Sessions seed & config sanitization

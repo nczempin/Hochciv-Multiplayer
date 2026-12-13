@@ -122,6 +122,48 @@ function trim(log, marks, S) {
     fold(log, k === -1 ? log.frames.length : k);
 }
 
+const SECRET_PLAYER_KEYS = ['kiRng'];
+
+/** Remove live RNG fields from player entries of a scene snapshot without mutating it. */
+function stripSnap(snap) {
+    if (!snap || !Array.isArray(snap.players)) return snap;
+    let changed = false;
+    const players = snap.players.map(p => {
+        if (!p || !SECRET_PLAYER_KEYS.some(k => k in p)) return p;
+        changed = true;
+        const copy = Object.assign({}, p);
+        for (const k of SECRET_PLAYER_KEYS) delete copy[k];
+        return copy;
+    });
+    return changed ? Object.assign({}, snap, { players }) : snap;
+}
+
+/** Remove live RNG fields from player deltas of a scene frame without mutating it. */
+function stripDelta(d) {
+    if (!d || !d.players) return d;
+    let changed = false;
+    const players = {};
+    for (const [idx, change] of Object.entries(d.players)) {
+        if (!change) continue;
+        const hasS = change.s && SECRET_PLAYER_KEYS.some(k => k in change.s);
+        const hasX = Array.isArray(change.x) && change.x.some(k => SECRET_PLAYER_KEYS.includes(k));
+        if (!hasS && !hasX) {
+            players[idx] = change;
+            continue;
+        }
+        changed = true;
+        const s = change.s ? Object.assign({}, change.s) : {};
+        for (const k of SECRET_PLAYER_KEYS) delete s[k];
+        const x = Array.isArray(change.x) ? change.x.filter(k => !SECRET_PLAYER_KEYS.includes(k)) : [];
+        if (Object.keys(s).length || x.length) players[idx] = { s, x };
+    }
+    if (!changed) return d;
+    const out = Object.assign({}, d);
+    if (Object.keys(players).length) out.players = players;
+    else delete out.players;
+    return Object.keys(out).length ? out : undefined;
+}
+
 /**
  * The chain for a client: the frames with `n > afterN` (or `seq > afterSeq`), with the snapshot
  * before them as base. Null when there is nothing to play.
@@ -133,7 +175,14 @@ function chain(log, { afterN, afterSeq } = {}) {
     if (i === -1) return null;
     let base = log.base;
     for (const f of log.frames.slice(0, i)) base = apply(base, f.d);
-    const frames = log.frames.slice(i).map(({ seq, ...f }) => f);
+    base = stripSnap(base);
+    const frames = log.frames.slice(i).map(({ seq, ...f }) => {
+        if (!f.d) return f;
+        const d = stripDelta(f.d);
+        if (d) return Object.assign({}, f, { d });
+        const { d: _drop, ...rest } = f;
+        return rest;
+    });
     if (!frames.some(f => f.t !== 's')) return null;
     return { from: frames[0].n - 1, to: frames[frames.length - 1].n, base, frames };
 }
