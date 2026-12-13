@@ -127,7 +127,7 @@ function testCreateLadderKiGame() {
     ok(g1.config.ranked === false && g1.config.difficulty === 'leicht'
         && kiSeat1.kiLevel === 'leicht' && kiSeat1.name === 'KI Leicht' && kiSeat1.userId === null,
     'unrated KI Leicht preserves difficulty, name, null userId, and ranked=false');
-    ok(typeof L.leave(g1, 'b1') === 'string' && typeof L.cancel(g1, 'b1') === 'string' && g1.status === 'placement',
+    ok(L.leave(g1, 'b1')?.error && L.cancel(g1, 'b1')?.error && g1.status === 'placement',
         'bot-vs-KI ladder game cannot be left or cancelled');
 
     // Rated KI Leicht must NOT be silently upgraded to schwer
