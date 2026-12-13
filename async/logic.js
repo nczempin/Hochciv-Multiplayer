@@ -208,9 +208,10 @@ function create(host, opts) {
     if (cErr) return cErr;
     const rErr = config.ranked && rankedError(config.mapKey, total);
     if (rErr) return rErr;
-    // the weekly challenge (utils/challenge.js) is played alone; only the server creates it
+    // the weekly challenge (utils/challenge.js) and ladder KI games (async/ladder.js) are played alone; only the server creates them
     const challenge = opts && typeof opts.challenge === 'string' ? opts.challenge : null;
-    if (total - ki < 2 && !challenge) return fail('async_needs_two_humans');
+    const arenaKi = !!(opts && opts.arena === true && opts.arenaKi === true);
+    if (total - ki < 2 && !challenge && !arenaKi) return fail('async_needs_two_humans');
     // fixedDice: tech availability and events fall the same in every attempt of the week, however
     // it is played (the engine's fixed dice; engines before it ignore the field)
     if (challenge) Object.assign(config, { challenge, isPublic: false, ranked: false, seed: Number.isInteger(opts.seed) ? opts.seed : config.seed });
@@ -673,6 +674,37 @@ function createLadderGame(a, b, { ranked = false, turnDays = 1 } = {}) {
     return { g };
 }
 
+const LADDER_KI_LEVELS = ['leicht', 'mittel', 'schwer'];
+const LADDER_KI_NAMES = { leicht: 'KI Leicht', mittel: 'KI Mittel', schwer: 'KI Schwer' };
+
+/**
+ * A ladder game between one bot account and one KI seat (async/ladder.js): tile map, random
+ * nations and turn order. Only the server creates it; the bot starts by placing its start tile.
+ * `ranked` comes from that KI level's MMR switch; the requested `difficulty` is always preserved.
+ */
+function createLadderKiGame(bot, difficulty, { ranked = false, turnDays = 1 } = {}) {
+    if (!bot || !bot.isBot) return { error: 'Die Arena braucht einen Spieler-Bot.' };
+    if (!LADDER_KI_LEVELS.includes(difficulty)) return { error: 'Unbekannte KI-Stufe.' };
+    if (!TURN_DAYS.includes(turnDays)) return { error: 'Ungültige Zugzeit.' };
+    const { g, error } = create(bot, {
+        arena: true,
+        arenaKi: true,
+        config: { mapKey: 'plaettchen', playerCount: 2, kiCount: 1, difficulty, civMode: 'random',
+            turnOrder: 'random', ranked: false, isPublic: true, turnDays },
+    });
+    if (error) return { error };
+    g.config.arenaLadder = true;
+    g.config.ranked = !!ranked;
+    g.config.difficulty = difficulty;
+    seatPositions(g);
+    const kiSeat = g.seats.find(s => s.kind === 'ki');
+    if (!kiSeat) return { error: 'Die KI konnte nicht platziert werden.' };
+    kiSeat.kiLevel = difficulty;
+    kiSeat.name = LADDER_KI_NAMES[difficulty];
+    if (g.status !== 'placement') return { error: 'Die Arena braucht eine Plättchenkarte.' };
+    return { g };
+}
+
 /** A human picks a Marathon ability. */
 function draftPick(g, userId, id) {
     if (g.status !== 'draft') return fail('no_draft');
@@ -1106,7 +1138,7 @@ function view(g, userId) {
 }
 
 module.exports = {
-    create, createLadderGame, join, leave, cancel, dropChallenge, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
+    create, createLadderGame, createLadderKiGame, join, leave, cancel, dropChallenge, place, draftPick, action, drive, timeout, removeUser, resign, DELETED_NAME, IN_PREPHASE,
     civDraftPick, waitingOn, summary, view, freeSeats, playerBotRoom, seatOf, stateIndex, isFree, engineVersionOf, ENG, summaryText,
     MMR_PENALTY, KI_TAKEOVER_LEVEL, TURN_DAYS, mapKeyOf,
 };
