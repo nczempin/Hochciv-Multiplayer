@@ -227,7 +227,7 @@ function makeAdapter(engineDir, label) {
            host's config, the tile placement), so the game goes on with a fresh one only the server
            knows – stateForPlayer never sends it. The setup rolled before (avail, wpool) and the
            weekly challenge's fixedDice stay as they are. */
-        S.seed = crypto.randomInt(2 ** 31) | 0;
+        S.seed = randomSeed();
         // from here on the game is recorded for the analysis board (recordGames)
         if (records()) E.histStart(S);
         return S;
@@ -841,7 +841,19 @@ function makeAdapter(engineDir, label) {
         if (!S || S.over || !S.ev || S.evNext) return;
         if (typeof E.peekNextEvent !== 'function' || typeof E.hasWonder !== 'function') return;
         if (Array.isArray(S.players) && S.players.some((_, i) => E.hasWonder(S, i, 'orakel'))) {
-            E.peekNextEvent(S);
+            // Roll on an isolated copy so unrevealed event rolls do not enter S.log / S.logSeq.
+            const tmp = {
+                ev: S.ev,
+                evNext: null,
+                round: S.round,
+                seed: S.seed,
+                fixedDice: S.fixedDice,
+                log: [],
+                logSeq: 0,
+            };
+            const next = E.peekNextEvent(tmp);
+            S.seed = tmp.seed;
+            S.evNext = next;
         }
     }
 

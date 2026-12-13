@@ -47,6 +47,41 @@ if (originalTechModal && originalModal) {
     };
 }
 
+// ── Monkey Patch worldModal() / peekNextEvent(): Oracle prediction comes only from server ──
+// In multiplayer, S.seed is stripped and S.evNext is only sent to the Oracle owner. worldModal()
+// checks ownership against S.cur and calls peekNextEvent(S), which would roll a fake prediction
+// for non-owners during the owner's turn and hide the owner's prediction on other turns.
+const originalPeekNextEvent = window.peekNextEvent;
+if (typeof originalPeekNextEvent === 'function') {
+    window.peekNextEvent = function (state) {
+        if (MP.active) return state && state.evNext ? state.evNext : null;
+        return originalPeekNextEvent.apply(this, arguments);
+    };
+}
+const originalWorldModal = window.worldModal;
+if (typeof originalWorldModal === 'function') {
+    window.worldModal = function () {
+        if (!MP.active || typeof S === 'undefined' || !S) return originalWorldModal.apply(this, arguments);
+        const viewer = Number.isInteger(MP.playerIndex) && MP.playerIndex >= 0 ? MP.playerIndex : -1;
+        const origCur = S.cur;
+        const origHasWonder = window.hasWonder;
+        const canSeeOracle = viewer >= 0 && !!S.evNext && typeof origHasWonder === 'function' && origHasWonder(S, viewer, 'orakel');
+        if (viewer >= 0 && viewer < (S.players || []).length) S.cur = viewer;
+        if (typeof origHasWonder === 'function') {
+            window.hasWonder = function (st, pi, k) {
+                if (k === 'orakel' && st === S) return canSeeOracle && pi === viewer;
+                return origHasWonder.apply(this, arguments);
+            };
+        }
+        try {
+            return originalWorldModal.apply(this, arguments);
+        } finally {
+            S.cur = origCur;
+            if (typeof origHasWonder === 'function') window.hasWonder = origHasWonder;
+        }
+    };
+}
+
 // ── Monkey Patch logHtml() / logSince(): the game log in the player's language ─
 // The server writes it in German; client/logtext.js puts each line together again (Protokoll,
 // "since your last turn", the turn's log and its battle toast).

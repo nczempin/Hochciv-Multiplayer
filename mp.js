@@ -453,17 +453,15 @@ const MP = {
                     placeStep();
                 }
                 if ($('pl-ok')) $('pl-ok').onclick = () => (ASYNC.placing && MP.asyncId ? ASYNC.confirmPlacement() : placeConfirm());
-                // World and tech overlays need un-disguised player abilities / owner marks.
-                if ($('pl-world')) $('pl-world').onclick = () => {
+                // World and tech overlays need un-disguised player abilities / owner marks in live MP only.
+                const withLivePlayers = fn => {
+                    if (MP.asyncId || !MP.active || !Array.isArray(MP.players) || !placeState || !placeState.cfg) return fn();
                     const disguised = placeState.cfg.players;
                     placeState.cfg.players = MP.players;
-                    try { placeWorldView(); } finally { placeState.cfg.players = disguised; }
+                    try { return fn(); } finally { placeState.cfg.players = disguised; }
                 };
-                if ($('pl-tech')) $('pl-tech').onclick = () => {
-                    const disguised = placeState.cfg.players;
-                    placeState.cfg.players = MP.players;
-                    try { placeTechView(); } finally { placeState.cfg.players = disguised; }
-                };
+                if ($('pl-world')) $('pl-world').onclick = () => withLivePlayers(placeWorldView);
+                if ($('pl-tech')) $('pl-tech').onclick = () => withLivePlayers(placeTechView);
             });
 
             // Marathon (v83): the server runs the ability draft; we draw Hochciv's own draft
@@ -822,3 +820,4 @@ const MP = {
             toast(TX('Willkommen zurück – du spielst wieder selbst.'));
         });
     },
+};
