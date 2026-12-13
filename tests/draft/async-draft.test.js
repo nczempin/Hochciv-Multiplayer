@@ -1,5 +1,5 @@
 /**
- * Turn positions and the nation draft in Rundenspiele (F34, async/logic.js). Runs without the
+ * Turn positions and the nation draft in Korrespondenzspiele (F34, async/logic.js). Runs without the
  * docker setup:
  *
  *   node tests/draft/async-draft.test.js

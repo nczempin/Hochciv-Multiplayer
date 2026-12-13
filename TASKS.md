@@ -6,7 +6,7 @@ Process (see Base-assumptions.md): one branch per feature from `origin/developme
 
 Status: ⬜ planned · 🔨 in progress · ✅ on `development` (staging) · 🚀 in production (`main`)
 
-| Order | # | Feature | Live games | Rundenspiele | Status |
+| Order | # | Feature | Live games | Korrespondenzspiele | Status |
 |---|---|---|---|---|---|
 | 1 | F2 | [Turn timer](TASKS-archive.md#f2-turn-timer) | ✔ | – (7-day rule stays) | ✅ |
 | 2 | F3 | [Rematch](TASKS-archive.md#f3-rematch) | ✔ | – | ✅ |
@@ -24,7 +24,7 @@ Status: ⬜ planned · 🔨 in progress · ✅ on `development` (staging) · �
 | 14 | F16 | [Resign](TASKS-archive.md#f16-resign) | ✔ | ✔ | ✅ |
 | 15 | F17 | [Lobby ready check](TASKS-archive.md#f17-lobby-ready-check) | ✔ | – | ✅ |
 | 16 | F18 | [Sound and tab alerts](TASKS-archive.md#f18-sound-and-tab-alerts) | ✔ | ✔ | ✅ |
-| 17 | F19 | [Turn deadline per Rundenspiel](TASKS-archive.md#f19-turn-deadline-per-rundenspiel) | – | ✔ | ✅ |
+| 17 | F19 | [Turn deadline per Korrespondenzspiel](TASKS-archive.md#f19-turn-deadline-per-rundenspiel) | – | ✔ | ✅ |
 | 18 | F20 | ["Next game" button](TASKS-archive.md#f20-next-game-button) | – | ✔ | ✅ |
 | 19 | F8 | [Friends list](TASKS-archive.md#f8-friends-list) | ✔ | ✔ | ✅ |
 | 20 | F10 | [Seasons, leaderboard, badges](TASKS-archive.md#f10-seasons-leaderboard-and-badges) | ✔ | ✔ | ✅ |
@@ -34,7 +34,7 @@ Status: ⬜ planned · 🔨 in progress · ✅ on `development` (staging) · �
 | 24 | F24 | [Replay link to a turn](TASKS-archive.md#f24-replay-link-to-a-turn) | ✔ | ✔ | ✅ |
 | 25 | F25 | [Lobby presets](TASKS-archive.md#f25-lobby-presets) | ✔ | ✔ | ✅ |
 | 26 | F26 | [Challenge: compare with the best attempt](TASKS-archive.md#f26-challenge-compare-with-the-best-attempt) | – | ✔ (challenge) | ✅ |
-| 27 | F27 | [Pause a live game, or continue it as a Rundenspiel](TASKS-archive.md#f27-pause-a-live-game-or-continue-it-as-a-rundenspiel) | ✔ | – | ✅ |
+| 27 | F27 | [Pause a live game, or continue it as a Korrespondenzspiel](TASKS-archive.md#f27-pause-a-live-game-or-continue-it-as-a-rundenspiel) | ✔ | – | ✅ |
 | 28 | F28 | [Single-player games in the statistics](TASKS-archive.md#f28-single-player-games-in-the-statistics) | – | – (single player, browser and app) | ✅ |
 | 29 | F29 | [Server checks research](TASKS-archive.md#f29-server-checks-research) | ✔ | ✔ | ✅ |
 | 30 | F30 | [Show refused moves](TASKS-archive.md#f30-show-refused-moves) | ✔ | ✔ | ✅ |
@@ -49,7 +49,7 @@ Status: ⬜ planned · 🔨 in progress · ✅ on `development` (staging) · �
 | 39 | F39 | [Arena](#f39-arena) | – | ✔ | 🚧 (#121) |
 | 40 | P1 | [Scalability, phase 1](#p1-scalability-phase-1) | – | ✔ | 🔨 |
 
-The numbers are those of the original proposal; F11 and F12 were requested after the staging tests of F1. F15–F22 (and F8, F10 moved up from "later") are the second round, approved on 2026-11-03. Not wanted for now: a vacation mode for Rundenspiele, a tutorial, tournaments (too few players yet). F23–F27 are the third round, approved on 2026-11-10; F28 was asked for the same day. Parked as GitHub issues for later: daily challenge (#120), bot arena (#121), Discord integration (#122), mirror match (#161, was F33). The order puts the small fixes for live games first. F6 and F7 come before F5 because they record per-turn data that F5 can reuse.
+The numbers are those of the original proposal; F11 and F12 were requested after the staging tests of F1. F15–F22 (and F8, F10 moved up from "later") are the second round, approved on 2026-11-03. Not wanted for now: a vacation mode for Korrespondenzspiele, a tutorial, tournaments (too few players yet). F23–F27 are the third round, approved on 2026-11-10; F28 was asked for the same day. Parked as GitHub issues for later: daily challenge (#120), bot arena (#121), Discord integration (#122), mirror match (#161, was F33). The order puts the small fixes for live games first. F6 and F7 come before F5 because they record per-turn data that F5 can reuse.
 
 F1–F14 are in production. Production (`main`) gets them through a PR from `development` once they have been tested on staging. Each feature has its own test in `tests/`; together they run against the local docker setup (see each file's header).
 
@@ -59,7 +59,7 @@ F1–F14 are in production. Production (`main`) gets them through a PR from `dev
 
 **Goal:** Bot accounts play each other without anybody setting the games up, and everybody can see how they do.
 
-**Built:** A bot's owner opts it in (*Meine Bots*); an admin starts or pauses pairing under *Übersicht* → *Arena* → *Rundenspiele*. The server pairs available, opted-in bots for public two-player Rundenspiele on the tile map (`async/ladder.js`). The *Arena* standings are grouped by game version. Column `users.arenaLadderOptIn` comes with migration `0007-bot-ladder-opt-in`. See [Rundenspiele → Arena](docs/reference/rundenspiele.md#arena) and [#121](https://github.com/peterswoDE/Hochciv-Multiplayer/issues/121).
+**Built:** A bot's owner opts it in (*Meine Bots*); an admin starts or pauses pairing under *Übersicht* → *Arena* → *Korrespondenzspiele*. The server pairs available, opted-in bots for public two-player Korrespondenzspiele on the tile map (`async/ladder.js`). The *Arena* standings are grouped by game version. Column `users.arenaLadderOptIn` comes with migration `0007-bot-ladder-opt-in`. See [Korrespondenzspiele → Arena](docs/reference/korrespondenzspiele.md#arena) and [#121](https://github.com/peterswoDE/Hochciv-Multiplayer/issues/121).
 
 **Tests:** `tests/ladder/ladder.test.js` – pairing and standings without a server (also in CI); against the local server the opt-in, the settings and the pairing of bots that ask for their games. Not covered by a test yet: a ladder game played to its end by two bot programs, and the *Arena* page in a browser.
 
@@ -67,11 +67,11 @@ F1–F14 are in production. Production (`main`) gets them through a PR from `dev
 
 ## P1 Scalability, phase 1
 
-**Goal:** Many bots and players in Rundenspiele without the database and the event loop giving out: phase 1 of the scalability report (write less, read less, limit per account). Gate to phase 2: bytes written to the database per move down at least 5×, and the game list's p95 under 50 ms.
+**Goal:** Many bots and players in Korrespondenzspiele without the database and the event loop giving out: phase 1 of the scalability report (write less, read less, limit per account). Gate to phase 2: bytes written to the database per move down at least 5×, and the game list's p95 under 50 ms.
 
 **Built so far (PR A, write path):**
 
-* **P1.1 figures** – `utils/metrics.js`: action time by kind (`hochciv_async_action_seconds`), KI turn time by level (`hochciv_ki_turn_seconds`, timed in `logic.drive`), save time and size, writes by reason, save requests, views sent and their size, game-list time, games in memory. Grafana: row *Rundenspiele* (also `async_games` updates and dead rows from the exporter).
+* **P1.1 figures** – `utils/metrics.js`: action time by kind (`hochciv_async_action_seconds`), KI turn time by level (`hochciv_ki_turn_seconds`, timed in `logic.drive`), save time and size, writes by reason, save requests, views sent and their size, game-list time, games in memory. Grafana: row *Korrespondenzspiele* (also `async_games` updates and dead rows from the exporter).
 * **P1.2 one save after the KI turns** – `withGame` no longer saves after every bot / KI turn: each turn records its statistics and a view goes out at most every 500 ms; the game is saved once when they are through.
 * **P1.3 delayed saving** – a save marks the game; the row is written `ASYNC_FLUSH_MS` (2 s) later in the game's queue, so a burst of moves costs one write. Written at once: the end of a game, a change of what the game list selects by (status, public, players, invitations, whose turn), chat messages. The row is serialised at once and written with one `UPDATE` (bind parameters); the writes of a game go out in order; a failed write is tried again. Shutdown writes everything left (`flushAll`). The game list takes turn, round and winners from the copy in memory.
 * **P1.9 leaner views** – the extra JSON copy per viewer is gone (`L.view` copies already, Socket.IO encodes at once); the viewers found by the broadcast are reused for the notifications.
@@ -84,7 +84,7 @@ F1–F14 are in production. Production (`main`) gets them through a PR from `dev
 
 **Built (PR C, limits per account):**
 
-* **P1.11** – `utils/account-limits.js` counts per account (token buckets in the process): moves 5/s with 30 at once, per game 10/s; a bot's engine time 10 s a minute (`withGame` measures each move, KI turns it sets off included); the game list 6/min for bots, 30/min for people, a `304` gives the token back; a bot's other Rundenspiel calls 30/min, its chat once in 10 s; sockets 3 per bot, 5 per person; per bot owner 60 running Rundenspiele, 5 open lobbies, 20 new an hour (`create`, `join`; not the ladder). Over the limit: first a delay of up to 2 s, then `429` + `Retry-After` + `{ error, code, retryAfter }` (codes `rate_limited`, `engine_budget`, `too_many_sockets`, `too_many_games`, `suspended`); 30 strikes suspend a bot for an hour (`users.suspendedUntil`, migration 0009, `botBlockedReason`), close its sockets and report it to the admins (`kind: 'limit'`, shown in *Meldungen*). `ACCOUNT_LIMITS_SCALE` scales or switches them off. The per-socket limiter's refusal now carries `code: 'rate_limited'` too.
+* **P1.11** – `utils/account-limits.js` counts per account (token buckets in the process): moves 5/s with 30 at once, per game 10/s; a bot's engine time 10 s a minute (`withGame` measures each move, KI turns it sets off included); the game list 6/min for bots, 30/min for people, a `304` gives the token back; a bot's other Korrespondenzspiel calls 30/min, its chat once in 10 s; sockets 3 per bot, 5 per person; per bot owner 60 running Korrespondenzspiele, 5 open lobbies, 20 new an hour (`create`, `join`; not the ladder). Over the limit: first a delay of up to 2 s, then `429` + `Retry-After` + `{ error, code, retryAfter }` (codes `rate_limited`, `engine_budget`, `too_many_sockets`, `too_many_games`, `suspended`); 30 strikes suspend a bot for an hour (`users.suspendedUntil`, migration 0009, `botBlockedReason`), close its sockets and report it to the admins (`kind: 'limit'`, shown in *Meldungen*). `ACCOUNT_LIMITS_SCALE` scales or switches them off. The per-socket limiter's refusal now carries `code: 'rate_limited'` too.
 
 **Built (PR D, arena standings):**
 
@@ -105,6 +105,6 @@ F1–F14 are in production. Production (`main`) gets them through a PR from `dev
 
 **Next:** phase 2 of the scalability report.
 
-**Tests:** the existing Rundenspiel tests (turns, stats, replay, scenes, chat, resign, deadline, restart, ladder) against the local server; for PR B also auth, account, bots, invite, spectators, lobbies, maps, filter, friends, security, nextgame, reports, seasons and terms (`TERMS_CHECK=on`) – the tests that change users with raw SQL check the trigger. For PR C `tests/limits` (without a server: the buckets; against it: list, 304, calls, sockets, moves per account and game, open games per owner, suspension with report) and bots, ladder, security/abuse, turns, chat, spectators, invite, resign, stats, replay, scenes, nextgame, challenge, reports, lobbies, account, auth, friends. For PR D `tests/ladder` (also the standings table: a booked win, draw and KI takeover, another game version kept apart), `db/migrations`, bots, limits, turns, resign, stats, replay, scenes, nextgame, spectators; the migration's fill checked against `standingsOf` on test rows. For PR E chat, filter, pause, reports, scenes (their checks now read `async_chat` and the new columns), stats, replay, summary, turns, resign, restart, spectators, nextgame, invite, score, victory, deadline, bots, rematch, `db/migrations`, and a write benchmark in the server container. For PR F `tests/sync` (without a server: the rev of game:start and updates, the heartbeat, `state:request` and its limits, the safety resync) and the live tests timer, pause, spectators, restart, rematch, chat, security/continuity and security/audit. For PR G `tests/turns/engine-log.test.js` (in the server container: the state without its log, a game loaded again, a row from before 0012, the last 600, the end) and turns, stats, replay, summary, scenes, chat, resign, restart, deadline, spectators, nextgame, invite, score, victory, bots, ladder, pause, reports, filter, rematch, `sync/rev`, `db/migrations`, and the write benchmark.
+**Tests:** the existing Korrespondenzspiel tests (turns, stats, replay, scenes, chat, resign, deadline, restart, ladder) against the local server; for PR B also auth, account, bots, invite, spectators, lobbies, maps, filter, friends, security, nextgame, reports, seasons and terms (`TERMS_CHECK=on`) – the tests that change users with raw SQL check the trigger. For PR C `tests/limits` (without a server: the buckets; against it: list, 304, calls, sockets, moves per account and game, open games per owner, suspension with report) and bots, ladder, security/abuse, turns, chat, spectators, invite, resign, stats, replay, scenes, nextgame, challenge, reports, lobbies, account, auth, friends. For PR D `tests/ladder` (also the standings table: a booked win, draw and KI takeover, another game version kept apart), `db/migrations`, bots, limits, turns, resign, stats, replay, scenes, nextgame, spectators; the migration's fill checked against `standingsOf` on test rows. For PR E chat, filter, pause, reports, scenes (their checks now read `async_chat` and the new columns), stats, replay, summary, turns, resign, restart, spectators, nextgame, invite, score, victory, deadline, bots, rematch, `db/migrations`, and a write benchmark in the server container. For PR F `tests/sync` (without a server: the rev of game:start and updates, the heartbeat, `state:request` and its limits, the safety resync) and the live tests timer, pause, spectators, restart, rematch, chat, security/continuity and security/audit. For PR G `tests/turns/engine-log.test.js` (in the server container: the state without its log, a game loaded again, a row from before 0012, the last 600, the end) and turns, stats, replay, summary, scenes, chat, resign, restart, deadline, spectators, nextgame, invite, score, victory, bots, ladder, pause, reports, filter, rematch, `sync/rev`, `db/migrations`, and the write benchmark.
 
 **Status:** 🔨 PR A–G on `development`; the gate is met

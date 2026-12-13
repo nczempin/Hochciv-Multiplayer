@@ -119,7 +119,7 @@ router.post('/:id/description', rateLimit, async (req, res) => {
     res.json({ description });
 });
 
-// The bot ladder of the Rundenspiele (async/ladder.js): the owner opts the bot in or out
+// The bot ladder of the Korrespondenzspiele (async/ladder.js): the owner opts the bot in or out
 router.post('/:id/ladder-opt-in', rateLimit, async (req, res) => {
     const optedIn = req.body?.arenaLadderOptIn;
     if (typeof optedIn !== 'boolean') return res.status(400).json(fail('invalid_action'));

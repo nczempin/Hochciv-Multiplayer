@@ -1,7 +1,7 @@
 /**
  * TEST ONLY – runs inside the server container, called by stats.test.js (stdin → node -).
  *
- * Creates a real Rundenspiel of two accounts through async/service.js, then lets the 7-day
+ * Creates a real Korrespondenzspiel of two accounts through async/service.js, then lets the 7-day
  * takeover (shortened to 1 ms here) hand both seats to the KI, which plays the game to its end –
  * every step goes through the service's own save path, which records the statistics and the
  * replay frames. Prints the stored statistics, the finished view, the match record and its

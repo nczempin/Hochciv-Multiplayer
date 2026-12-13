@@ -1,5 +1,5 @@
 /**
- * Lobby presets (F25): the host of a live lobby or of a new Rundenspiel keeps the settings under
+ * Lobby presets (F25): the host of a live lobby or of a new Korrespondenzspiel keeps the settings under
  * a name and loads them again with one pick. Kept with the account (GET/PUT /api/account/presets,
  * utils/presets.js), so they are on every device; guests don't see the row.
  *
@@ -8,7 +8,7 @@
  *
  * One preset serves both: the map ('tiles' is the live lobby's 'random' and the form's
  * 'plaettchen'), empires and KI seats, nations, events, wonders, KI level, player-bots, public,
- * ranked, and the time per turn of each kind (turnTime live, turnDays Rundenspiel). Saving under
+ * ranked, and the time per turn of each kind (turnTime live, turnDays Korrespondenzspiel). Saving under
  * an existing name keeps the other kind's time. A custom map is kept by its name in
  * "Meine Karten"; if it is gone, the map stays as it is.
  */
@@ -130,7 +130,7 @@
             if (typeof MP === 'undefined' || !MP.user) return '';
             if (this.owner !== MP.user.id) { this.reset(); this.owner = MP.user.id; }     // another account
             if (!this.list) { this.load().then(() => this.redraw(kind)); }
-            // its changes stay here: the Rundenspiel form redraws itself on every change
+            // its changes stay here: the Korrespondenzspiel form redraws itself on every change
             return `<div class="mpp-row" id="mpp-${kind}" onchange="event.stopPropagation()">${this.inner(kind)}</div>`;
         },
         inner: function (kind) {
@@ -176,7 +176,7 @@
             const list = (this.list || []).slice();
             const old = list.find(p => p.name === name);
             if (!old && list.length >= 10) return toast(tx('Höchstens 10 Vorlagen.'));
-            // the other kind's time per turn stays (a live lobby has no days, a Rundenspiel no minutes)
+            // the other kind's time per turn stays (a live lobby has no days, a Korrespondenzspiel no minutes)
             const s = Object.assign({}, old ? old.s : {}, kind === 'live' ? this.fromLive() : this.fromAsync());
             const next = old ? list.map(p => (p === old ? { name, s } : p)) : list.concat({ name, s });
             try {

@@ -5,9 +5,11 @@
  *     challenge: one empire to play, a goal (win, win within N rounds, survive N rounds, reach X
  *     points within N rounds), the KI level of the others, a name and a description.
  *   · *🎯 Challenges* in the multiplayer menu: one's own challenges and opening one by its code.
+ *     *+ Challenge erstellen* there lists one's games with a replay; picking one opens its replay
+ *     at the last turn with the save dialog (?replay=<id>&challenge=1, client/replay.js).
  *   · A challenge's dialog: what it is, its leaderboard, start / continue an attempt, and for its
  *     author publish (a 6-character code and a link ?scenario=<id>), unpublish and delete.
- * An attempt is a Rundenspiel (ASYNC.open). Server: utils/scenario.js, /api/scenarios.
+ * An attempt is a Korrespondenzspiel (ASYNC.open). Server: utils/scenario.js, /api/scenarios.
  */
 (function () {
     'use strict';
@@ -61,7 +63,8 @@
             const tabs = [['popular', T('Beliebt')], ['new', T('Neu')], ['played', T('Meistgespielt')],
                 ['favorites', '★ ' + T('Favoriten'), true], ['mine', T('Meine'), true]];
             modal('🎯 ' + T('Challenges'), `<div id="sc-box">
-                <p class="sub">${T('Eine Challenge ist eine Spielsituation mit einem Ziel: du spielst ein Reich, die KI alle anderen. Machen kannst du eine in jeder Wiederholung (🎯 in der Leiste unten).')}</p>
+                <p class="sub">${T('Eine Challenge ist eine Spielsituation mit einem Ziel: du spielst ein Reich, die KI alle anderen.')}</p>
+                <button class="btn wide primary" id="sc-create" onclick="SCENARIO.createPick()">+ ${T('Challenge erstellen')}</button>
                 <form class="sc-code" id="sc-code-form" onsubmit="SCENARIO.openCode(this.code.value); return false">
                   <input name="code" id="sc-code" maxlength="8" autocomplete="off" placeholder="${esc(T('Code, z. B. K7QX2M'))}" aria-label="${esc(T('Challenge-Code'))}">
                   <button class="btn" type="submit">${T('Öffnen')}</button></form>
@@ -82,6 +85,34 @@
                 timer = setTimeout(() => { h.q = ($('sc-q') || {}).value.trim(); this.hubLoad(true); }, 300);
             };
             this.hubLoad(true);
+        },
+
+        // ── Making one: pick an own game with a replay ─────────────────────────
+
+        /** The own games with a replay; picking one opens its replay with the save dialog. */
+        createPick: async function () {
+            if (!MP.user) { toast(T('Eigene Challenges gibt es nur mit Anmeldung.')); return MP.showAuthModal(); }
+            const box = $('sc-box');
+            if (!box) return;
+            box.innerHTML = `<p><a href="#" id="sc-create-back" onclick="SCENARIO.openHub(); return false">‹ ${T('Zurück')}</a></p>
+                <h3 class="sc-name">${T('Challenge erstellen')}</h3>
+                <p class="sub">${T('Wähle eines deiner Spiele. Seine Wiederholung öffnet sich am letzten Zug: Dort suchst du dir den Zug aus, bearbeitest den Spielstand, wenn du willst, und legst Reich und Ziel fest.')}</p>
+                <div id="sc-games"><p class="sub">${T('Lade...')}</p></div>`;
+            let games;
+            try {
+                const r = await fetch('/api/account/history', { credentials: 'same-origin' });
+                if (!r.ok) throw new Error(T('Fehler beim Laden.'));
+                games = (await r.json()).filter(g => g.hasReplay);
+            } catch (e) { return fail('sc-games', e); }
+            const list = $('sc-games');
+            if (!list) return;
+            list.innerHTML = games.length ? `<ul class="sc-list sc-games">${games.map(g => {
+                const date = new Date(g.matchDate).toLocaleDateString(HC_I18N.locale());
+                const names = (g.participants || []).map(p => p.name).filter(Boolean).join(', ');
+                return `<li><a href="/?replay=${esc(encodeURIComponent(g.id))}&amp;challenge=1" class="sc-game"><b>${esc(date)}</b> · ${esc(T('%s Runden', g.durationRounds))}</a>
+                    <span class="sub">${esc(names)}</span></li>`;
+            }).join('')}</ul>`
+                : `<p class="sub mph-empty">${T('Noch keine Spiele mit Wiederholung. Spiel eine Partie – danach kannst du aus jedem ihrer Züge eine Challenge machen.')}</p>`;
         },
 
         hubTab: function (tab) {
@@ -217,7 +248,7 @@
                 ${row(T('Weltwunder'), s.wonders ? T('Mit') : T('Ohne'))}</table>
               ${s.source ? `<p class="sub"><a href="/?replay=${esc(encodeURIComponent(s.source.gameId))}&turn=${esc(s.source.turn + 1)}">▶ ${T('Zur Wiederholung dieses Zugs')}</a>${s.edits ? ` · <span id="sc-edited">✏ ${esc(T('bearbeitet (%s Änderungen)', s.edits))}</span>` : ''}</p>`
                 : s.edits ? `<p class="sub" id="sc-edited">✏ ${esc(T('bearbeitet (%s Änderungen)', s.edits))}</p>` : ''}
-              <p class="sub">${T('Allein gegen die KI als Rundenspiel, so oft du willst. Die Würfel für Techniken und Ereignisse fallen bei jedem Versuch gleich. Aufgeben zählt als Niederlage.')}</p>
+              <p class="sub">${T('Allein gegen die KI als Korrespondenzspiel, so oft du willst. Die Würfel für Techniken und Ereignisse fallen bei jedem Versuch gleich. Aufgeben zählt als Niederlage.')}</p>
               ${this.meHtml(d)}
               ${d.me && d.me.own ? this.ownerHtml(s) : ''}
               <h4 class="mpa-h">${T('Bestenliste')} <span class="sub">${esc(T('%s Spieler, %s Versuche laufen', d.finished, d.playing))}</span></h4>
@@ -569,12 +600,15 @@
             this.edShow();
         },
 
-        /** The challenge's name for lists of Rundenspiele (client/mp/async.js). */
+        /** The challenge's name for lists of Korrespondenzspiele (client/mp/async.js). */
         label: c => '🎯 ' + T('Challenge „%s“', c.scenario.name),
     };
 
     const style = document.createElement('style');
     style.textContent = `
+        #sc-create { margin:8px 0 4px; }
+        .sc-games .sc-game { text-decoration:none; color:inherit; }
+        .sc-games .sc-game:hover b { text-decoration:underline; }
         .sc-code { display:flex; gap:8px; margin:8px 0 4px; }
         .sc-code input { flex:1; font:inherit; text-transform:uppercase; letter-spacing:.08em; }
         .sc-code .btn { flex:0 0 auto; width:auto; margin:0; }

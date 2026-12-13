@@ -13,7 +13,7 @@
  *    position, which seats count (people, player-bots, both, the KI, all – player-bots marked
  *    from the match record), the filters, techs and wonders, winners vs. the others;
  *    normal, 1 gegen 1 and Marathon each on their own (also matches from a match record), or all.
- * 3. A real Rundenspiel played to the end by the KI (finish-async.js in the container): its facts
+ * 3. A real Korrespondenzspiel played to the end by the KI (finish-async.js in the container): its facts
  *    are computed from the replay and GET /api/stats counts it; filters are sanitised; the admin
  *    variant needs a login.
  * 4. The game page: menu button "Statistiken", the overlay with its tables, a filter, sorting by
@@ -268,12 +268,12 @@ async function rundenspiel() {
         const res = inServer(fs.readFileSync(path.join(__dirname, 'finish-async.js'), 'utf8'),
             { USER_A: a.id, NAME_A: a.name, USER_B: b.id, NAME_B: b.name });
         out = JSON.parse(res.split('\n').pop());
-        ok(out.status === 'finished' && out.game, 'Rundenspiel: the KI played it to the end', `round ${out.round}`);
+        ok(out.status === 'finished' && out.game, 'Korrespondenzspiel: the KI played it to the end', `round ${out.round}`);
         let src = '';
         for (let n = 0; n < 40 && src !== 'replay'; n++) { await sleep(250); src = sql(`SELECT facts->>'src' FROM games WHERE id = '${out.game.id}'`); }
-        ok(src === 'replay', 'Rundenspiel: its facts come from the replay', src);
+        ok(src === 'replay', 'Korrespondenzspiel: its facts come from the replay', src);
         const f = JSON.parse(sql(`SELECT facts FROM games WHERE id = '${out.game.id}'`));
-        ok(f.n === 2 && f.p.every(p => p.pos && p.t) && f.p.filter(p => p.won).length >= 1 && f.r === out.round, 'Rundenspiel: positions, techs, winner', JSON.stringify({ n: f.n, r: f.r, win: f.win }));
+        ok(f.n === 2 && f.p.every(p => p.pos && p.t) && f.p.filter(p => p.won).length >= 1 && f.r === out.round, 'Korrespondenzspiel: positions, techs, winner', JSON.stringify({ n: f.n, r: f.r, win: f.win }));
         // the API counts the match (its seats were taken over by the KI)
         await forgetCaches();
         const all = await (await fetch(`${BASE}/api/stats?seats=all`)).json();

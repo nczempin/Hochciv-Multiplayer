@@ -223,7 +223,7 @@
             : g.won ? `<span class="hcp-res win">${tx('Sieg')}</span>` : `<span class="hcp-res loss">${tx('Niederlage')}</span>`;
         const shift = g.mmrShift == null ? ''
             : ` · <span class="hcp-shift ${g.mmrShift > 0 ? 'up' : g.mmrShift < 0 ? 'down' : ''}">${esc(fmtShift(g.mmrShift))} MMR</span>`;
-        const type = g.solo ? tx('Einzelspiel') : (g.async ? tx('Rundenspiel') : tx('Live')) + (g.ranked ? ', ' + tx('gewertet') : '');
+        const type = g.solo ? tx('Einzelspiel') : (g.async ? tx('Korrespondenzspiel') : tx('Live')) + (g.ranked ? ', ' + tx('gewertet') : '');
         const players = [...g.players].sort((a, b) => b.points - a.points);
         const rows = players.map(p => `<tr class="${p.isWinner ? 'win' : ''}">
                 <td>${p.userId === ownerId ? esc(p.name) : link(p.name, p.userId)}${p.isBot ? ` <small>(${tx('Bot')})</small>` : p.botAccount ? ' 🤖' : ''}</td>

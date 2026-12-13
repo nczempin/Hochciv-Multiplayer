@@ -1347,7 +1347,7 @@
     {
       "type": "row",
       "id": 29,
-      "title": "Rundenspiele",
+      "title": "Korrespondenzspiele",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1821,7 +1821,7 @@
         "y": 84
       },
       "type": "timeseries",
-      "title": "Rundenspiele im Speicher",
+      "title": "Korrespondenzspiele im Speicher",
       "targets": [
         {
           "datasource": {

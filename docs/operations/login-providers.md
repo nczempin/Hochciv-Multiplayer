@@ -20,11 +20,11 @@ After logging in or linking an account, players return to the game with a short 
 * A logged-in player can link Google/Discord on the account page. Linking needs a recent login (the account page asks for the password or an authenticator code first), or the second factor if the account has one.
 * Unlinking is only allowed if the account keeps a way to log in: a password, a passkey or the other provider.
 * An account with a second factor is asked for it once, when a Google/Discord account is linked to it (`/?oauth=mfa` opens the dialog). After that, Google/Discord log in without it.
-* Linking a Discord account that was created by the [Discord Activity](discord-activity.md) merges the Activity account into the real one: game history, Rundenspiele, games played and MMR move over (`utils/mergeAccounts.js`).
+* Linking a Discord account that was created by the [Discord Activity](discord-activity.md) merges the Activity account into the real one: game history, Korrespondenzspiele, games played and MMR move over (`utils/mergeAccounts.js`).
 
 ## Discord direct messages
 
-Players with a linked Discord account can get their Rundenspiel notifications (your turn, invitations, reminders, takeover, game over) as a direct message from the Hochciv bot – the switch *Discord-Nachricht, wenn ich am Zug bin* below the Rundenspiel list. It is off by default (`users.notifyDiscord`).
+Players with a linked Discord account can get their Korrespondenzspiel notifications (your turn, invitations, reminders, takeover, game over) as a direct message from the Hochciv bot – the switch *Discord-Nachricht, wenn ich am Zug bin* below the Korrespondenzspiel list. It is off by default (`users.notifyDiscord`).
 
 * Needs the **bot token** of the Discord application (*Admin-Bereich → OAuth → Discord*, the same field the [Activity](discord-activity.md) uses). Without it the switch is hidden.
 * Discord only lets a bot write to users who share a server with it and allow DMs from that server's members. So the bot must be on a server the players join (Developer Portal → OAuth2 → URL Generator, scope `bot`, no permissions needed) – set its invitation as `DISCORD_INVITE_URL`, the game shows it when DMs don't work.

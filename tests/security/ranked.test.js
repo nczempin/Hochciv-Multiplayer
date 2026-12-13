@@ -5,11 +5,11 @@
  *   npm i --no-save playwright-core
  *   node tests/security/ranked.test.js [http://localhost:3000]
  *
- * 1. Unit (R-06): a Rundenspiel continued from a ranked live game (config.fromLive) – a missed
- *    deadline hands the seat to the KI without MMR penalty; an ordinary ranked Rundenspiel still
+ * 1. Unit (R-06): a Korrespondenzspiel continued from a ranked live game (config.fromLive) – a missed
+ *    deadline hands the seat to the KI without MMR penalty; an ordinary ranked Korrespondenzspiel still
  *    costs −15.
  * 2. Server (R-07): a seat that resigned in a ranked live game loses its 15 MMR (and gets a played
- *    game) when the host continues the game as a Rundenspiel.
+ *    game) when the host continues the game as a Korrespondenzspiel.
  * 3. Live (R-02): a ranked duel of A and B. After the start, a third account C connects with B's
  *    secret clientId and is refused; B (own account) can still reconnect to the seat.
  *
@@ -63,7 +63,7 @@ function unit() {
     const plain = game(undefined), conv = game('ABC123');
     const rp = L.timeout(plain), rc = L.timeout(conv);
     const who = 'u' + S.players[S.cur].slot;
-    ok(rp.penalized.join() === who, 'unit: ranked Rundenspiel – the missed deadline costs MMR', JSON.stringify(rp));
+    ok(rp.penalized.join() === who, 'unit: ranked Korrespondenzspiel – the missed deadline costs MMR', JSON.stringify(rp));
     ok(rc.replaced.join() === who && rc.penalized.length === 0, 'unit: converted ranked game – the KI takes the seat without MMR penalty', JSON.stringify(rc));
     ok(conv.seats.find(s => s.userId === who).penalty === 0, 'unit: converted ranked game – the seat records no penalty');
 }
@@ -88,7 +88,7 @@ function serverFromLive() {
         })().catch(e => { console.log(JSON.stringify({ error: e.message })); process.exit(0); });`);
     const r = JSON.parse(out);
     if (r.id) asyncIds.push(r.id);
-    ok(!!r.id, 'server: ranked live game continued as a Rundenspiel', out);
+    ok(!!r.id, 'server: ranked live game continued as a Korrespondenzspiel', out);
     const [mc, gc] = sql(`SELECT mmr || ':' || "gamesPlayed" FROM users WHERE id = '${c.id}'`).split(':').map(Number);
     ok(mc === 985 && gc === 1, 'server: the seat resigned in the live game loses 15 MMR and gets a played game', `${mc}:${gc}`);
     const ma = Number(sql(`SELECT mmr FROM users WHERE id = '${a.id}'`));

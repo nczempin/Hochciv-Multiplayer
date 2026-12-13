@@ -9,7 +9,7 @@
  *
  * Live: the lobby shows the switch on the tile map, not in Marathon, it adds the six experimental nations (eight
  * with wonders), a nation that is no longer offered falls back to random, and a game with Rom starts.
- * Rundenspiel: the switch in the form, Azteken with wonders is accepted and stored, Rom without the
+ * Korrespondenzspiel: the switch in the form, Azteken with wonders is accepted and stored, Rom without the
  * switch, in Marathon or in a ranked game is refused.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
@@ -108,7 +108,7 @@ async function rundenspiel(browser, errors, user, ids) {
     const ctx = await browser.newContext({ locale: 'de-DE' });
     await ctx.request.post(BASE + '/api/auth/login', { data: { username: user.name, password: PASSWORD } });
     const page = await ctx.newPage();
-    page.on('pageerror', e => errors.push(`Rundenspiel: ${e.message}`));
+    page.on('pageerror', e => errors.push(`Korrespondenzspiel: ${e.message}`));
     await page.goto(BASE + '/');
     await page.waitForFunction(() => typeof MP !== 'undefined' && typeof ASYNC !== 'undefined');
     await page.evaluate(() => MP.fetchUser());

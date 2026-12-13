@@ -1,6 +1,6 @@
 /**
  * Nation draft and turn positions (F34) – pure logic, shared by live games (sockets/game.js) and
- * Rundenspiele (async/logic.js). No engine, no I/O: the nations come in as `civs`
+ * Korrespondenzspiele (async/logic.js). No engine, no I/O: the nations come in as `civs`
  * ([{ k, abilities: [{ k }] }]) and the random numbers as `rnd` (() => [0, 1)).
  *
  * Nation modes (gameConfig.civMode):

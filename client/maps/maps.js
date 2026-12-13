@@ -3,7 +3,7 @@
  * mp.js (inject.js), styles in maps.css. Server side: routes/maps.js, maps/service.js.
  *
  *   MAPBROWSER.open()            from the main menu, the multiplayer menu, the editor, "Meine Karten"
- *   MAPBROWSER.open({ pick })    from a lobby or the Rundenspiel form: "Wählen" hands the map to
+ *   MAPBROWSER.open({ pick })    from a lobby or the Korrespondenzspiel form: "Wählen" hands the map to
  *                                pick(map, entry) and closes the browser
  *   MAPBROWSER.favs              the player's favorites (published ones), for the lobby's map menu
  *

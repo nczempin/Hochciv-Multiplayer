@@ -2,10 +2,10 @@
  * Books a finished game (R-18 of the findings report): the MMR of every rated account, the
  * "games played" counters and the match record (games) in one database transaction – either all
  * of it is stored or nothing. The accounts' rows are locked (SELECT … FOR UPDATE, in id order)
- * and their MMR read inside the transaction, so a live and a Rundenspiel result of the same
+ * and their MMR read inside the transaction, so a live and a Korrespondenzspiel result of the same
  * account at the same time can't overwrite each other.
  *
- * Used by the live games (sockets/game.js processGameOverMmr) and the Rundenspiele
+ * Used by the live games (sockets/game.js processGameOverMmr) and the Korrespondenzspiele
  * (async/service.js processResult).
  *
  *   book({ players, ranked, penalty, record, after }) → the created Game
@@ -16,7 +16,7 @@
  *   record   – players → the fields of the Game row
  *   after    – (game, transaction) → more writes that belong to the same result
  *
- *   penalize(userIds, mmr, { transaction }) – the penalty alone (book's penalty, a Rundenspiel
+ *   penalize(userIds, mmr, { transaction }) – the penalty alone (book's penalty, a Korrespondenzspiel
  *              seat the KI took over): each account a played game and −mmr, not below 0 – in
  *              the given transaction or a new one
  */

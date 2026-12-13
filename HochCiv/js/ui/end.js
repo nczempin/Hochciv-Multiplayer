@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/end.js – Spielende: Ergebnis, Nochmal spielen, Konfetti.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -150,7 +152,9 @@ function startEinfach(stufe) {
   startGameScreen();
 }
 
-function gameOver() {
+// `zurueck` (v115): vom Analysebrett zurück – dasselbe Fenster, ohne Konfetti
+function gameOver(zurueck) {
+  if (anAktiv()) return;                     // auf dem Analysebrett bleibt das Ende ein Stand
   if (S.fg && typeof fgSpielende === 'function') return fgSpielende();   // Erstes Spiel (v92)
   const o = S.over, w = o.winner;
   const namen = (o.winners || [w]).map(i => civOf(S.players[i]).n).join(T(' und '));
@@ -196,11 +200,14 @@ function gameOver() {
     // Die Stufe der nächsten Partie steht im Knopf (v102): nach einem Sieg eine schwerer
     nochmal = `<button class="btn primary wide" id="go-again">${T('Nochmal spielen · %s', name(neu))}</button>`;
   }
-  modal(titel, `<p class="sub">${o.how}</p>${tafel}${tipp}${nochmal}
+  // Analysebrett (v115): unter „Nochmal spielen", wenn die Partie aufgezeichnet ist
+  const analyse = histKann(S) ? `<button class="btn wide" id="go-analyse">${T('Analysebrett')}</button>` : '';
+  modal(titel, `<p class="sub">${o.how}</p>${tafel}${tipp}${nochmal}${analyse}
     <button class="btn wide" id="go-menu">${T('Zurück zum Menü')}</button>`);
   if ($('go-again')) $('go-again').onclick = () => rematch(gewonnen);
+  if ($('go-analyse')) $('go-analyse').onclick = anStarten;
   $('go-menu').onclick = () => { store('hochciv.save', null); location.reload(); };
-  confetti(civOf(S.players[w]).color);
+  if (zurueck !== true) confetti(civOf(S.players[w]).color);
 }
 /* Kleiner Sieggruß: ein paar Papierschnipsel, die einmal durchs Bild fallen.
    Bewusst sparsam – 40 Stück, gut zwei Sekunden, danach räumt es sich selbst ab.

@@ -1,7 +1,7 @@
 /**
  * Discord Activity players get an account automatically (no e-mail, no password, origin
  * 'activity'). When someone links that Discord account to their real account, the Activity
- * account is merged into it: game history, Rundenspiele, games played and MMR move over and the
+ * account is merged into it: game history, Korrespondenzspiele, games played and MMR move over and the
  * Activity account is deleted.
  */
 const { Op } = require('sequelize');
@@ -47,7 +47,7 @@ async function mergeInto(into, from) {
             await g.save({ transaction });
         }
 
-        // Finished / cancelled Rundenspiele (running ones were refused above)
+        // Finished / cancelled Korrespondenzspiele (running ones were refused above)
         for (const col of ['participantIds', 'invitedIds', 'waitingIds']) {
             await sequelize.query(
                 `UPDATE async_games SET "${col}" = array_replace("${col}", :from::uuid, :into::uuid) WHERE :from::uuid = ANY("${col}")`,

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/boot.js – Start: Sprache, Menü, Verdrahtung der Knöpfe, Regeln, Laden und Speichern.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -83,6 +85,8 @@ function boot() {
   // Das Panel des Ersten Spiels: Tipp, Beenden
   $('tut-next').onclick = () => { if (ui.fg) fgNavKnopf(); };
   $('tut-quit').onclick = () => { if (ui.fg) fgBeenden(); };
+  anInit();                     // Analysebrett (v115)
+  forschInit();                 // Forschung sichtbar (v116)
   $('m-editor').onclick = () => { editMap = null; show('screen-editor'); editorScreen(); };
   $('m-rules').onclick = () => rulesModal();
   // migrateState: Spielstände von vor v82 behalten ihren Techtree (S.altTree → S.oldTree)
@@ -136,9 +140,12 @@ function boot() {
     // Das Menü (v102): Regeln, Protokoll, die eine Vorliebe (Animationen), Export, Ende.
     // Die Einstellungen sind entfallen; hochkant läuft das Spiel seit v112 hochkant.
     const stufe = (k, n) => `<button data-anim="${k}"${prefs.anim === k ? ' class="on"' : ''}>${n}</button>`;
+    // Stadtnamen auf der Karte (v115): an/aus, gleich sichtbar
+    const namen = (an, n) => `<button data-names="${an ? 1 : 0}"${prefs.names === an ? ' class="on"' : ''}>${n}</button>`;
     modal(T('Menü'), `<button class="btn wide" id="mm-rules">${T('Regeln & Technologien')}</button>
       <button class="btn wide" id="mm-log">${T('Protokoll')}</button>
       <div class="mm-row"><span>${T('Animationen')}</span><div class="seg" id="mm-anim">${stufe('langsam', T('Langsam'))}${stufe('schnell', T('Schnell'))}${stufe('aus', T('Keine'))}</div></div>
+      <div class="mm-row"><span>${T('Stadtnamen')}</span><div class="seg" id="mm-names">${namen(true, T('An'))}${namen(false, T('Aus'))}</div></div>
       <button class="btn wide" id="mm-export">${T('Spielstand exportieren')}</button>
       <button class="btn wide" id="mm-quit">${T('Spiel beenden')}</button>`);
     $('mm-rules').onclick = rulesModal;
@@ -147,7 +154,12 @@ function boot() {
       setAnim(b.dataset.anim);
       $('mm-anim').querySelectorAll('[data-anim]').forEach(x => x.classList.toggle('on', x === b));
     });
-    $('mm-export').onclick = () => download('hochzeiv-spielstand.json', JSON.stringify(S));
+    $('mm-names').querySelectorAll('[data-names]').forEach(b => b.onclick = () => {
+      setNames(b.dataset.names === '1');
+      $('mm-names').querySelectorAll('[data-names]').forEach(x => x.classList.toggle('on', x === b));
+      redraw();
+    });
+    $('mm-export').onclick = () => download('hochzeiv-spielstand.json', JSON.stringify(anAktiv() ? AN.ende : S));
     $('mm-quit').onclick = () => { store('hochciv.save', null); location.reload(); };
   };
   $('ed-save').onclick = () => editorSave();
@@ -208,6 +220,7 @@ function swStart() {
   if (app && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 }
 function startGameScreen() {
+  histZiel(S);                  // diese Partie wird fürs Analysebrett aufgezeichnet (v115)
   show('screen-game');
   redraw();
   setBarHeight();
@@ -227,7 +240,7 @@ function rulesModal() {
       <li>${T('Einkommen aus allen Feldern rund um deine Städte plus Bevölkerung.')}</li>
       <li>${T('Macht halbiert sich (aufgerundet).')}</li>
       <li>${T('Aktionen in beliebiger Reihenfolge, beliebig oft.')}</li>
-      <li>${T('Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung + benachbarte Armeen. Zwei Züge in Folge stärker → Stadt erobert; die Hauptstadt nach drei Zügen, auch mit Pausen.')}</li>
+      <li>${T('Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung + benachbarte Armeen, in der Hauptstadt doppelt. Zwei Züge in Folge stärker → Stadt erobert.')}</li>
       <li>${T('Sieg: Singularität · mehr als %s der Weltbevölkerung (UN %s, Theologie %s; geprüft am Ende jeder Runde, wenn alle gleich oft gezogen haben – dann endet das Spiel sofort) · gegnerische Hauptstadt · Weltwunder der Stufe 3. Außer beim Militärsieg endet das Spiel erst am Rundenende; mehrere Ansprüche entscheiden Punkte (Bevölkerung + Wunder + Technologien).',
         victoryLabels(S).base, victoryLabels(S).un, victoryLabels(S).theologie)}</li>
     </ol>
@@ -292,7 +305,7 @@ function einfachRegelnHtml() {
       <li>${T('Einkommen aus allen Feldern rund um deine Städte plus Bevölkerung.')}</li>
       <li>${T('Macht halbiert sich (aufgerundet).')}</li>
       <li>${T('Aktionen in beliebiger Reihenfolge, beliebig oft.')}</li>
-      <li>${T('Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung + benachbarte Armeen. Zwei Züge in Folge stärker → Stadt erobert; die Hauptstadt nach drei Zügen, auch mit Pausen.')}</li>
+      <li>${T('Kampf: Angriff = Macht je Armee, Verteidigung = Bevölkerung + benachbarte Armeen, in der Hauptstadt doppelt. Zwei Züge in Folge stärker → Stadt erobert.')}</li>
       <li>${T('Sieg: Singularität · gegnerische Hauptstadt. Die eroberte Hauptstadt beendet das Spiel sofort, die Singularität am Rundenende – erforschen beide sie in derselben Runde, entscheiden Punkte (Bevölkerung + Technologien).')}</li>
     </ol>
     <p class="sub">${T('Ressourcen gelten nur für den laufenden Zug – nur Macht bleibt liegen. 2 Münzen zählen als 1 Nahrung oder 1 Wissenschaft.')}</p>

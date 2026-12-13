@@ -12,7 +12,7 @@
  *    before the game's own turn-start dialogs, which follow when it closes; the HUD button opens
  *    it again; "automatisch zeigen" off keeps it closed; a reconnect brings the summary back;
  *    the other player and spectators get none.
- * 3. Rundenspiel (two test accounts): after B's turn, A's "your turn" e-mail (written to the log
+ * 3. Korrespondenzspiel (two test accounts): after B's turn, A's "your turn" e-mail (written to the log
  *    locally) carries the summary; opening the game shows the popup.
  *
  * Test accounts and games are deleted afterwards. Uses an installed Chrome or Edge (no browser
@@ -234,18 +234,18 @@ async function rundenspiel(browser, errors) {
         const since = new Date().toISOString();
         const r1 = await act(ca);
         const r2 = await act(cb);
-        ok(r1.ok && r2.ok, 'Rundenspiel: A and B end their turns', JSON.stringify([r1, r2]));
+        ok(r1.ok && r2.ok, 'Korrespondenzspiel: A and B end their turns', JSON.stringify([r1, r2]));
         await sleep(1500);
         const log = execFileSync('docker', ['logs', '--since', since, CONTAINER]).toString();
         const mail = log.split('--- SIMULATED EMAIL ---').find(m => m.includes(`To: ${ua.name}@example.com`) && m.includes('Du bist am Zug'));
-        ok(!!mail && /Seit deinem letzten Zug:/.test(mail) && /Punkte: .*du [+-]\d+/.test(mail), 'Rundenspiel: A\'s "your turn" e-mail carries the summary',
+        ok(!!mail && /Seit deinem letzten Zug:/.test(mail) && /Punkte: .*du [+-]\d+/.test(mail), 'Korrespondenzspiel: A\'s "your turn" e-mail carries the summary',
             mail ? mail.split('\n').filter(l => /Seit|•/.test(l)).join(' | ') : 'no mail');
 
         const page = await ca.newPage();
         page.on('pageerror', e => errors.push(`RA: ${e.message}`));
         await page.goto(BASE + '/?async=' + g.id);
         const pop = await until(() => page.evaluate(() => document.getElementById('overlay').classList.contains('show') && document.getElementById('ov-title').textContent), 20000);
-        ok(pop === 'Seit deinem letzten Zug', 'Rundenspiel: opening the game shows the popup', String(pop));
+        ok(pop === 'Seit deinem letzten Zug', 'Korrespondenzspiel: opening the game shows the popup', String(pop));
         await ca.close(); await cb.close();
     } finally {
         if (gameId) sql(`DELETE FROM async_games WHERE id = '${gameId}'`);

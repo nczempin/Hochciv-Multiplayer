@@ -1,12 +1,12 @@
 /**
- * Live games (F27): the host pauses the game, or lets it go on as a Rundenspiel. Loaded after
+ * Live games (F27): the host pauses the game, or lets it go on as a Korrespondenzspiel. Loaded after
  * mp.js (inject.js), which calls PAUSE.attach(socket), PAUSE.set(paused) with every state and
  * PAUSE.menu(…) when the game menu (☰) opens.
  *
  *   Pause:  'game:pause' { pause } (host). Nobody can act (MP.isMyTurn is false), the turn timer
  *           stands still; a banner tells everyone, the host's banner has "Fortsetzen".
- *   Rundenspiel: 'game:toAsync' { turnDays } (host, logged in). The server moves the game to a
- *           Rundenspiel (async/service.js fromLive) and sends 'game:toAsync' { asyncId }: players
+ *   Korrespondenzspiel: 'game:toAsync' { turnDays } (host, logged in). The server moves the game to a
+ *           Korrespondenzspiel (async/service.js fromLive) and sends 'game:toAsync' { asyncId }: players
  *           with an account open it, guests (their empires go to the KI) and spectators are told.
  *           The server also does this itself when it shuts down (`restart: true`, sockets/game.js
  *           convertAllOnShutdown): then the page waits until the server is back before it opens it.
@@ -73,17 +73,17 @@
                 parent.insertBefore(b, before);
             };
             add('mm-pause', MP.paused ? '▶ ' + tx('Fortsetzen') : '⏸ ' + tx('Pause'), () => { closeModal(); this.toggle(!MP.paused); });
-            if (MP.user) add('mm-to-async', '📨 ' + tx('Als Rundenspiel fortsetzen'), () => this.askToAsync());
+            if (MP.user) add('mm-to-async', '📨 ' + tx('Als Korrespondenzspiel fortsetzen'), () => this.askToAsync());
         },
 
         askToAsync: function () {
             const guests = (MP.players || []).filter(p => !p.isBot && !p.userId && !p.resigned).map(p => p.name);
-            modal(tx('Als Rundenspiel fortsetzen'), `
-                <p>${esc(tx('Keine Zeit mehr? Das Spiel geht als Rundenspiel weiter: Jeder zieht, wann er Zeit hat, und bekommt Bescheid, wenn er dran ist. Alles bleibt, wie es ist – Karte, Reiche, Runde, Statistik.'))}</p>
-                ${guests.length ? `<p class="hint">⚠ ${esc(tx('Rundenspiele gibt es nur mit Anmeldung – die Reiche der Gäste (%s) spielt ab jetzt die KI.', guests.join(', ')))}</p>` : ''}
+            modal(tx('Als Korrespondenzspiel fortsetzen'), `
+                <p>${esc(tx('Keine Zeit mehr? Das Spiel geht als Korrespondenzspiel weiter: Jeder zieht, wann er Zeit hat, und bekommt Bescheid, wenn er dran ist. Alles bleibt, wie es ist – Karte, Reiche, Runde, Statistik.'))}</p>
+                ${guests.length ? `<p class="hint">⚠ ${esc(tx('Korrespondenzspiele gibt es nur mit Anmeldung – die Reiche der Gäste (%s) spielt ab jetzt die KI.', guests.join(', ')))}</p>` : ''}
                 <label class="row"><span>${esc(tx('Zeit pro Zug'))}</span><select id="mp-to-async-days">
                   <option value="1">${esc(tx('1 Tag'))}</option><option value="3" selected>${esc(tx('%s Tage', 3))}</option><option value="7">${esc(tx('%s Tage', 7))}</option></select></label>
-                <button class="btn wide primary" id="mp-to-async-go">📨 ${esc(tx('Als Rundenspiel fortsetzen'))}</button>
+                <button class="btn wide primary" id="mp-to-async-go">📨 ${esc(tx('Als Korrespondenzspiel fortsetzen'))}</button>
                 <button class="btn wide ghost" onclick="closeModal()">${esc(tx('Abbrechen'))}</button>`);
             $('mp-to-async-go').onclick = () => {
                 const btn = $('mp-to-async-go');
@@ -94,41 +94,41 @@
             };
         },
 
-        /** The game is a Rundenspiel now: players with an account open it, the others are told. */
+        /** The game is a Korrespondenzspiel now: players with an account open it, the others are told. */
         moved: function (d) {
             const me = (MP.players || []).find(p => p.index === MP.lobbyIndex);
             const mine = !MP.spectator && MP.user && me && me.userId && !me.resigned;
             MP.paused = null;
-            MP.forgetGame();            // the live game is gone; the Rundenspiel remembers itself
+            MP.forgetGame();            // the live game is gone; the Korrespondenzspiel remembers itself
             this.draw();
             const go = () => { location.href = location.pathname + '?async=' + encodeURIComponent(d.asyncId); };
             if (mine && d.restart) {
-                toast(tx('Der Server startet neu – das Spiel geht als Rundenspiel weiter.'));
+                toast(tx('Der Server startet neu – das Spiel geht als Korrespondenzspiel weiter.'));
                 this.afterRestart(go);
                 return;
             }
             if (mine) {
-                toast(tx('Das Spiel geht als Rundenspiel weiter.'));
+                toast(tx('Das Spiel geht als Korrespondenzspiel weiter.'));
                 setTimeout(go, 600);
                 return;
             }
             if (d.restart) {
-                const t = MP.spectator ? tx('Der Server startet neu. Das Spiel geht als Rundenspiel weiter – hier gibt es nichts mehr zu sehen.')
-                    : me && me.resigned ? tx('Der Server startet neu. Das Spiel geht als Rundenspiel weiter; du hattest aufgegeben – die KI spielt dein Reich weiter.')
-                        : tx('Der Server startet neu. Das Spiel geht als Rundenspiel weiter. Rundenspiele gibt es nur mit Anmeldung – dein Reich spielt jetzt die KI.');
-                modal(tx('Als Rundenspiel fortgesetzt'), `<p id="mp-moved-text">${esc(t)}</p>
+                const t = MP.spectator ? tx('Der Server startet neu. Das Spiel geht als Korrespondenzspiel weiter – hier gibt es nichts mehr zu sehen.')
+                    : me && me.resigned ? tx('Der Server startet neu. Das Spiel geht als Korrespondenzspiel weiter; du hattest aufgegeben – die KI spielt dein Reich weiter.')
+                        : tx('Der Server startet neu. Das Spiel geht als Korrespondenzspiel weiter. Korrespondenzspiele gibt es nur mit Anmeldung – dein Reich spielt jetzt die KI.');
+                modal(tx('Als Korrespondenzspiel fortgesetzt'), `<p id="mp-moved-text">${esc(t)}</p>
                     <button class="btn wide primary" onclick="location.href = location.pathname">${esc(tx('Zum Hauptmenü'))}</button>`);
                 return;
             }
-            const text = MP.spectator ? tx('%s hat das Spiel als Rundenspiel fortgesetzt. Hier gibt es nichts mehr zu sehen.', d.by || tx('Der Host'))
-                : me && me.resigned ? tx('%s hat das Spiel als Rundenspiel fortgesetzt. Du hattest aufgegeben – die KI spielt dein Reich weiter.', d.by || tx('Der Host'))
-                    : tx('%s hat das Spiel als Rundenspiel fortgesetzt. Rundenspiele gibt es nur mit Anmeldung – dein Reich spielt jetzt die KI.', d.by || tx('Der Host'));
-            modal(tx('Als Rundenspiel fortgesetzt'), `<p id="mp-moved-text">${esc(text)}</p>
+            const text = MP.spectator ? tx('%s hat das Spiel als Korrespondenzspiel fortgesetzt. Hier gibt es nichts mehr zu sehen.', d.by || tx('Der Host'))
+                : me && me.resigned ? tx('%s hat das Spiel als Korrespondenzspiel fortgesetzt. Du hattest aufgegeben – die KI spielt dein Reich weiter.', d.by || tx('Der Host'))
+                    : tx('%s hat das Spiel als Korrespondenzspiel fortgesetzt. Korrespondenzspiele gibt es nur mit Anmeldung – dein Reich spielt jetzt die KI.', d.by || tx('Der Host'));
+            modal(tx('Als Korrespondenzspiel fortgesetzt'), `<p id="mp-moved-text">${esc(text)}</p>
                 <button class="btn wide primary" onclick="location.href = location.pathname">${esc(tx('Zum Hauptmenü'))}</button>`);
         },
 
         /** After a shutdown: first the old server goes away (the socket drops), then wait until
-            the new one answers /health – opening the Rundenspiel earlier would hit the old one or
+            the new one answers /health – opening the Korrespondenzspiel earlier would hit the old one or
             nothing. Gives up waiting for the drop after 30 s (a server that stays up). */
         afterRestart: function (go) {
             let gone = false;

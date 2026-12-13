@@ -137,7 +137,7 @@ function beginGame(io, session) {
         return fail('seat_count_mismatch', humans, total, kiSeats);
     const rErr = gc.ranked && rankedError(gc.mapKey, total);
     if (rErr) return rErr;
-    // a KI seat counts as 1000 MMR: alone against the KI, MMR could be farmed (Rundenspiele check
+    // a KI seat counts as 1000 MMR: alone against the KI, MMR could be farmed (Korrespondenzspiele check
     // the same in async/logic.js; matchmaking only starts with two)
     if (gc.ranked && session.players.filter(p => p.kind === 'human').length < 2)
         return fail('ranked_two_players');

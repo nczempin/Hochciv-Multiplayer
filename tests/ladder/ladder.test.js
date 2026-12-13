@@ -1,5 +1,5 @@
 /**
- * The bot ladder of the Rundenspiele (async/ladder.js).
+ * The bot ladder of the Korrespondenzspiele (async/ladder.js).
  *
  * Part 1 runs without the docker setup (and in CI, .github/workflows/checks.yml):
  *
@@ -285,7 +285,7 @@ async function server() {
         if (info) await S.o1('POST', `/api/async/${fake.data.id}/cancel`);
 
         // The standings
-        ok((await guest('GET', '/api/async/ladder')).status === 401, 'standings: login required, like all Rundenspiele');
+        ok((await guest('GET', '/api/async/ladder')).status === 401, 'standings: login required, like all Korrespondenzspiele');
         const rep = await S.o2('GET', '/api/async/ladder');
         const rows = rep.data.standings || [], listed = (rep.data.games || []).find(g => g.id === game.id);
         ok(rep.status === 200 && rep.data.version === game.engine && rep.data.editions.includes(game.engine), 'standings of the current game version', rep.data.version);

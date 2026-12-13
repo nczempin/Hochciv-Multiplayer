@@ -10,7 +10,7 @@
  * dialog names the host, the map and the players, B joins and lands in the lobby, and the
  * address no longer carries code and password. A wrong password shows an error; the preview
  * never returns the password. Once the game runs, C opening the same link is offered to watch
- * and becomes a spectator. A Rundenspiel link (no password) asks a guest to log in. English.
+ * and becomes a spectator. A Korrespondenzspiel link (no password) asks a guest to log in. English.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
  * it is not found.
@@ -121,13 +121,13 @@ const ok = (cond, name, info) => {
         ok(true, 'C watches the game');
         await a.waitForFunction(() => MP.spectatorCount === 1, null, { timeout: 10000 }).then(() => ok(true, 'A sees one spectator'), () => ok(false, 'A sees one spectator'));
 
-        // Rundenspiel link without a password: guests are asked to log in
+        // Korrespondenzspiel link without a password: guests are asked to log in
         const g = await newPage('G', `${BASE}/?join=ABCDEF`);
         await g.waitForSelector('#overlay iframe[src*="/client/index.html?modal=true"]', { timeout: 10000 })
-            .then(() => ok(true, 'Rundenspiel link: a guest is asked to log in'), () => ok(false, 'Rundenspiel link: a guest is asked to log in'));
+            .then(() => ok(true, 'Korrespondenzspiel link: a guest is asked to log in'), () => ok(false, 'Korrespondenzspiel link: a guest is asked to log in'));
         await g.close();
 
-        // a private Rundenspiel: the logged-in player gets its join dialog from the link
+        // a private Korrespondenzspiel: the logged-in player gets its join dialog from the link
         const ua = makeUser(), ub = makeUser();
         users.push(ua, ub);
         const ctxA = await browser.newContext({ locale: 'de-DE' });
@@ -139,11 +139,11 @@ const ok = (cond, name, info) => {
         const pb = await ctxB.newPage();
         pb.on('pageerror', e => errors.push(`RB: ${e.message}`));
         await pb.goto(`${BASE}/?join=${rg.joinCode}`);
-        await pb.waitForFunction(() => /Rundenspiel beitreten/.test((document.getElementById('overlay') || {}).innerText || ''), null, { timeout: 10000 })
-            .then(() => ok(true, 'Rundenspiel link: the join dialog opens'), () => ok(false, 'Rundenspiel link: the join dialog opens'));
+        await pb.waitForFunction(() => /Korrespondenzspiel beitreten/.test((document.getElementById('overlay') || {}).innerText || ''), null, { timeout: 10000 })
+            .then(() => ok(true, 'Korrespondenzspiel link: the join dialog opens'), () => ok(false, 'Korrespondenzspiel link: the join dialog opens'));
         await pb.click('#overlay button.primary');
         const joined = await (await ctxB.request.get(BASE + '/api/async/' + rg.id)).json();
-        ok(joined.mySlot != null, 'Rundenspiel link: B joined', JSON.stringify(joined.mySlot));
+        ok(joined.mySlot != null, 'Korrespondenzspiel link: B joined', JSON.stringify(joined.mySlot));
         await ctxA.close(); await ctxB.close();
 
         // English

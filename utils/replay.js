@@ -2,13 +2,13 @@
  * Replays (F7): the game state after every turn, so a finished match can be watched again.
  *
  *   · Live games keep their frames in memory (session.replay), each one compressed on its own.
- *   · Rundenspiele run for days and survive restarts: their frames are rows in replay_frames.
+ *   · Korrespondenzspiele run for days and survive restarts: their frames are rows in replay_frames.
  *   · At the end the frames become one Replay row: a Brotli-compressed JSON document
  *     { v: 1, version, names, frames: [S, …] } – consecutive states compress very well together
  *     (about 15 KB for a whole game). GET /api/games/:id/replay sends it as it is stored.
  *
  * A frame is taken when a new turn begins (round and player change) and once more at the end.
- * Replays are deleted after KEEP_DAYS; frames of Rundenspiele that were cancelled go as well.
+ * Replays are deleted after KEEP_DAYS; frames of Korrespondenzspiele that were cancelled go as well.
  */
 const zlib = require('zlib');
 const { promisify } = require('util');
@@ -44,7 +44,7 @@ function addLive(rec, S) {
 }
 
 /**
- * Rundenspiel: store the state as a frame row if a new turn has begun since the last one.
+ * Korrespondenzspiel: store the state as a frame row if a new turn has begun since the last one.
  * Keeps g.replay = { key, seq } (saved with the game).
  */
 async function addAsync(g) {
@@ -74,7 +74,7 @@ async function load(gameId) {
     return JSON.parse((await decompress(r.data)).toString('utf8'));
 }
 
-/** Rundenspiel at its end: its frame rows (plus the final state) → a Replay; the rows go. */
+/** Korrespondenzspiel at its end: its frame rows (plus the final state) → a Replay; the rows go. */
 async function saveAsync(g, gameId, version, names) {
     const rows = await ReplayFrame.findAll({ where: { gameKey: g.id }, order: [['seq', 'ASC']] });
     const frames = rows.map(r => r.data);
@@ -97,7 +97,7 @@ async function renameInReplay(gameId, from, to) {
     await r.save();
 }
 
-/** Frames of a Rundenspiel that is still running: `from` → `to`. */
+/** Frames of a Korrespondenzspiel that is still running: `from` → `to`. */
 async function renameInFrames(gameKey, from, to) {
     if (!from) return;
     const rows = await ReplayFrame.findAll({ where: { gameKey } });
@@ -108,7 +108,7 @@ async function renameInFrames(gameKey, from, to) {
     }
 }
 
-/** Old replays, and frames of Rundenspiele that no longer run (cancelled, deleted). */
+/** Old replays, and frames of Korrespondenzspiele that no longer run (cancelled, deleted). */
 async function cleanup() {
     try {
         const old = await Replay.destroy({ where: { createdAt: { [Op.lt]: new Date(Date.now() - KEEP_DAYS * 86400000) } } });

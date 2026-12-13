@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════
-// Rundenspiele – asynchronous games (play by turn)
+// Korrespondenzspiele – asynchronous games (play by turn)
 // Games live in the server database, not in an open lobby. Login required. The list
 // shows your games (badge where it is your turn), invitations and open public games.
 // Opening a game joins its Socket.IO room: every change arrives as 'async:update' with
@@ -140,7 +140,7 @@ const ASYNC = {
     requireLogin: async function () {
         await MP.fetchUser();
         if (MP.user) return true;
-        toast(TX('Rundenspiele gibt es nur mit Anmeldung.'));
+        toast(TX('Korrespondenzspiele gibt es nur mit Anmeldung.'));
         MP.showAuthModal();
         return false;
     },
@@ -167,7 +167,7 @@ const ASYNC = {
         return MP.showLobby(tab);
     },
 
-    /** "Neues Rundenspiel" in the menu: only with an account. */
+    /** "Neues Korrespondenzspiel" in the menu: only with an account. */
     newGame: async function () {
         if (await this.requireLogin()) this.showCreate();
     },
@@ -200,7 +200,7 @@ const ASYNC = {
         if (member && g.freeSeats.length) btns.push(`<button class="btn small ghost" onclick="ASYNC.showInvite('${g.id}', '${g.joinCode}')">${TX('Einladen')}</button>`);
         const end = g.status === 'finished' && g.won != null ? (g.won ? ' ended won' : ' ended lost') : '';
         return `<div class="mpa-row${g.yourTurn ? ' turn' : ''}${end}">
-            <div class="mpa-title"><span class="mph-kind">${c.challenge ? '📅 ' + TX('Wochen-Challenge') : c.scenario && typeof SCENARIO !== 'undefined' ? this.esc(SCENARIO.label(c)) : TX('Rundenspiel')}</span> <b>${this.mapName(c.mapKey, c)}</b>${joinable ? '' : ` · ${MP.civModeLabel(c)}${c.ranked ? ' · 🔥 ' + TX('Gewertet') : ''}`}${c.isPublic ? ' · ' + TX('öffentlich') : ''} · ${statusText}
+            <div class="mpa-title"><span class="mph-kind">${c.challenge ? '📅 ' + TX('Wochen-Challenge') : c.scenario && typeof SCENARIO !== 'undefined' ? this.esc(SCENARIO.label(c)) : TX('Korrespondenzspiel')}</span> <b>${this.mapName(c.mapKey, c)}</b>${joinable ? '' : ` · ${MP.civModeLabel(c)}${c.ranked ? ' · 🔥 ' + TX('Gewertet') : ''}`}${c.isPublic ? ' · ' + TX('öffentlich') : ''} · ${statusText}
               <small class="mpa-c">${g.engine ? this.esc(g.engine) : ''}${member ? `${g.engine ? ' · ' : ''}${TX('Code')} ${g.joinCode}` : ''}</small></div>
             ${joinable ? MP.traitsHtml(MP.lobbyTraits(g, false)) : ''}
             ${this.seatsHtml(g.seats, g.mySlot)}
@@ -287,7 +287,7 @@ const ASYNC = {
             + (f.playerCount === 2 ? ' – ' + TX('1 gegen 1 (höhere Siegschwellen)') : '') + '. ' + hint;
         const hardest = KI_LEVELS[KI_LEVELS.length - 1].k;
         const note = text => `<p class="hint" style="margin:4px 0 8px">${text}</p>`;
-        modal(TX('Neues Rundenspiel'), `
+        modal(TX('Neues Korrespondenzspiel'), `
           <div class="mpa-form" onchange="ASYNC.readForm(true)">
             <table style="width:100%; text-align:left; border-collapse:collapse; margin-bottom:15px;">
               <tr style="border-bottom:1px solid #ccc;opacity:0.7"><th>${TX('Spieler')}</th><th>${TX('Ziv')}</th></tr>
@@ -442,7 +442,7 @@ const ASYNC = {
         const customMap = f.mapKey === 'eigene' ? myMap(f.customName) : undefined;
         if (f.mapKey === 'eigene' && !customMap) return toast(TX('Wähle eine eigene Karte oder lade eine aus einer Datei.'));
         try {
-            toast(TX('Erstelle Rundenspiel…'));
+            toast(TX('Erstelle Korrespondenzspiel…'));
             const r = await this.api('', {
                 config: {
                     mapKey: f.mapKey, civMode: f.civMode, turnOrder: f.turnOrder, playerCount: f.playerCount, kiCount: f.kiCount, events: f.events, eventMode: f.eventMode,
@@ -507,7 +507,7 @@ const ASYNC = {
               ${c.mapKey === 'marathon' ? `<p class="sub">${TX('Fähigkeiten werden vor dem ersten Zug gedraftet.')}</p>`
                 : `<label class="row"><span>${TX('Fähigkeit')}</span><select id="mpa-jab"></select></label>`}`;
         }
-        modal(TX('Rundenspiel beitreten'), `
+        modal(TX('Korrespondenzspiel beitreten'), `
             <p><b>${this.mapName(c.mapKey, c)}</b> · ${ASYNC.countText(c)}${c.ranked ? ' · 🔥 ' + TX('Gewertet') : ''}${g.engine ? ' · ' + this.esc(g.engine) : ''}</p>
             ${this.seatsHtml(g.seats, null)}
             ${pickHtml}
@@ -566,12 +566,12 @@ const ASYNC = {
     },
 
     leave: async function (id) {
-        if (!confirm(TX('Dieses Rundenspiel verlassen?'))) return;
+        if (!confirm(TX('Dieses Korrespondenzspiel verlassen?'))) return;
         try { await this.api(`/${id}/leave`, {}); this.close(); show('screen-menu'); this.showList(); } catch (e) { toast(e.message); }
     },
 
     cancel: async function (id) {
-        if (!confirm(TX('Dieses Rundenspiel für alle abbrechen?'))) return;
+        if (!confirm(TX('Dieses Korrespondenzspiel für alle abbrechen?'))) return;
         try { await this.api(`/${id}/cancel`, {}); this.close(); show('screen-menu'); this.showList(); } catch (e) { toast(e.message); }
     },
 
@@ -594,7 +594,7 @@ const ASYNC = {
     },
 
     /**
-     * Rundenspiele are played with the version they were started on. The server runs that
+     * Korrespondenzspiele are played with the version they were started on. The server runs that
      * engine; the page has to match: games from an older version open in that game at
      * /<version>/ (OLD_VERSIONS), all others in the current game at /. Returns true when the
      * page is being switched.
@@ -624,7 +624,7 @@ const ASYNC = {
         this.view = null;
         this.placing = false;
         const credBox = $('mp-cred-box');
-        if (credBox) credBox.textContent = view.mySlot == null ? `👁 ${TX('Zuschauer')} · ${TX('Liste')}` : TX('Rundenspiel %s · Liste', view.joinCode);
+        if (credBox) credBox.textContent = view.mySlot == null ? `👁 ${TX('Zuschauer')} · ${TX('Liste')}` : TX('Korrespondenzspiel %s · Liste', view.joinCode);
         this.apply(view);
     },
 
@@ -644,7 +644,7 @@ const ASYNC = {
         document.body.classList.remove('mp-waiting');
         const credBox = $('mp-cred-box');
         if (credBox) credBox.textContent = '';
-        // older versions are only there for Rundenspiele started on them – afterwards back to the current game
+        // older versions are only there for Korrespondenzspiele started on them – afterwards back to the current game
         if (!stay && OLD_VERSIONS.includes(APP_VERSION_HERE)) { location.href = '/'; return; }
     },
 
@@ -665,7 +665,7 @@ const ASYNC = {
         if (toastEl) toastEl.textContent = MP.spectator ? TX('Du schaust zu') : view.waitingFor ? TX('Warte auf %s …', HC_I18N.label(view.waitingFor)) : TX('Warte auf deinen Zug...');
 
         if (view.status === 'cancelled') {
-            toast(TX('Das Rundenspiel wurde abgebrochen.'));
+            toast(TX('Das Korrespondenzspiel wurde abgebrochen.'));
             this.close(); show('screen-menu'); return this.showList();
         }
         if (view.status === 'setup') return this.waitingModal(view, TX('Das Spiel beginnt, sobald alle beigetreten sind.'));
@@ -678,7 +678,7 @@ const ASYNC = {
             return;
         }
         if (view.status === 'civdraft') {
-            // F34: the nation draft – the live dialog with the Rundenspiel's seats (no clock: the turn deadline counts)
+            // F34: the nation draft – the live dialog with the Korrespondenzspiel's seats (no clock: the turn deadline counts)
             MP.civDraft = Object.assign({}, view.civdraft, { seats: view.seats.map(s => ({ index: s.slot, name: s.name, kind: s.kind })), turn: null });
             MP.civDraftAt = Date.now();
             return MP.drawCivDraft();
@@ -720,7 +720,7 @@ const ASYNC = {
         }
     },
 
-    /** The last scene this device has shown of a Rundenspiel (read, or with `n` write). */
+    /** The last scene this device has shown of a Korrespondenzspiel (read, or with `n` write). */
     sceneSeen: function (id, n) {
         const key = 'hochciv.scenes.' + id;
         try {
@@ -734,7 +734,7 @@ const ASYNC = {
         const c = view.config;
         const me = view.seats.find(s => s.slot === view.mySlot);
         const host = view.isHost;
-        modal(TX('Rundenspiel'), `
+        modal(TX('Korrespondenzspiel'), `
             <p><b>${this.mapName(c.mapKey, c)}</b> · ${MP.civModeLabel(c)} · ${ASYNC.countText(c)}${c.ranked ? ' · 🔥 ' + TX('Gewertet') : ''}${view.engine ? ' · ' + this.esc(view.engine) : ''}</p>
             ${this.seatsHtml(view.seats, view.mySlot)}
             <p>${text}</p>

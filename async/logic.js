@@ -1,5 +1,5 @@
 /**
- * Asynchronous games ("Rundenspiele") – the rules of the meta game, without database or
+ * Asynchronous games ("Korrespondenzspiele") – the rules of the meta game, without database or
  * sockets. Everything works on a plain object `g`:
  *
  *   g = {
@@ -55,10 +55,10 @@ const ENG = g => engine.forVersion(engineVersionOf(g));
 const tileOpts = on => on ? { hex: true, shape: 'tri14' } : {};
 
 const MAP_KEYS = ['0', 'plaettchen', 'marathon', 'eigene'];
-/** The map of a Rundenspiel: 'random' (the live lobby's name of the tile map) is the tile map, unknown keys the classic one. */
+/** The map of a Korrespondenzspiel: 'random' (the live lobby's name of the tile map) is the tile map, unknown keys the classic one. */
 const mapKeyOf = key => isTileMap(key) ? 'plaettchen' : MAP_KEYS.includes(key) ? key : '0';
 const { KI_TAKEOVER_LEVEL, MMR_PENALTY } = appConfig;   // client/constants.js
-/** Time per turn a host can pick for a Rundenspiel (days). */
+/** Time per turn a host can pick for a Korrespondenzspiel (days). */
 const TURN_DAYS = [1, 3, 7];
 
 const isTile = g => g.config.mapKey === 'plaettchen';
@@ -833,7 +833,7 @@ function timeout(g) {
     const takeOver = seat => {
         replaced.push(seat.userId);
         const u = replaceSeat(g, seat);
-        // A ranked live game the host continued as a Rundenspiel: the others did not choose its
+        // A ranked live game the host continued as a Korrespondenzspiel: the others did not choose its
         // deadline, so missing it costs no MMR (R-06 of the findings report). Resigning still does.
         if (g.config.fromLive) seat.penalty = 0;
         else if (u) penalized.push(u);
@@ -1016,7 +1016,7 @@ function summary(g, userId) {
     const S = g.state;
     return {
         id: g.id,
-        engine: engineVersionOf(g),        // the client opens games of an older version in it (/v113/, /v112/, /v108/, /v107/)
+        engine: engineVersionOf(g),        // the client opens games of an older version in it (/v114/, /v113/, /v112/, /v108/, /v107/)
         joinCode: g.joinCode,
         status: g.status,
         isHost: g.hostUserId === userId,

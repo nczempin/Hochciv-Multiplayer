@@ -15,7 +15,7 @@
  *     blocked, only muted for this game (this tab) – also undone under the chat.
  * Admin tab "Meldungen": the open count, the history with the reported message marked, closing
  * with a note, the closed list, reopening, banning the account; non-admins get 403.
- * Rundenspiel: reporting through async:report, and no reports from outside a private game.
+ * Korrespondenzspiel: reporting through async:report, and no reports from outside a private game.
  * Account deletion: the reported account's name leaves the report, nobody blocks it any more.
  *
  * Test accounts, games and reports are deleted afterwards. Uses an installed Chrome or Edge (no
@@ -286,14 +286,14 @@ async function rundenspiel(browser, users, sources) {
         return page;
     };
     const pb = await socketPage(cb), pa = await socketPage(ca), pc = await socketPage(cc);
-    const sent = await emit(pb, 'async:chat', { id: created.id, kind: 'text', text: 'Rundenspiel-Beleidigung' });
-    ok(sent.ok, 'Rundenspiel: B writes');
+    const sent = await emit(pb, 'async:chat', { id: created.id, kind: 'text', text: 'Korrespondenzspiel-Beleidigung' });
+    ok(sent.ok, 'Korrespondenzspiel: B writes');
     const msgId = sql(`SELECT msg->>'id' FROM async_chat WHERE "gameId" = '${created.id}' ORDER BY id LIMIT 1`);
     const r = await emit(pa, 'async:report', { id: created.id, msgId, reason: 'gemein' });
     ok(r.ok && sql(`SELECT source || '|' || "reportedId" || '|' || reason FROM reports WHERE "sourceId" = '${created.id}'`) === `async|${ub.id}|gemein`,
-        'Rundenspiel: a player reports through async:report', JSON.stringify(r));
+        'Korrespondenzspiel: a player reports through async:report', JSON.stringify(r));
     const outsider = await emit(pc, 'async:report', { id: created.id, msgId });
-    ok(outsider.error === 'Du spielst in diesem Spiel nicht mit.', 'Rundenspiel: no reports from outside a private game', outsider.error);
+    ok(outsider.error === 'Du spielst in diesem Spiel nicht mit.', 'Korrespondenzspiel: no reports from outside a private game', outsider.error);
     for (const ctx of [ca, cb, cc]) await ctx.close();
 }
 

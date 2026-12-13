@@ -40,7 +40,7 @@ function victoryOf(over) {
     return 'other';
 }
 
-/** The engine a match was played with ('v113' → HochCiv-v113, 'v112' → HochCiv-v112, 'v108' → HochCiv-v108, 'v107' → HochCiv-v107, anything else → the current one). */
+/** The engine a match was played with ('v114' → HochCiv-v114, 'v113' → HochCiv-v113, 'v112' → HochCiv-v112, 'v108' → HochCiv-v108, 'v107' → HochCiv-v107, anything else → the current one). */
 const engineFor = version => engine.forVersion(version).getEngine();
 
 const isBarbarian = p => p && p.kind === 'barbar';

@@ -1,5 +1,5 @@
 /**
- * Turn deadline per Rundenspiel (F19: config.turnDays, async/service.js timeoutOf / reminderOf)
+ * Turn deadline per Korrespondenzspiel (F19: config.turnDays, async/service.js timeoutOf / reminderOf)
  * against the local docker setup, with the timeouts scaled down (7 "days" = 70 s):
  *
  *   ASYNC_TIMEOUT_MS=70000 ASYNC_REMINDER_MS=50000 ASYNC_SWEEP_MS=1000 \

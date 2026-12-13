@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright 2026 Thomas Pantle -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -103,6 +105,18 @@
         <button class="btn small primary" id="tut-next">Weiter ›</button>
       </div>
     </section>
+
+    <section id="an-panel" hidden>
+      <div id="an-liste" class="an-liste"></div>
+      <div class="an-nav">
+        <button id="an-anfang" aria-label="Zum Anfang"></button>
+        <button id="an-zurueck" aria-label="Schritt zurück"></button>
+        <button id="an-vor" aria-label="Schritt vor"></button>
+        <button id="an-ende" aria-label="Zum Ende"></button>
+        <button id="an-loeschen" aria-label="Variante löschen" hidden></button>
+        <button id="an-schliessen" aria-label="Analyse beenden">✕</button>
+      </div>
+    </section>
   </div>
 
   <div id="sheet" class="sheet">
@@ -204,6 +218,8 @@
 <div id="overlay" class="overlay"><div class="modal"><header><h3 id="ov-title"></h3>
   <button class="icon-btn" id="ov-close">✕</button></header><div id="ov-body"></div></div></div>
 <div id="toast" class="toast"></div>
+<!-- Forschung sichtbar (v116): Popup in der Mitte, js/ui/forschung.js -->
+<div id="fpop" class="fpop" role="status" aria-live="polite" hidden><div class="fpop-karte"><h3 class="fpop-name"></h3><div class="fpop-buehne"></div></div></div>
 
 <script src="js/data.js"></script>
 <script src="js/civs.js"></script>
@@ -216,6 +232,7 @@
 <script src="js/ki.js"></script>
 <script src="js/marathon.js"></script>
 <script src="js/einfach.js"></script>
+<script src="js/analyse.js"></script>
 <script src="js/anim.js"></script>
 <script src="js/firstgame.js"></script>
 <script src="js/ui/base.js"></script>
@@ -223,12 +240,14 @@
 <script src="js/ui/game.js"></script>
 <script src="js/ui/sheets.js"></script>
 <script src="js/ui/turns.js"></script>
+<script src="js/ui/forschung.js"></script>
 <script src="js/ui/end.js"></script>
 <script src="js/ui/world.js"></script>
 <script src="js/ui/setup.js"></script>
 <script src="js/ui/place.js"></script>
 <script src="js/ui/draft.js"></script>
 <script src="js/ui/editor.js"></script>
+<script src="js/ui/analyse.js"></script>
 <script src="js/ui/boot.js"></script>
 </body>
 </html>

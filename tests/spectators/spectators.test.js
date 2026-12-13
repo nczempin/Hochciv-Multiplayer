@@ -13,7 +13,7 @@
  * a rematch keeps the spectators watching. The limit of 20 spectators and the hand-over to a
  * free seat are checked on the session store directly.
  *
- * Rundenspiel: a public game of two test accounts is listed for a third account under
+ * Korrespondenzspiel: a public game of two test accounts is listed for a third account under
  * "Laufende öffentliche Spiele", opens read-only (no seat, actions and chat refused), a private
  * one is refused. Test accounts and games are deleted afterwards.
  *
@@ -259,7 +259,7 @@ async function rundenspiel(browser, errors) {
         const pub = await make(true), priv = await make(false);
 
         const list = await (await cc.request.get(BASE + '/api/async')).json();
-        ok((list.watch || []).some(g => g.id === pub) && !(list.watch || []).some(g => g.id === priv), 'Rundenspiel: the public game is listed to watch, the private one not');
+        ok((list.watch || []).some(g => g.id === pub) && !(list.watch || []).some(g => g.id === priv), 'Korrespondenzspiel: the public game is listed to watch, the private one not');
 
         const c = await cc.newPage();
         c.on('pageerror', e => errors.push(`C: ${e.message}`));
@@ -269,11 +269,11 @@ async function rundenspiel(browser, errors) {
         await c.click(`#mph-running button[onclick*="${pub}"]:has-text("Zuschauen")`);
         await c.waitForFunction(id => MP.asyncId === id && document.getElementById('screen-game').classList.contains('show'), pub, { timeout: 20000 });
         const st = await c.evaluate(() => ({ spectator: MP.spectator, me: MP.playerIndex, waiting: document.body.classList.contains('mp-waiting'), toast: document.querySelector('.mp-waiting-toast').textContent }));
-        ok(st.spectator && st.me === -1 && st.waiting && st.toast === 'Du schaust zu', 'Rundenspiel: opened read-only', JSON.stringify(st));
+        ok(st.spectator && st.me === -1 && st.waiting && st.toast === 'Du schaust zu', 'Korrespondenzspiel: opened read-only', JSON.stringify(st));
         const act = await c.evaluate(id => new Promise(r => MP.socket.emit('async:action', { id, type: 'endTurn' }, r)), pub);
-        ok(act.error === 'Du bist nicht in diesem Spiel.', 'Rundenspiel: a spectator\'s action is refused', act.error);
+        ok(act.error === 'Du bist nicht in diesem Spiel.', 'Korrespondenzspiel: a spectator\'s action is refused', act.error);
         const chat = await c.evaluate(id => new Promise(r => MP.socket.emit('async:chat', { id, kind: 'text', text: 'hi' }, r)), pub);
-        ok(chat.error === 'Nur Mitspieler können schreiben.', 'Rundenspiel: a spectator can\'t write', chat.error);
+        ok(chat.error === 'Nur Mitspieler können schreiben.', 'Korrespondenzspiel: a spectator can\'t write', chat.error);
         // its code opens it to watch too (it has no free seat to join)
         const pubCode = sql(`SELECT "joinCode" FROM async_games WHERE id = '${pub}'`);
         const c2 = await cc.newPage();
@@ -282,10 +282,10 @@ async function rundenspiel(browser, errors) {
         await c2.waitForFunction(() => typeof ASYNC !== 'undefined' && typeof MP !== 'undefined');
         await c2.evaluate(code => ASYNC.joinByCode(code), pubCode);
         const byCode = await c2.waitForFunction(id => MP.asyncId === id && MP.spectator && document.getElementById('screen-game').classList.contains('show'), pub, { timeout: 20000 }).then(() => true, () => false);
-        ok(byCode, 'Rundenspiel: the code of a full public game opens it to watch', pubCode);
+        ok(byCode, 'Korrespondenzspiel: the code of a full public game opens it to watch', pubCode);
         await c2.close();
         const closed = await c.evaluate(id => new Promise(r => MP.socket.emit('async:open', { id }, r)), priv);
-        ok(closed.error === 'Du spielst in diesem Spiel nicht mit.', 'Rundenspiel: a private game can\'t be watched', closed.error);
+        ok(closed.error === 'Du spielst in diesem Spiel nicht mit.', 'Korrespondenzspiel: a private game can\'t be watched', closed.error);
         for (const ctx of [ca, cb, cc]) await ctx.close();
     } finally {
         if (ids.length) sql(`DELETE FROM async_games WHERE id IN (${ids.map(i => `'${i}'`).join(',')})`);

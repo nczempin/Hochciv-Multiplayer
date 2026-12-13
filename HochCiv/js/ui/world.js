@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/world.js – Welt und Zugbeginn: Ereignis, Weltübersicht, Wunder, Nahrung, freie Wahl.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -194,7 +196,7 @@ function freePickModal() {
       <span class="c">${T('gratis')}</span><b>${t.n}</b><span class="eff">${techEffect(t, S)}</span></button>`).join('');
   modal(title, h);
   $('ov-body').querySelectorAll('[data-free]').forEach(b => b.onclick = () => {
-    const e = pick ? useFreePick(S, S.cur, b.dataset.free) : useBackPick(S, S.cur, b.dataset.free);
+    const e = mitForschung(S.cur, () => pick ? useFreePick(S, S.cur, b.dataset.free) : useBackPick(S, S.cur, b.dataset.free));
     if (e) return toast(e);
     redraw();
     if (S.over) { closeModal(); return gameOver(); }

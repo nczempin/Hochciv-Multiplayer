@@ -6,7 +6,7 @@
  *   · buildRoad: only the numbers 1 (road) and 2 (railway) – the string "2" skipped the tech
  *     check of the engine (target === 2) and was stored as a railway;
  *   · dice state: a started game rolls with a seed only the server knows; clients get the
- *     state without S.seed (live and Rundenspiel use stateForPlayer);
+ *     state without S.seed (live and Korrespondenzspiel use stateForPlayer);
  *   · nation and ability: checkCivChoice refuses an unknown nation and another nation's ability,
  *     the live start (sockets/game.js startGame) refuses such a seat;
  *   · host settings: lobby:config and POST /api/sessions keep only the host's settings – seed,

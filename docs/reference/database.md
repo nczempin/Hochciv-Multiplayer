@@ -11,21 +11,21 @@ Live lobbies and games are **not** in the database – they live in memory (`ses
 | Table | Model | Holds |
 |---|---|---|
 | `users` | `User` | Accounts |
-| `games` | `Game` | Finished matches (live games and Rundenspiele) |
-| `async_games` | `AsyncGame` | Rundenspiele, running and finished |
-| `arena_standings` | – | Standings of the [correspondence arena](rundenspiele.md#arena), one row per game version and bot (migration 0010) |
-| `async_chat` | – | Chat messages of running Rundenspiele, one row per message (migration 0011) |
-| `async_log` | – | The engine log of running Rundenspiele, one row per entry (migration 0012) |
+| `games` | `Game` | Finished matches (live games and Korrespondenzspiele) |
+| `async_games` | `AsyncGame` | Korrespondenzspiele, running and finished |
+| `arena_standings` | – | Standings of the [correspondence arena](korrespondenzspiele.md#arena), one row per game version and bot (migration 0010) |
+| `async_chat` | – | Chat messages of running Korrespondenzspiele, one row per message (migration 0011) |
+| `async_log` | – | The engine log of running Korrespondenzspiele, one row per entry (migration 0012) |
 | `replays` | `Replay` | Replays of finished matches |
-| `replay_frames` | `ReplayFrame` | Turn states of Rundenspiele that are still running |
+| `replay_frames` | `ReplayFrame` | Turn states of Korrespondenzspiele that are still running |
 | `custom_maps` | `CustomMap` | Custom maps in accounts |
 | `map_favorites` | `MapFavorite` | Players' favorites among the published maps |
 | `seasons` | `Season` | Ranked seasons, one per quarter (`2026-Q4`); `closedAt` once the next one began |
 | `season_results` | `SeasonResult` | Final standing per account and closed season: MMR, rank (humans and bots apart), tier, games, wins |
-| `challenge_results` | `ChallengeResult` | Weekly challenge: one row per attempt (any number per account and week; `weekId` like `2026-W45`), its Rundenspiel (`asyncId`) and, once finished, victory, rounds, points, `finishedAt` (before the week's end: on the leaderboard) |
+| `challenge_results` | `ChallengeResult` | Weekly challenge: one row per attempt (any number per account and week; `weekId` like `2026-W45`), its Korrespondenzspiel (`asyncId`) and, once finished, victory, rounds, points, `finishedAt` (before the week's end: on the leaderboard) |
 | `scenarios` | `Scenario` | Challenges made by players (#144, `utils/scenario.js`): owner, name, description, the cleaned game state of a replay turn and its engine `version`, the challenger's empire (`seat`, a state index), `goal` (`{ type: win \| winBy \| survive \| points, rounds, points }`), `kiLevel`, the secret fixed dice (`seed`), the source match and turn, `code` / `publishedAt` once published, `plays` (attempts by others), `favorites` (how many players marked it), `edits` (changes the author made in the editor) |
 | `scenario_favorites` | `ScenarioFavorite` | A player's favourite among the published challenges (deleted with it); counted in `scenarios.favorites` |
-| `scenario_results` | `ScenarioResult` | One row per attempt at a challenge (deleted with it): its Rundenspiel (`asyncId`) and, once finished, `won`, `rounds` (since the start round), `points`, the match (`gameId`), `finishedAt` |
+| `scenario_results` | `ScenarioResult` | One row per attempt at a challenge (deleted with it): its Korrespondenzspiel (`asyncId`) and, once finished, `won`, `rounds` (since the start round), `points`, the match (`gameId`), `finishedAt` |
 | `friendships` | `Friendship` | Friends list: `userId` asked `friendId`, `status` `pending` or `accepted` (one row per pair; declining or removing deletes it) |
 | `passkeys` | `Passkey` | Passkeys (WebAuthn) |
 | `TotpTokens` | `TotpToken` | Authenticator apps (several per account; table name from Sequelize's default) |
@@ -47,13 +47,13 @@ Relations: a `User` has many `Passkey`, `TotpToken` and `DeviceToken` rows (devi
 | `password_hash` | bcrypt; empty for Google/Discord/passkey-only accounts |
 | `mmr` (default 1000), `gamesPlayed` | Ranking |
 | `role` (`user`/`botcreator`/`admin`/`superadmin`), `isActive`, `isBanned` | Rights and state |
-| `accountType` (`human`/`bot`), `ownerId`, `botTokenHash`, `botLimit`, `botDescription`, `arenaLadderOptIn`, `suspendedUntil` | [Bot accounts](bot-accounts.md): a bot's owner and the SHA-256 of its token; how many bots a bot creator may own (null = default); the bot's public profile text (null = none); whether the bot takes part in the [correspondence arena](rundenspiele.md#arena); until when a bot is suspended for running into the [limits per account](security.md#limits) (migration 0009) |
+| `accountType` (`human`/`bot`), `ownerId`, `botTokenHash`, `botLimit`, `botDescription`, `arenaLadderOptIn`, `suspendedUntil` | [Bot accounts](bot-accounts.md): a bot's owner and the SHA-256 of its token; how many bots a bot creator may own (null = default); the bot's public profile text (null = none); whether the bot takes part in the [correspondence arena](korrespondenzspiele.md#arena); until when a bot is suspended for running into the [limits per account](security.md#limits) (migration 0009) |
 | `googleId`, `discordId`, `avatarUrl` | Linked providers |
 | `activationCode…`, `resetCode…`, `pendingEmail`, `emailChangeCode…` | One-time codes with expiry and attempt counters |
 | `totpSecret`, `totpEnabled`, `totpAttempts`, `totpLockedUntil` | Authenticator (and its lockout) |
 | `emailOtpEnabled`, `emailOtpCode`, `emailOtpExpiry` | E-mail code as second factor |
 | `currentChallenge` | Pending WebAuthn challenge |
-| `notifyEmail`, `notifyPush`, `notifyDiscord` | Rundenspiel notifications (e-mail and push opt-out, Discord direct message opt-in) |
+| `notifyEmail`, `notifyPush`, `notifyDiscord` | Korrespondenzspiel notifications (e-mail and push opt-out, Discord direct message opt-in) |
 | `blockedPlayers` | Chat blocks |
 
 ## `games`
@@ -62,7 +62,7 @@ One row per finished match: `id` (UUID, used in `/api/games/:id` and `/?replay=`
 
 ## `async_games`
 
-A Rundenspiel as a whole: `id`, `joinCode`, `hostUserId`, `status` (`setup` → `placement` | `draft` → `playing` → `finished` | `cancelled`), `isPublic`, `round`, `waitSince`, `reminded`, `arenaLadder` (a game of the [correspondence arena](rundenspiele.md#arena), set at creation; partial index `async_games_arena_ladder` on (`createdAt`, `id`) of those games, migration 0010). The array columns `participantIds`, `invitedIds`, `waitingIds` exist for the game list and the "your turn" badge. `stats` (statistics over the rounds, `utils/stats.js`), `marks` ("since your last turn", `utils/summary.js`) and `scenes` (the scenes of the running game, `utils/scenes.js`) have their own columns (migration 0011); everything else – seats, settings, chat timeouts, pre-phase, result – is in `data`, the engine state in `state` (while the game runs without its log, which is in `async_log`), the chat in `async_chat`. A save writes only the columns that changed: the small columns always, `data` and `state` when they changed, `stats`, `marks` and `scenes` once per turn – when the player or the round changes, the game ends or the server shuts down, at the latest `ASYNC_HOLD_MS` (60 s) after a change (`async/service.js` flush). Structure of `data`: see the header of `async/logic.js` and [Rundenspiele](rundenspiele.md).
+A Korrespondenzspiel as a whole: `id`, `joinCode`, `hostUserId`, `status` (`setup` → `placement` | `draft` → `playing` → `finished` | `cancelled`), `isPublic`, `round`, `waitSince`, `reminded`, `arenaLadder` (a game of the [correspondence arena](korrespondenzspiele.md#arena), set at creation; partial index `async_games_arena_ladder` on (`createdAt`, `id`) of those games, migration 0010). The array columns `participantIds`, `invitedIds`, `waitingIds` exist for the game list and the "your turn" badge. `stats` (statistics over the rounds, `utils/stats.js`), `marks` ("since your last turn", `utils/summary.js`) and `scenes` (the scenes of the running game, `utils/scenes.js`) have their own columns (migration 0011); everything else – seats, settings, chat timeouts, pre-phase, result – is in `data`, the engine state in `state` (while the game runs without its log, which is in `async_log`), the chat in `async_chat`. A save writes only the columns that changed: the small columns always, `data` and `state` when they changed, `stats`, `marks` and `scenes` once per turn – when the player or the round changes, the game ends or the server shuts down, at the latest `ASYNC_HOLD_MS` (60 s) after a change (`async/service.js` flush). Structure of `data`: see the header of `async/logic.js` and [Korrespondenzspiele](korrespondenzspiele.md).
 
 ## `replays` and `replay_frames`
 
@@ -70,7 +70,7 @@ A Rundenspiel as a whole: `id`, `joinCode`, `hostUserId`, `status` (`setup` → 
 
 `game_players` (migrations/0003-game-players.js): one row per account and match – `gameId`, `userId`, `seat`, `replaced` (a seat the KI took over from the account, `replacedUserId`), `won`, `solo`, `ranked` (the seat has an MMR change), `botAccount`, `matchDate`. A trigger on `games` keeps it in step with `participants` (insert, and updates of `participants` or `matchDate`); the rows go with their match. Indexed by (`userId`, `matchDate` DESC), so profiles, badges, seasons, friends' suggestions, the account history and personal statistics read an account's matches without scanning `games` (utils/gameplayers.js). `games` itself has a GIN index on `participants::jsonb` (jsonb_path_ops, for the `@>` lookups that remain: duplicates of single-player games, account deletion and merges) and one on `matchDate`.
 
-`replay_frames`: while a Rundenspiel runs, its turn states wait here (`gameKey`, `seq`, `data`), because Rundenspiele run for days and survive restarts. At the end they become one `replays` row and are deleted. Live games keep their frames in memory.
+`replay_frames`: while a Korrespondenzspiel runs, its turn states wait here (`gameKey`, `seq`, `data`), because Korrespondenzspiele run for days and survive restarts. At the end they become one `replays` row and are deleted. Live games keep their frames in memory.
 
 ## User changes
 
@@ -86,7 +86,7 @@ A trigger on `users` (migrations/0008-user-changed-notify.js) sends `pg_notify('
 * **`async_chat`:** `id` (bigserial, the order), `gameId` (→ `async_games`, deleted with the game), `msg` (the message as the clients get it: `{ id, t, slot, name, uid, kind, text | emote, … }`), `createdAt`; index on (`gameId`, `id`). One insert per message; a game keeps its last 200. The rows are deleted when the game ends (in the statement that writes the end) and at server start for games that ended before.
 * **`async_log`:** `gameId` (→ `async_games`, deleted with the game), `seq` (the entry's number in the engine, one up per entry), `entry` (the entry as in `state.log`: `{ c, m, r, seq, art? }`); primary key (`gameId`, `seq`). While a game runs its `state` is written without `log`: a write that carries the state inserts the entries new since the last one and deletes the rows outside the log's range (the engine keeps the last 600), in the statement that writes the row. Loading the game puts the last 600 back into `state.log`. When the game ends the log is back in `state` and the rows go in that statement (at server start too, for games that ended before). A log whose entries are not numbered one after another stays in `state`.
 * **`arena_standings`:** `version` (game version), `userId`, `name` (the bot's name in its first ladder game of that version), `games` (booked games), `wins`, `draws`; primary key (`version`, `userId`). A bot's row is made with its first ladder game of a version and counted when a game is booked, in the booking's transaction (async/service.js processResult → async/ladder.js `book`), so each game counts once. No foreign key: a deleted bot stays in the standings, as it stays in the games.
-* **`reports`:** `kind` (`chat`, `map`, `scenario` – a published challenge, its name, code, goal and description stored with it – or `limit` – a bot suspended by the [limits per account](security.md#limits)), `status`, `source`/`sourceId` (live game or Rundenspiel; for a map `map` and the map's id), reporter and reported (id and name), `reason`, `message`, `context` (the game's chat history from the server's copy; for a map report the map as it was), `auto` (word filter), `matches`, `penalty`, `note`, `handledBy`, `handledAt`. Reports about an existing account are kept as long as it exists; the others for `REPORT_KEEP_YEARS` (3).
+* **`reports`:** `kind` (`chat`, `map`, `scenario` – a published challenge, its name, code, goal and description stored with it – or `limit` – a bot suspended by the [limits per account](security.md#limits)), `status`, `source`/`sourceId` (live game or Korrespondenzspiel; for a map `map` and the map's id), reporter and reported (id and name), `reason`, `message`, `context` (the game's chat history from the server's copy; for a map report the map as it was), `auto` (word filter), `matches`, `penalty`, `note`, `handledBy`, `handledAt`. Reports about an existing account are kept as long as it exists; the others for `REPORT_KEEP_YEARS` (3).
 * **`settings`:** `key` (primary key), `value` (text), `updatedBy` (admin username). Read once and kept in memory by utils/settings.js.
 * **`banned_words`:** `word` (normalized: lower case, ä → ae, ß → ss), `kind` (`ban`/`allow`), `match` (`word` – whole word, or `part` – anywhere), `addedBy`.
 

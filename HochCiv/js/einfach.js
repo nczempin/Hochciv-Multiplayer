@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* ================================================================== Vereinfachtes Spiel (v113)
    Anweisung des Autors: auf der Seite „Erstes Spiel" eine weitere Wahl – ein vereinfachtes Spiel,
    1 gegen 1 gegen die KI auf einer Zufallskarte. Die Regeln dazu stehen in data.js (EINFACH_TECHS,

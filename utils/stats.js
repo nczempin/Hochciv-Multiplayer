@@ -1,6 +1,6 @@
 /**
  * Statistics of a game over the rounds, for the end screen and the match history (F6).
- * Recorded by live games (sockets/game.js) and Rundenspiele (async/service.js) whenever the state
+ * Recorded by live games (sockets/game.js) and Korrespondenzspiele (async/service.js) whenever the state
  * changes; only a new round adds a point, so calling it often is cheap.
  *
  *   stats = {

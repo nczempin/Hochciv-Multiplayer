@@ -169,7 +169,7 @@ for (const [route, file] of Object.entries(LEGAL_PAGES)) {
     app.get(route, (req, res) => res.sendFile(path.join(__dirname, 'client', file)));
 }
 
-// The older versions (/v113/, /v112/, /v108/, /v107/ – Rundenspiele started on them) get the same no-op service
+// The older versions (/v114/, /v113/, /v112/, /v108/, /v107/ – Korrespondenzspiele started on them) get the same no-op service
 // worker and Activity bridge
 const OLD_GAME_PATHS = ['', ...require('./engine-adapter').OLD_VERSIONS.map(v => '/' + v)];
 app.get(OLD_GAME_PATHS.map(p => p + '/sw.js'), (req, res) => {
@@ -299,7 +299,7 @@ app.use('/api/games', require('./routes/games'));
 app.use('/api/stats', require('./routes/stats'));
 require('./utils/replay').startCleanup();
 require('./utils/reports').startCleanup();
-// Asynchronous games ("Rundenspiele", play by turn)
+// Asynchronous games ("Korrespondenzspiele", play by turn)
 app.use('/api/async', require('./routes/async'));
 // Push notifications of the Android app
 app.use('/api/push', require('./routes/push'));
@@ -368,12 +368,12 @@ Metrics.serve();
 // ── Start ────────────────────────────────────────────────────────────────────
 
 // Shutting down (a deploy, Watchtower, a reboot: Docker sends SIGTERM and waits stop_grace_period,
-// docker-compose*.yml): running live games are kept as Rundenspiele (sockets/game.js), then exit.
+// docker-compose*.yml): running live games are kept as Korrespondenzspiele (sockets/game.js), then exit.
 let stopping = false;
 async function shutdown(signal) {
     if (stopping) return;
     stopping = true;
-    console.log(`[Shutdown] ${signal}: live games go on as Rundenspiele`);
+    console.log(`[Shutdown] ${signal}: live games go on as Korrespondenzspiele`);
     setTimeout(() => process.exit(0), 50 * 1000).unref();          // never hang past Docker's grace period
     try {
         const done = await registerGame.convertAllOnShutdown(io);
@@ -381,11 +381,11 @@ async function shutdown(signal) {
     } catch (err) {
         console.error('[Shutdown] Converting live games failed:', err);
     }
-    // Rundenspiele with changes not yet written (saving waits ASYNC_FLUSH_MS); from now on at once
+    // Korrespondenzspiele with changes not yet written (saving waits ASYNC_FLUSH_MS); from now on at once
     try {
         await require('./async/service').flushAll();
     } catch (err) {
-        console.error('[Shutdown] Saving Rundenspiele failed:', err);
+        console.error('[Shutdown] Saving Korrespondenzspiele failed:', err);
     }
     setTimeout(() => process.exit(0), 1000);                         // the 'game:toAsync' messages still go out
 }

@@ -9,7 +9,10 @@
  *     without it or with an old one the browser has to ask again;
  *   · pages, scripts and API answers are gzipped;
  *   · the page's files do not touch the session: a logged-in visitor's ~30 files cost no
- *     database queries (the session's expiry stays as it is – an API request moves it).
+ *     database queries (the session's expiry stays as it is – an API request moves it);
+ *   · no script of the page has a name a content blocker refuses (js/analyse.js, v115: the game's
+ *     boot() stopped at anInit() and no button worked) – the page loads them as js/brett.js and
+ *     js/ui/brett.js, served with their content and hash.
  *
  * The test account is deleted afterwards.
  */
@@ -61,6 +64,17 @@ async function hashes(page) {
     ok(stale.status === 200 && stale.headers.get('cache-control') !== YEAR, 'with an old hash the file is checked again', stale.headers.get('cache-control'));
     const page = await fetch(`${BASE}/`);
     ok(page.headers.get('cache-control') !== YEAR, 'index.html itself is checked again', page.headers.get('cache-control'));
+
+    // names a content blocker refuses (inject.js RENAMED)
+    const blocked = own.filter(u => /analy[sz]/i.test(u));
+    ok(!blocked.length, 'no script of the page is named like analytics', blocked.join(', '));
+    for (const [to, from] of [['js/brett.js', 'js/analyse.js'], ['js/ui/brett.js', 'js/ui/analyse.js']]) {
+        const u = own.find(x => x.startsWith(to + '?'));
+        const [r, orig] = await Promise.all([fetch(BASE + '/' + (u || to)), fetch(`${BASE}/${from}`)]);
+        const [body, origBody] = await Promise.all([r.text(), orig.text()]);
+        ok(u && r.status === 200 && body === origBody && /anInit|forschInit|Analyse/.test(body) && r.headers.get('cache-control') === YEAR,
+            `${to}: the game's ${from}, kept for a year with its hash`, `${u} ${r.status} ${r.headers.get('cache-control')}`);
+    }
 
     // ── gzip ────────────────────────────────────────────────────────────────
     for (const u of ['/', '/' + ui, '/api/stats']) {

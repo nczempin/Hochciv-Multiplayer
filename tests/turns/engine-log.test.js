@@ -1,5 +1,5 @@
 /**
- * The engine's log of a Rundenspiel in async_log (scalability P1.4, migration 0012) against the
+ * The engine's log of a Korrespondenzspiel in async_log (scalability P1.4, migration 0012) against the
  * local docker setup – the checks run inside the server container (async/service.js in-process,
  * the database of the stack):
  *

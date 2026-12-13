@@ -12,7 +12,7 @@
  * 2. Live game (A and B through the game page, one KI, a spectator): A sees the KI's and B's
  *    actions played, never its own; the turn starts only after them; a tap skips everything
  *    queued; the spectator sees A's actions too; "Animationen: Keine" plays nothing.
- * 3. Rundenspiel (two test accounts, one KI): opening the game in A's turn plays what B and
+ * 3. Korrespondenzspiel (two test accounts, one KI): opening the game in A's turn plays what B and
  *    the KI did, then "Seit deinem letzten Zug"; a reload does not play it again.
  *
  * Test accounts and games are deleted afterwards. Uses an installed Chrome or Edge (no browser
@@ -289,9 +289,9 @@ async function rundenspiel(browser, errors) {
             }
             await sleep(800);
         }
-        ok(aMoved && bResearched, 'Rundenspiel: A ended a turn, B researched and ended one', String(bResearched));
+        ok(aMoved && bResearched, 'Korrespondenzspiel: A ended a turn, B researched and ended one', String(bResearched));
         const stored = sql(`SELECT jsonb_array_length(scenes->'frames') FROM async_games WHERE id = '${g.id}'`);
-        ok(+stored > 0, 'Rundenspiel: the scenes are stored with the game', stored);
+        ok(+stored > 0, 'Korrespondenzspiel: the scenes are stored with the game', stored);
 
         const open = async () => {
             const page = await ca.newPage();
@@ -307,16 +307,16 @@ async function rundenspiel(browser, errors) {
         const seen = await page.evaluate(() => ({ played: window.__played, me: MP.playerIndex, busy: MP.scenesBusy, kinds: S.players.map(p => p.kind) }));
         const bIndex = seen.kinds.findIndex((k, i) => k === 'human' && i !== seen.me);
         const kiIndex = seen.kinds.indexOf('ki');
-        ok(seen.played.some(s => s.pi === bIndex && s.art === 'forschen'), 'Rundenspiel: opening the game plays B\'s research', `${seen.played.length} scenes`);
-        ok(seen.played.some(s => s.pi === kiIndex), 'Rundenspiel: … and the KI\'s turn');
-        ok(seen.played.every(s => s.pi !== seen.me), 'Rundenspiel: nothing of A\'s own');
-        ok(pop === 'Seit deinem letzten Zug' && !seen.busy, 'Rundenspiel: "Seit deinem letzten Zug" comes after the scenes', String(pop));
+        ok(seen.played.some(s => s.pi === bIndex && s.art === 'forschen'), 'Korrespondenzspiel: opening the game plays B\'s research', `${seen.played.length} scenes`);
+        ok(seen.played.some(s => s.pi === kiIndex), 'Korrespondenzspiel: … and the KI\'s turn');
+        ok(seen.played.every(s => s.pi !== seen.me), 'Korrespondenzspiel: nothing of A\'s own');
+        ok(pop === 'Seit deinem letzten Zug' && !seen.busy, 'Korrespondenzspiel: "Seit deinem letzten Zug" comes after the scenes', String(pop));
         await page.close();
         // again: already seen on this device
         page = await open();
         await until(() => page.evaluate(() => document.getElementById('overlay').classList.contains('show')), 30000);
         await sleep(500);
-        ok(await page.evaluate(() => window.__played.length === 0), 'Rundenspiel: opened again, nothing is played twice');
+        ok(await page.evaluate(() => window.__played.length === 0), 'Korrespondenzspiel: opened again, nothing is played twice');
         await page.close();
         await ca.close(); await cb.close();
     } finally {

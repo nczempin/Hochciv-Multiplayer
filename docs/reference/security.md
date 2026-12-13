@@ -59,8 +59,8 @@ CORS follows the same rule (`server.js`): only these origins get `Access-Control
 ## Limits
 
 * Request bodies: 20 KB.
-* Rate limits on login, registration, codes, lobby creation/joining, map codes and other endpoints (`express-rate-limit`); the auth endpoints have separate limits per group (registration, login, second factor, passwordless passkey, reset, Android Google login), so one can't lock the others. Rundenspiel requests: 60 a minute per account.
-* A Rundenspiel invitation sends one e-mail / push: inviting again while it is open sends nothing, a declined one can be renewed once a day.
+* Rate limits on login, registration, codes, lobby creation/joining, map codes and other endpoints (`express-rate-limit`); the auth endpoints have separate limits per group (registration, login, second factor, passwordless passkey, reset, Android Google login), so one can't lock the others. Korrespondenzspiel requests: 60 a minute per account.
+* A Korrespondenzspiel invitation sends one e-mail / push: inviting again while it is open sends nothing, a declined one can be renewed once a day.
 * A live lobby nobody connects to within a minute is removed (`UNUSED_LOBBY_MS`), so creating lobbies can't fill the 500 slots.
 * Socket.IO messages: at most 100 KB.
 * Socket.IO events (`utils/socket-limit.js`): two token buckets per connection – game moves (`action`, `placement:action`) 100 at once, refilled at 30 a second; every other event 40, refilled at 10 a second. An event over the limit is not handled and its acknowledgement gets `Zu viele Anfragen – warte einen Moment.`; a connection that keeps sending into the empty bucket (about 10 seconds flat out) is disconnected. A player or a bot that waits for each acknowledgement never gets near it.
@@ -71,21 +71,21 @@ CORS follows the same rule (`server.js`): only these origins get `Access-Control
 
 | What | Bot | Person |
 |---|---|---|
-| Moves in Rundenspielen (`async:action`, `async:place`, `async:draft`, `async:civdraft`) | 5 a second, 30 at once | the same |
-| Moves in one Rundenspiel, all its players together | 10 a second, 30 at once | the same |
+| Moves in Korrespondenzspielen (`async:action`, `async:place`, `async:draft`, `async:civdraft`) | 5 a second, 30 at once | the same |
+| Moves in one Korrespondenzspiel, all its players together | 10 a second, 30 at once | the same |
 | Engine time of the bot's moves (the KI turns they set off included) | 10 seconds a minute, 30 at once | – |
 | Game list `GET /api/async` (a `304` doesn't count) | 6 a minute | 30 a minute |
-| Every other Rundenspiel call (REST `/api/async/…` and `async:*` events) | 30 a minute | – |
+| Every other Korrespondenzspiel call (REST `/api/async/…` and `async:*` events) | 30 a minute | – |
 | Chat (`async:chat`, `chat:send`) | once in 10 seconds | – |
 | Sockets open at once | 3 | 5 |
-| Rundenspiele of all bots of one owner | 60 running, 5 open lobbies, 20 new an hour | – |
+| Korrespondenzspiele of all bots of one owner | 60 running, 5 open lobbies, 20 new an hour | – |
 
   An empty bucket first delays the call (when the next token is due within 2 seconds and no other call of the account is waiting), then refuses it: REST with `429`, a `Retry-After` header and `{ code: 'rate_limited', error, retryAfter }`, a socket acknowledgement with the same object. Other codes: `engine_budget`, `too_many_sockets` (the socket gets a `limit` event and is closed), `too_many_games` (`400`), `suspended`. Every refusal is a strike, a strike fades after 20 seconds; a **bot** with 30 strikes is suspended for an hour (`users.suspendedUntil`, migration 0009): its login (`403`, `code: 'suspended'`) and session are refused, its sockets closed, and the admins get a report of kind `limit` with what it ran into. People are delayed and refused, never suspended. The counts live in the server process (one instance); `ACCOUNT_LIMITS_SCALE` scales them, `0` switches them off.
 * At most 500 live lobbies/games and 20 spectators per game.
 
 ## Results and MMR
 
-A finished game is booked in one transaction (`utils/rating.js`): the MMR of every account, the played games, the resign penalty and the match record – all or nothing. The accounts' rows are locked while their MMR is read, so a live and a Rundenspiel result of the same account at the same moment can't overwrite each other. A Rundenspiel writes its result into its own row in the same transaction: a restart before the game is saved doesn't count it twice. A Rundenspiel whose evaluation failed is tried again by the scheduler (every 10 minutes, up to 5 times).
+A finished game is booked in one transaction (`utils/rating.js`): the MMR of every account, the played games, the resign penalty and the match record – all or nothing. The accounts' rows are locked while their MMR is read, so a live and a Korrespondenzspiel result of the same account at the same moment can't overwrite each other. A Korrespondenzspiel writes its result into its own row in the same transaction: a restart before the game is saved doesn't count it twice. A Korrespondenzspiel whose evaluation failed is tried again by the scheduler (every 10 minutes, up to 5 times).
 
 ## Push devices
 

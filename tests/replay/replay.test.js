@@ -13,10 +13,10 @@
  *    save is neither written nor deleted. The player's profile links the replay. A link to one
  *    turn (F24, ?replay=<id>&turn=<n>) opens there; *🔗 Dieser Zug* copies that link; a turn
  *    out of range is clamped.
- * 3. Rundenspiel (tests/stats/finish-async.js): frames kept in replay_frames while it runs, one
+ * 3. Korrespondenzspiel (tests/stats/finish-async.js): frames kept in replay_frames while it runs, one
  *    replay at the end, the rows gone, the finished view links it.
  * 4. Account deletion: the player's name leaves the stored replay (names, states, log) and the
- *    statistics; renaming in the frames of a running Rundenspiel; old replays and orphaned
+ *    statistics; renaming in the frames of a running Korrespondenzspiel; old replays and orphaned
  *    frames are cleaned up.
  *
  * Test accounts and games are deleted afterwards. Uses an installed Chrome or Edge (no browser
@@ -182,9 +182,9 @@ function rundenspiel() {
     try {
         out = JSON.parse(inServer(fs.readFileSync(path.join(__dirname, '../stats/finish-async.js'), 'utf8'),
             { USER_A: a.id, NAME_A: a.name, USER_B: b.id, NAME_B: b.name }).split('\n').pop());
-        ok(out.status === 'finished', 'Rundenspiel: played to the end', `round ${out.round}`);
-        ok(out.replayFrames > 3 && out.framesLeft === 0, 'Rundenspiel: one replay at the end, the frame rows gone', `${out.replayFrames} frames`);
-        ok(out.record && out.record.replay && out.record.id === out.game.id, 'Rundenspiel: the finished view links the replay', JSON.stringify(out.record));
+        ok(out.status === 'finished', 'Korrespondenzspiel: played to the end', `round ${out.round}`);
+        ok(out.replayFrames > 3 && out.framesLeft === 0, 'Korrespondenzspiel: one replay at the end, the frame rows gone', `${out.replayFrames} frames`);
+        ok(out.record && out.record.replay && out.record.id === out.game.id, 'Korrespondenzspiel: the finished view links the replay', JSON.stringify(out.record));
     } finally {
         if (out && out.id) sql(`DELETE FROM async_games WHERE id = '${out.id}'`);
         if (out && out.game) sql(`DELETE FROM replays WHERE "gameId" = '${out.game.id}'`);
@@ -220,7 +220,7 @@ function deletion(user, record) {
     const stats = sql(`SELECT stats::text FROM games WHERE id = '${record.id}'`);
     ok(!stats.includes(user.name) && stats.includes('Gelöschter Spieler'), 'deletion: the name is gone from the statistics');
 
-    // frames of a running Rundenspiel, and the cleanup
+    // frames of a running Korrespondenzspiel, and the cleanup
     const out = JSON.parse(inServer(`const R = require('./utils/replay'); const zlib = require('zlib');
         const { ReplayFrame, Replay, sequelize } = require('./models'); const crypto = require('crypto');
         (async () => {
@@ -238,7 +238,7 @@ function deletion(user, record) {
         })().catch(e => { console.error(e); process.exit(1); });`).split('\n').pop());
     ok(out.back.players[0].name === 'Gelöschter Spieler' && out.back.players[1].name === 'Ann'
         && out.back.log[0].m === 'Kampf um Gelöschter Spielers Stadt' && out.back.log[1].m === 'Zedekia zieht',
-    'deletion: renamed in the frames of a running Rundenspiel (whole names only)', JSON.stringify(out.back.log));
+    'deletion: renamed in the frames of a running Korrespondenzspiel (whole names only)', JSON.stringify(out.back.log));
     ok(out.old === 0, 'cleanup: replays older than 180 days are deleted');
     ok(out.orphan === 0, 'cleanup: frames of games that no longer run are deleted');
 }

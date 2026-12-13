@@ -10,7 +10,7 @@
  *    unique, at most 10.
  * 2. Live lobby (logged-in host): the row, saving the settings as a preset, loading it after the
  *    settings were changed; a guest host has no row.
- * 3. "Neues Rundenspiel": loading the same preset fills the form; saving it there keeps the live
+ * 3. "Neues Korrespondenzspiel": loading the same preset fills the form; saving it there keeps the live
  *    lobby's time per turn and adds the days; deleting it.
  *
  * Test accounts are deleted afterwards. Uses an installed Chrome or Edge (no browser download);
@@ -99,7 +99,7 @@ async function ui(browser, user, errors) {
     const gc = await page.evaluate(() => ({ map: MP.gameConfig.mapKey, ev: MP.gameConfig.events, wo: MP.gameConfig.wonders, n: MP.gameConfig.playerCount, ki: MP.gameConfig.kiCount }));
     ok(gc.map === 'random' && gc.ev && gc.wo && gc.n === 3 && gc.ki === 1, 'lobby: picking the preset sets the lobby again', JSON.stringify(gc));
 
-    // "Neues Rundenspiel" in another tab
+    // "Neues Korrespondenzspiel" in another tab
     const p2 = await ctx.newPage();
     p2.on('pageerror', e => errors.push('async: ' + e.message));
     await p2.goto(BASE + '/');
@@ -109,18 +109,18 @@ async function ui(browser, user, errors) {
     await p2.selectOption('#mpp-sel-async', 'Abend');
     await p2.waitForFunction(() => ASYNC.form.mapKey === 'plaettchen');
     const f = await p2.evaluate(() => ({ ev: $('mpa-events').checked, wo: $('mpa-wonders').checked, n: $('mpa-total').value, ki: $('mpa-ki').value, map: $('mpa-map').value }));
-    ok(f.map === 'plaettchen' && f.ev && f.wo && f.n === '3' && f.ki === '1', 'Rundenspiel form: the preset fills it', JSON.stringify(f));
+    ok(f.map === 'plaettchen' && f.ev && f.wo && f.n === '3' && f.ki === '1', 'Korrespondenzspiel form: the preset fills it', JSON.stringify(f));
     await p2.selectOption('#mpa-days', '3');
     await p2.click('#mpp-async button:has-text("Als Vorlage")');
-    ok(await p2.$eval('#mpp-name-async', i => i.value) === 'Abend', 'Rundenspiel form: the name of the loaded preset is suggested');
+    ok(await p2.$eval('#mpp-name-async', i => i.value) === 'Abend', 'Korrespondenzspiel form: the name of the loaded preset is suggested');
     await p2.click('#mpp-async button:has-text("Speichern")');
     await p2.waitForFunction(() => PRESETS.list && PRESETS.list[0].s.turnDays === 3);
     const both = (await (await ctx.request.get(BASE + '/api/account/presets')).json()).list;
-    ok(both.length === 1 && both[0].s.turnDays === 3 && both[0].s.turnTime === 120, 'Rundenspiel form: saving keeps the live time per turn and adds the days', JSON.stringify(both[0].s));
+    ok(both.length === 1 && both[0].s.turnDays === 3 && both[0].s.turnTime === 120, 'Korrespondenzspiel form: saving keeps the live time per turn and adds the days', JSON.stringify(both[0].s));
     p2.once('dialog', d => d.accept());
     await p2.click('#mpp-async button[title="Vorlage löschen"]');
     await p2.waitForFunction(() => PRESETS.list && PRESETS.list.length === 0);
-    ok((await (await ctx.request.get(BASE + '/api/account/presets')).json()).list.length === 0, 'Rundenspiel form: 🗑 deletes the preset');
+    ok((await (await ctx.request.get(BASE + '/api/account/presets')).json()).list.length === 0, 'Korrespondenzspiel form: 🗑 deletes the preset');
     await ctx.close();
 
     // a guest host has no row

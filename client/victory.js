@@ -8,7 +8,7 @@
  * statistics, replay …) as it was before. A tap or a key skips it.
  *
  * gameOver() runs on several paths (end of turn, a reloaded ended game, bot turns), so it plays
- * once per game: in memory for live and solo games, per device for Rundenspiele (localStorage),
+ * once per game: in memory for live and solo games, per device for Korrespondenzspiele (localStorage),
  * which a player opens one last time from the game list to see who won (async/service.js).
  * Not in replays and not in the first game (the engine has its own end there).
  */

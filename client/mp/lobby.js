@@ -1,5 +1,5 @@
 /**
- * The lobby of a live game, the multiplayer menu (live games and Rundenspiele), joining and
+ * The lobby of a live game, the multiplayer menu (live games and Korrespondenzspiele), joining and
  * invitations, the ready check and the drafts – part of MP (mp.js, CQ-16).
  */
 Object.assign(MP, {
@@ -251,8 +251,8 @@ Object.assign(MP, {
     },
 
     /**
-     * The multiplayer menu: live games and Rundenspiele in one place, in two tabs – "Laufend"
-     * (your Rundenspiele, public games to watch) and "Offen" (lobbies and Rundenspiele with a free
+     * The multiplayer menu: live games and Korrespondenzspiele in one place, in two tabs – "Laufend"
+     * (your Korrespondenzspiele, public games to watch) and "Offen" (lobbies and Korrespondenzspiele with a free
      * seat, invitations, join by code). Hosting goes straight into the lobby. Later modes of the
      * same dialog: 'waiting' (own lobby), 'watching' (lobby as a spectator).
      */
@@ -275,7 +275,7 @@ Object.assign(MP, {
           <label class="mph-name"><span>${TX('Dein Name')}</span><input type="text" id="mp-n" value="${escHtml(name)}" maxlength="24" autocomplete="nickname"></label>
           <div class="mph-new">
             ${newGame('primary', 'onclick="MP.host()"', TX('Live-Spiel hosten'), TX('Alle spielen gleichzeitig.'))}
-            ${newGame('mph-async', 'onclick="ASYNC.newGame()"', TX('Neues Rundenspiel'), this.user ? TX('Nacheinander ziehen, wann es dir passt.') : TX('Nur mit Anmeldung.'))}
+            ${newGame('mph-async', 'onclick="ASYNC.newGame()"', TX('Neues Korrespondenzspiel'), this.user ? TX('Nacheinander ziehen, wann es dir passt.') : TX('Nur mit Anmeldung.'))}
             ${typeof MATCH !== 'undefined' ? `<div class="mph-ranked">
               ${newGame('', 'onclick="MATCH.start()"', '🔥 ' + TX('Gewertetes Spiel suchen'), this.user ? TX('Gegner mit ähnlicher MMR, gewertet.') : TX('Nur mit Anmeldung.'),
                     this.user ? '' : `disabled title="${escHtml(TX('Für gewertete Spiele musst du angemeldet sein.'))}"`)}
@@ -302,7 +302,7 @@ Object.assign(MP, {
                 <button class="btn small primary" onclick="MP.hubJoinCode()">${TX('Beitreten')}</button>
                 <button class="btn small ghost" onclick="MP.watch($('mp-c').value.trim(), $('mp-p').value.trim(), $('mp-n').value.trim())">${TX('Zuschauen')}</button>
               </div>
-              <p class="sub mph-codehint">${TX('Live-Spiel: Code und Passwort. Rundenspiel: nur der Code.')}</p>
+              <p class="sub mph-codehint">${TX('Live-Spiel: Code und Passwort. Korrespondenzspiel: nur der Code.')}</p>
             </div>
             ${this.filterHtml()}
             <div id="mph-open"><p class="sub mph-empty">${TX('Lade...')}</p></div>
@@ -498,7 +498,7 @@ Object.assign(MP, {
         });
     },
 
-    /** Menu: load public live games and (logged in) the Rundenspiele, then draw both tabs. */
+    /** Menu: load public live games and (logged in) the Korrespondenzspiele, then draw both tabs. */
     hubLoad: async function () {
         if (!$('mph-tabs')) { clearInterval(this._publicListTimer); return; }
         const [live, rs] = await Promise.all([
@@ -519,14 +519,14 @@ Object.assign(MP, {
     hubDraw: function (live, rs) {
         const section = (title, rows, empty, cls) => `<div class="${cls || ''}"><h4 class="mpa-h">${title}</h4>` +
             (rows.length ? rows.join('') : `<p class="sub mph-empty">${empty}</p>`) + '</div>';
-        const loginBox = `<div class="mph-async mph-login"><p class="sub">${TX('Rundenspiele gibt es nur mit Anmeldung.')}</p>
+        const loginBox = `<div class="mph-async mph-login"><p class="sub">${TX('Korrespondenzspiele gibt es nur mit Anmeldung.')}</p>
             <button class="btn small" onclick="MP.showAuthModal()">${TX('Anmelden')}</button></div>`;
         const liveErr = live ? '' : `<p class="sub error">${TX('Fehler beim Laden.')}</p>`;
         live = live || [];
         const lobbies = live.filter(l => !l.status || l.status === 'lobby');
         const liveRunning = live.filter(l => l.status && l.status !== 'lobby');
 
-        // Laufend: own Rundenspiele, then public games to watch
+        // Laufend: own Korrespondenzspiele, then public games to watch
         let run = '', mine = 0, turn = [];
         if (rs) {
             const active = rs.mine.filter(g => ['setup', 'civdraft', 'placement', 'draft', 'playing'].includes(g.status) && !g.replaced);
@@ -540,13 +540,13 @@ Object.assign(MP, {
                 // nothing running: one empty box instead of two
                 + (active.length ? section(TX('Du bist am Zug'), turn.map(g => ASYNC.row(g)), TX('Gerade nirgends.'), 'mph-async')
                     + section(TX('Warten auf andere'), waiting.map(g => ASYNC.row(g)), TX('Keine.'), 'mph-async')
-                    : section(TX('Rundenspiele'), [], TX('Keine laufenden Rundenspiele.'), 'mph-async'))
+                    : section(TX('Korrespondenzspiele'), [], TX('Keine laufenden Korrespondenzspiele.'), 'mph-async'))
                 + (takenOver.length ? section(TX('Von der KI übernommen'), takenOver.slice(0, 15).map(g => ASYNC.row(g)), '', 'mph-async') : '');
         } else if (!this.user) run += loginBox;
         const watch = liveRunning.map(l => this.liveRow(l)).concat((rs && rs.watch || []).map(g => ASYNC.row(g)));
         run += liveErr + section(TX('Zuschauen'), watch, TX('Gerade läuft kein öffentliches Spiel.'));
         if (rs) run += `<div class="mph-async">
-            <p class="sub">${TX('Beendete Rundenspiele findest du in deiner %s.', `<a href="/client/account.html#history">${TX('Spielhistorie')}</a>`)}</p>
+            <p class="sub">${TX('Beendete Korrespondenzspiele findest du in deiner %s.', `<a href="/client/account.html#history">${TX('Spielhistorie')}</a>`)}</p>
             <label class="row mpa-notify"><span>${TX('E-Mail, wenn ich am Zug bin')}</span>
               <input type="checkbox" ${rs.notifyEmail ? 'checked' : ''} onchange="ASYNC.setNotify(this.checked)"></label>
             ${/HochcivApp\//.test(navigator.userAgent) ? `<label class="row"><span>${TX('Push-Nachricht, wenn ich am Zug bin')}</span>
@@ -555,7 +555,7 @@ Object.assign(MP, {
               <input type="checkbox" id="mpa-notify-discord" ${rs.notifyDiscord ? 'checked' : ''} onchange="ASYNC.setDiscord(this.checked)"></label>
               <p class="sub" id="mpa-discord-hint" hidden></p>` : ''}</div>`;
 
-        // Offen: invitations, lobbies and Rundenspiele with a free seat – the last two through the
+        // Offen: invitations, lobbies and Korrespondenzspiele with a free seat – the last two through the
         // filters (invitations always show)
         const invites = rs ? rs.invites : [], allRs = rs ? rs.open : [];
         const f = this.filterValues(), on = this.filterCount(f);
@@ -566,9 +566,9 @@ Object.assign(MP, {
         let open = (invites.length ? section(TX('Einladungen'), invites.map(g => ASYNC.row(g)), '', 'mph-async') : '')
             + (showLive ? liveErr + section(TX('Live-Lobbys'), shownLobbies.map(l => this.liveRow(l)),
                 on && lobbies.length ? noMatch : TX('Keine öffentlichen Lobbys gefunden.')) : '')
-            + (!showRs ? '' : rs ? section(TX('Rundenspiele'), openRs.map(g => ASYNC.row(g)),
+            + (!showRs ? '' : rs ? section(TX('Korrespondenzspiele'), openRs.map(g => ASYNC.row(g)),
                 on && allRs.length ? noMatch : TX('Keine öffentlichen Spiele mit freiem Platz.'), 'mph-async')
-                : this.user ? '' : `<h4 class="mpa-h mph-async">${TX('Rundenspiele')}</h4>` + loginBox);
+                : this.user ? '' : `<h4 class="mpa-h mph-async">${TX('Korrespondenzspiele')}</h4>` + loginBox);
         const shown = (showLive ? shownLobbies.length : 0) + (showRs ? openRs.length : 0);
         const res = $('mph-f-result');
         if (res) res.textContent = on ? TX('%s von %s', shown, lobbies.length + allRs.length) : '';
@@ -582,14 +582,14 @@ Object.assign(MP, {
         const endedN = rs && rs.ended ? rs.ended.length : 0;
         count('running', turn.length + endedN || mine, turn.length + endedN);
         count('open', shown + invites.length, invites.length);
-        // until the player picks a tab: open on "Laufend" when one of their Rundenspiele runs
+        // until the player picks a tab: open on "Laufend" when one of their Korrespondenzspiele runs
         if (!this.hubPicked && mine) this.hubShow('running', true);
         ASYNC.badgeCount = turn.length + endedN;
         ASYNC.drawBadge();
     },
 
     // ── Filters of the open games ──────────────────────────────────────────────
-    // Live lobbies and open Rundenspiele through the same filters, one per lobby setting; they
+    // Live lobbies and open Korrespondenzspiele through the same filters, one per lobby setting; they
     // stay in localStorage. '' = any.
     FILTER_KEYS: ['kind', 'map', 'empires', 'ki', 'level', 'civs', 'events', 'wonders', 'ranked', 'turn', 'bots'],
 
@@ -598,7 +598,7 @@ Object.assign(MP, {
             .concat(typeof marathonMap === 'function' ? [['marathon', TX('Marathon')]] : [])
             .concat(typeof checkCustomMap === 'function' ? [['eigene', TX('Eigene Karte')]] : []);
         return {
-            kind: [TX('Art'), [['live', TX('Live-Spiele')], ['async', TX('Rundenspiele')]]],
+            kind: [TX('Art'), [['live', TX('Live-Spiele')], ['async', TX('Korrespondenzspiele')]]],
             map: [TX('Karte'), maps],
             empires: [TX('Reiche insgesamt'), [2, 3, 4, 5, 6, 7, 8].map(n => [String(n), String(n)])],
             ki: [TX('KI-Plätze'), [['none', TX('Ohne KI')], ['some', TX('Mit KI')]]],
@@ -679,7 +679,7 @@ Object.assign(MP, {
         if (this._hubLast) this.hubDraw(...this._hubLast);
     },
 
-    /** One shape for a live lobby (/api/public-sessions) and an open Rundenspiel (ASYNC.row's g). */
+    /** One shape for a live lobby (/api/public-sessions) and an open Korrespondenzspiel (ASYNC.row's g). */
     lobbyTraits: function (x, live) {
         if (live) return {
             kind: 'live', map: x.mapKey === 'random' ? 'plaettchen' : String(x.mapKey || '0'),
@@ -697,7 +697,7 @@ Object.assign(MP, {
             customMapName: c.customMapName, empires, ki: Math.max(0, empires - (c.humanCount || empires)),
             level: this.kiLevel(c.difficulty), civs: this.lobbyModes(c).civMode,
             events: c.events ? c.eventMode === 'easy' ? 'easy' : 'hard' : 'off', wonders: c.wonders ? 'on' : 'off', hexTiles: !!c.hexTiles, expCivs: !!c.expCivs,
-            // Rundenspiele have days per turn (F19): fewer than 7 count as "with time limit"
+            // Korrespondenzspiele have days per turn (F19): fewer than 7 count as "with time limit"
             ranked: c.ranked ? 'yes' : 'no', turn: c.turnDays && c.turnDays < 7 ? 'timed' : 'free', turnTime: 0,
             turnDays: c.turnDays && c.turnDays < 7 ? c.turnDays : 0,
             bots: c.playerBots ? 'yes' : 'no', free: !!(x.freeSeats && x.freeSeats.length),
@@ -751,7 +751,7 @@ Object.assign(MP, {
             <div class="mpa-foot"><span>${info}</span><span>${btn}</span></div></div>`;
     },
 
-    /** Menu: join by code – with a password a live game, without one a Rundenspiel. */
+    /** Menu: join by code – with a password a live game, without one a Korrespondenzspiel. */
     hubJoinCode: function () {
         if (!$('mp-c').value.trim()) return toast(TX('Bitte einen Code eingeben.'));
         if ($('mp-p').value.trim()) return this.join();
@@ -788,7 +788,7 @@ Object.assign(MP, {
     /**
      * The host's bot filter (utils/botfilter.js): every bot except the excluded ones, or only
      * chosen ones – the host's own bots, bot friends, bots from the list. The same controls for the
-     * live lobby (gameConfig.playerBotFilter, sent at once) and the Rundenspiel form
+     * live lobby (gameConfig.playerBotFilter, sent at once) and the Korrespondenzspiel form
      * (ASYNC.form.playerBotFilter, sent with "Erstellen"): `ui` = { id: the element prefix,
      * get(): the filter, set(f) }. The list (GET /api/playerbots) is loaded when it is opened.
      */
@@ -812,7 +812,7 @@ Object.assign(MP, {
         ui = this._botFilterUi = ui || this.lobbyBotFilterUi();
         const id = ui.id, f = this.botFilterOf(ui);
         const summary = [f.only ? TX('%s zugelassen', f.allow.length) : null, f.block.length ? TX('%s ausgeschlossen', f.block.length) : null].filter(Boolean).join(' · ');
-        // stopPropagation: the Rundenspiel form re-reads itself on every change (ASYNC.readForm)
+        // stopPropagation: the Korrespondenzspiel form re-reads itself on every change (ASYNC.readForm)
         return `<div id="${id}-botfilter-wrap">
               <label class="row"><span>${TX('Welche Spieler-Bots')}</span>
                 <select id="${id}-set-botwho" onchange="event.stopPropagation(); MP.setBotFilter({ only: this.value === 'only' })">
@@ -903,7 +903,7 @@ Object.assign(MP, {
         }
 
         // v107–v110 had an experimental tile-map entry (hexTiles); since v111 four empires always
-        // play the 14-triangle map, so new lobbies no longer set it (older Rundenspiele keep theirs)
+        // play the 14-triangle map, so new lobbies no longer set it (older Korrespondenzspiele keep theirs)
         const mapKey = $('mp-set-map').value;
         const newConfig = {
             mapKey,
@@ -986,7 +986,7 @@ Object.assign(MP, {
             this.joinCode = joinCode.toUpperCase();
             this.password = password;
 
-            this.leaveAsync();          // a live lobby: no Rundenspiel open any more
+            this.leaveAsync();          // a live lobby: no Korrespondenzspiel open any more
             await this.connect();
 
             this.socket.emit('session:connect', {
@@ -1019,7 +1019,7 @@ Object.assign(MP, {
         }
     },
 
-    // ── Invite link: /?join=CODE&pw=PASSWORD (live game) or /?join=CODE (Rundenspiel) ──
+    // ── Invite link: /?join=CODE&pw=PASSWORD (live game) or /?join=CODE (Korrespondenzspiel) ──
     inviteUrl: function (code, pw) {
         const u = new URL('/', location.origin);
         u.searchParams.set('join', code);
@@ -1030,7 +1030,7 @@ Object.assign(MP, {
     /** Phones: the system's share sheet; elsewhere (or if it fails) the clipboard, then a prompt. */
     shareInvite: async function (code, pw) {
         const url = this.inviteUrl(code, pw);
-        const text = pw ? TX('Spiel mit mir HochCiv! Lobby %s', code) : TX('Spiel mit mir ein HochCiv-Rundenspiel! Code %s', code);
+        const text = pw ? TX('Spiel mit mir HochCiv! Lobby %s', code) : TX('Spiel mit mir ein HochCiv-Korrespondenzspiel! Code %s', code);
         if (navigator.share && window.matchMedia && matchMedia('(pointer: coarse)').matches) {
             try { await navigator.share({ title: 'HochCiv', text, url }); return; }
             catch (e) { if (e && e.name === 'AbortError') return; }
@@ -1113,7 +1113,7 @@ Object.assign(MP, {
             this.sessionId = data.sessionId;
             this.joinCode = joinCode.toUpperCase();
             this.password = password;
-            this.leaveAsync();          // a live lobby: no Rundenspiel open any more
+            this.leaveAsync();          // a live lobby: no Korrespondenzspiel open any more
             await this.connect();
             this.socket.emit('session:connect', { sessionId: this.sessionId, clientId: this.getClientId(), password }, ack => {
                 if (ack.error) return toast(TXS(ack));
@@ -1126,9 +1126,9 @@ Object.assign(MP, {
     },
     /** After session:connect: take over the lobby state (players, settings, host, our seat or spectator). */
     /**
-     * Into a live lobby from an open Rundenspiel (an invitation, a friend's lobby, matchmaking):
+     * Into a live lobby from an open Korrespondenzspiel (an invitation, a friend's lobby, matchmaking):
      * leave its view first – before the socket connects, whose reconnect would open it again –
-     * or the page still counts as the Rundenspiel ("next game" button, its updates, no game:start).
+     * or the page still counts as the Korrespondenzspiel ("next game" button, its updates, no game:start).
      */
     leaveAsync: function () {
         if (this.asyncId) ASYNC.close(true);
@@ -1156,7 +1156,7 @@ Object.assign(MP, {
     // The server keeps a seat whose socket is gone (sockets/live/connect.js: in a running game
     // it waits offline, in a lobby for LOBBY_GRACE_MS). So that a reload – F5, or a phone that
     // reloads a tab left in the background – doesn't drop the player into the main menu, the
-    // tab remembers its live game (or lobby, or watched game) or Rundenspiel and opens it again
+    // tab remembers its live game (or lobby, or watched game) or Korrespondenzspiel and opens it again
     // at boot (client/mp/ui.js). sessionStorage: this tab only, like the seat's clientId.
     // Leaving on purpose (MP.leaveToMenu, a kick, logout) forgets it.
     GAME_KEY: 'mp-current-game',
@@ -1180,7 +1180,7 @@ Object.assign(MP, {
         try { g = JSON.parse(sessionStorage.getItem(this.GAME_KEY)); } catch (_) { /* none or broken */ }
         if (!g || typeof g !== 'object') { this.forgetGame(); return false; }
         if (typeof g.asyncId === 'string') {
-            if (!this.user) { this.forgetGame(); return false; }     // logged out meanwhile: Rundenspiele need a login
+            if (!this.user) { this.forgetGame(); return false; }     // logged out meanwhile: Korrespondenzspiele need a login
             ASYNC.open(g.asyncId);
             return true;
         }
@@ -1245,7 +1245,7 @@ Object.assign(MP, {
             this.lobbyIndex = 0; // Host is always 0
             this.gameConfig = config;
 
-            this.leaveAsync();          // a live lobby: no Rundenspiel open any more
+            this.leaveAsync();          // a live lobby: no Korrespondenzspiel open any more
             await this.connect();
 
             this.socket.emit('session:connect', {
@@ -1334,7 +1334,7 @@ Object.assign(MP, {
         const civ = k => MP.civByKey(k) || { n: k, abilities: [] };
         const abName = (k, a) => (civ(k).abilities.find(x => x.k === a) || { n: a }).n;
         const showAb = !d.noAbility;
-        // a Rundenspiel's seat is its slot; a live lobby's the lobby index
+        // a Korrespondenzspiel's seat is its slot; a live lobby's the lobby index
         const me = this.asyncId ? (typeof ASYNC !== 'undefined' && ASYNC.view ? ASYNC.view.mySlot : null) : this.lobbyIndex;
         const mine = !this.spectator && me != null && d.cur === me;
         const left = d.turn && d.turn.left != null ? Math.max(0, Math.round((d.turn.left - (Date.now() - this.civDraftAt)) / 1000)) : null;

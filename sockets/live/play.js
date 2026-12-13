@@ -1,4 +1,4 @@
-/** The running game's events: drafts, moves, placement, turn timer, pause, Rundenspiel, report, resign (sockets/game.js, CQ-09). */
+/** The running game's events: drafts, moves, placement, turn timer, pause, Korrespondenzspiel, report, resign (sockets/game.js, CQ-09). */
 const sessions = require('../../sessions');
 const AsyncService = require('../../async/service');
 const engine = require('../../engine-adapter');
@@ -147,7 +147,7 @@ module.exports = function playHandlers(c) {
         broadcastState(io, c.session);
     });
 
-    // ── Continue as a Rundenspiel (F27): the running game moves to async/service.js ──
+    // ── Continue as a Korrespondenzspiel (F27): the running game moves to async/service.js ──
     onPlayer('game:toAsync', async (data, ack) => {
         if (!isHost()) return ack(fail('host_only_convert'));
         const S = c.session.state;
@@ -166,7 +166,7 @@ module.exports = function playHandlers(c) {
         if (r.error) { c.session.converting = false; return ack(r); }
         c.session.converted = r.id;
         c.session.turnClock = null;
-        console.log(`[ToAsync] Session ${c.sessionId} → Rundenspiel ${r.id}`);
+        console.log(`[ToAsync] Session ${c.sessionId} → Korrespondenzspiel ${r.id}`);
         ack({ ok: true, asyncId: r.id });
         io.to(c.sessionId).emit('game:toAsync', { asyncId: r.id, by: c.me.name, guests: r.guests });
         setTimeout(() => sessions.removeSession(c.sessionId), 2000);

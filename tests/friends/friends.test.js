@@ -11,7 +11,7 @@
  * the refusals (oneself, unknown, twice, a block), a request to a bot; suggestions from a recent game; the
  * profile's button; a live invitation from the lobby (card, invite dialog, B joins) and the
  * friend shown "In einer Lobby" with "Beitreten" for a public one; the friend names in the
- * Rundenspiel form; removing; offline after closing the page; deleting an account; English.
+ * Korrespondenzspiel form; removing; offline after closing the page; deleting an account; English.
  *
  * Uses an installed Chrome or Edge (no browser download); set HOCHCIV_BROWSER to its path if
  * it is not found.
@@ -173,11 +173,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const bad = await c.evaluate(([id, code]) => new Promise(r => MP.socket.emit('friends:invite', { userId: id, joinCode: code }, r)), [A.id, await a.evaluate(() => MP.joinCode)]);
         ok(bad.error === 'Du bist nicht in dieser Lobby.', 'only players of the lobby can invite into it', bad.error);
 
-        // the Rundenspiel form: friend names to pick
+        // the Korrespondenzspiel form: friend names to pick
         await c.evaluate(() => FRIENDS.load().then(() => ASYNC.showCreate()));
         await c.waitForSelector('.mpf-chip', { timeout: 8000 });
         await c.click(`.mpf-chip[data-name="${A.name}"]`);
-        ok(await c.inputValue('#mpa-invite') === A.name, 'Rundenspiel form: a friend\'s name fills the invite field');
+        ok(await c.inputValue('#mpa-invite') === A.name, 'Korrespondenzspiel form: a friend\'s name fills the invite field');
 
         // removing, offline, account deletion
         const rm = await api(a, '/' + C.id, 'DELETE');

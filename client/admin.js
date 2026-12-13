@@ -159,7 +159,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadDashboard();
     };
 
-    // --- Running games (live and Rundenspiele) with their game version ---
+    // --- Running games (live and Korrespondenzspiele) with their game version ---
     const ASYNC_STATUS = { setup: tx('Spielersuche'), placement: tx('Startplättchen'), draft: tx('Draft'), playing: tx('Läuft') };
     // "12.10.2026, 14:03 (vor 3 T.)" – how long ago, so stuck games stand out
     function whenAgo(t) {
@@ -198,7 +198,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </tr>`).join('');
 
             document.getElementById('admin-async-total').textContent = `(${data.rundenspiele.length})`;
-            rBody.innerHTML = data.rundenspiele.length === 0 ? `<tr><td colspan="7" class="acc-empty">${tx('Keine laufenden Rundenspiele.')}</td></tr>`
+            rBody.innerHTML = data.rundenspiele.length === 0 ? `<tr><td colspan="7" class="acc-empty">${tx('Keine laufenden Korrespondenzspiele.')}</td></tr>`
                 : data.rundenspiele.map(g => `
                 <tr>
                     <td><b>${esc(g.joinCode)}</b>${g.ranked ? ` <small>(${tx('gewertet')})</small>` : ''}${g.isPublic ? ` <small>(${tx('öffentlich')})</small>` : ''}</td>
@@ -571,7 +571,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function renderReport(r, i) {
         const acc = r.reportedAccount;
-        const where = r.source === 'async' ? tx('Rundenspiel') : tx('Live-Spiel');
+        const where = r.source === 'async' ? tx('Korrespondenzspiel') : tx('Live-Spiel');
         const statusTxt = { resolved: tx('Erledigt'), dismissed: tx('Verworfen') }[r.status];
         const closed = r.status !== 'open'
             ? `<p class="report-meta">${esc(statusTxt)} ${tx('von %s', esc(r.handledBy || '?'))}, ${r.handledAt ? fmtTime(r.handledAt) : ''}${r.note ? ' – ' + esc(r.note) : ''}</p>` : '';

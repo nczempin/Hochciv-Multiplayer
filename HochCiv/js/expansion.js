@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Hochzeivilization – Erweiterungen: Ereignisse, Weltwunder, Barbaren.
    Beide Erweiterungen werden im Aufbau einzeln zugeschaltet (S.ev / S.wo).
    Ist eine aus, verhalten sich alle Funktionen hier neutral. */
@@ -142,7 +144,7 @@ function erupt(S, pi) {
   }
   const want = Math.max(Math.ceil(city.pop * 3 / 4), 3);
   const lost = evPopLoss(S, city, want);
-  log(S, 'warn', T('%s: Die Stadt verliert %s Bevölkerung.', civOf(p).n, lost));
+  log(S, 'warn', T('%s: %s verliert %s Bevölkerung.', civOf(p).n, cityName(city), lost));
 }
 /* Eine Stadt außer der Hauptstadt auswürfeln. */
 function rollCity(S, pi, why) {
@@ -173,7 +175,7 @@ function startBarbInvasion(S, pi) {
   if (!city) { log(S, 'info', T('%s: keine Stadt außer der Hauptstadt – keine Invasion.', civOf(p).n)); return; }
   const power = Math.max(10, 2 * powerOf(S, pi));
   const force = { cityId: city.id, owner: pi, power, hits: 0, left: 2 };
-  log(S, 'warn', T('%s: Barbaren mit Macht %s greifen die Stadt auf %s/%s an.', civOf(p).n, power, city.r, city.c));
+  log(S, 'warn', T('%s: Barbaren mit Macht %s greifen %s an.', civOf(p).n, power, cityName(city)));
   (S.barbs = S.barbs || []).push(force);
   if (barbFight(S, force)) S.barbs = S.barbs.filter(f => f !== force);
 }
@@ -193,14 +195,14 @@ function barbFight(S, force) {
   force.left--;
   if (force.power > d) {
     force.hits++;
-    log(S, 'fight', T('Barbaren: Angriff %s > Verteidigung %s (Zug %s/2).', force.power, d, force.hits));
+    log(S, 'fight', T('Barbaren vor %s: Angriff %s > Verteidigung %s (Zug %s/2).', cityName(city), force.power, d, force.hits));
     if (force.hits >= 2) {
       captureCity(S, barbIndex(S), city);
       return true;
     }
     return force.left <= 0;
   }
-  log(S, 'fight', T('Barbarenangriff abgewehrt (Angriff %s ≤ Verteidigung %s). Die Barbaren ziehen ab.', force.power, d));
+  log(S, 'fight', T('Barbarenangriff auf %s abgewehrt (Angriff %s ≤ Verteidigung %s). Die Barbaren ziehen ab.', cityName(city), force.power, d));
   return true;                                              // keine zwei Runden in Folge mehr möglich
 }
 
@@ -309,7 +311,8 @@ function buildWonder(S, pi, city, wk, opts) {
   S.wonders.push({ k: wk, lvl: w.lvl, owner: pi, cityId: city.id, r: city.r, c: city.c });
   S.wpool[w.lvl] = poolOf(S, w.lvl).filter(k => k !== wk);
   refillPool(S, w.lvl);
-  log(S, 'act', `${civOf(p).n}: ${w.n} gebaut (Stufe ${w.lvl}${cost ? `, ${cost} Münzen` : ''}).`);
+  log(S, 'act', cost ? T('%s: %s gebaut in %s (Stufe %s, %s Münzen).', civOf(p).n, w.n, cityName(city), w.lvl, cost)
+    : T('%s: %s gebaut in %s (Stufe %s).', civOf(p).n, w.n, cityName(city), w.lvl));
   // Militärlogistik: die größere Reichweite wirkt sofort, wie bei einem Reichweitensprung
   const gained = moveAllowance(S, pi) - rangeBefore;
   if (gained > 0) for (const a of armiesOf(S, pi)) a.mp += gained;
@@ -464,8 +467,8 @@ function loseCityWonders(S, city) {
     removeWonder(S, w);
   }
   log(S, 'fight', protectedBy
-    ? T('Stonehenge: %s Weltwunder überstehen die Zerstörung der Stadt.', list.length)
-    : T('%s Weltwunder mit der Stadt zerstört – nicht wieder baubar.', list.length));
+    ? T('Stonehenge: %s Weltwunder überstehen die Zerstörung von %s.', list.length, cityName(city))
+    : T('%s Weltwunder mit %s zerstört – nicht wieder baubar.', list.length, cityName(city)));
 }
 /* Stadt erobert: Wunder und ihre dauerhaften Effekte wechseln den Besitzer. */
 function takeCityWonders(S, city, from, to) {

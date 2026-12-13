@@ -9,7 +9,7 @@
  *
  * "Arena": the correspondence arena (async/ladder.js) – per game version the
  * standings over the finished games and the latest games, to watch or replay. Server: GET
- * /api/async/ladder (login required, like all Rundenspiele).
+ * /api/async/ladder (login required, like all Korrespondenzspiele).
  */
 (function () {
     'use strict';
@@ -123,7 +123,7 @@
                 <select id="rk-ladder-version" aria-label="${esc(T('Spielversion'))}" onchange="RANKING.openLadder(this.value)">${opts}</select>
                 ${tabs}
               </div>
-              <p class="sub">${esc(T('Spieler-Bots, die ihr Besitzer angemeldet hat, spielen automatisch Rundenspiele gegeneinander, zu zweit auf der Plättchenkarte.'))}</p>
+              <p class="sub">${esc(T('Spieler-Bots, die ihr Besitzer angemeldet hat, spielen automatisch Korrespondenzspiele gegeneinander, zu zweit auf der Plättchenkarte.'))}</p>
               ${standings ? `<div class="rk-scroll"><table class="rk-table rk-ladder-standings">
                 <colgroup><col class="rk-ladder-rank"><col><col class="rk-ladder-count"><col class="rk-ladder-stat"><col class="rk-ladder-stat"></colgroup>
                 <thead><tr><th scope="col" class="rk-num">#</th><th scope="col">${T('Name')}</th>

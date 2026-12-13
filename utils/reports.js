@@ -2,7 +2,7 @@
  * Chat moderation: reports, the word filter's auto-reports, and blocks.
  *
  *   · Report: a player reports another player's chat message (live game: sockets/game.js,
- *     Rundenspiel: async/service.js). The game's chat history is stored with it, as the server
+ *     Korrespondenzspiel: async/service.js). The game's chat history is stored with it, as the server
  *     has it, and an admin reviews it on the account page (routes/admin.js /reports).
  *   · Auto-report (moderate): a text with bad language (utils/profanity.js) is not sent but
  *     reported, and its sender can't write texts for 5 minutes – after a second one, for the

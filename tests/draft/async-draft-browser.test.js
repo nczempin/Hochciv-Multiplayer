@@ -1,5 +1,5 @@
 /**
- * Turn positions and the nation draft in a Rundenspiel, in the browser (F34: mp.js ASYNC,
+ * Turn positions and the nation draft in a Korrespondenzspiel, in the browser (F34: mp.js ASYNC,
  * sockets/async.js 'async:civdraft') against the local docker setup:
  *
  *   docker compose -f docker-compose.local.yml up -d --build

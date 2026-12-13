@@ -1,5 +1,5 @@
 /**
- * Live games: pause, and continue as a Rundenspiel (F27: sockets/game.js 'game:pause' /
+ * Live games: pause, and continue as a Korrespondenzspiel (F27: sockets/game.js 'game:pause' /
  * 'game:toAsync', async/service.js fromLive, client/pause.js) against the local docker setup:
  *
  *   docker compose -f docker-compose.local.yml up -d --build
@@ -9,8 +9,8 @@
  * A live game of four empires with a turn timer: host A and B with accounts, C a guest, one KI.
  * 1. Pause: only the host; the game menu has *Pause*; everyone sees the banner; moves are
  *    refused; the turn clock stands still; *Fortsetzen* lets the game go on.
- * 2. Continue as a Rundenspiel: the host picks the time per turn; A and B land in the
- *    Rundenspiel, C (guest) is told that the KI plays the empire. The Rundenspiel has the same
+ * 2. Continue as a Korrespondenzspiel: the host picks the time per turn; A and B land in the
+ *    Korrespondenzspiel, C (guest) is told that the KI plays the empire. The Korrespondenzspiel has the same
  *    round, the seats (A, B human, C and the KI as KI), the statistics and the replay frames so
  *    far; the live game is gone.
  *
@@ -115,7 +115,7 @@ const emit = (page, ev, data) => page.evaluate(([ev, data]) => new Promise(r => 
         let turn = await human();
         await a.click('#g-menu');
         await a.waitForSelector('#mm-pause');
-        ok(await a.isVisible('#mm-to-async'), 'game menu (host): "Pause" and "Als Rundenspiel fortsetzen"');
+        ok(await a.isVisible('#mm-to-async'), 'game menu (host): "Pause" and "Als Korrespondenzspiel fortsetzen"');
         const bMenu = await b.click('#g-menu').then(() => b.waitForSelector('#mm-async-menu')).then(() => b.$('#mm-pause'));
         ok(!bMenu, 'game menu (not the host): no pause');
         await b.evaluate(() => closeModal());
@@ -138,7 +138,7 @@ const emit = (page, ev, data) => page.evaluate(([ev, data]) => new Promise(r => 
         const moved = await emit(turn, 'action', { type: 'endTurn', params: {} });
         ok(moved && moved.ok, 'resume: moves are accepted again', JSON.stringify(moved));
 
-        // ── 2. Continue as a Rundenspiel ─────────────────────────────────────────
+        // ── 2. Continue as a Korrespondenzspiel ─────────────────────────────────────────
         await a.evaluate(() => MP.socket.emit('chat:send', { text: 'Bis morgen!' }, () => {}));
         turn = await human();
         const round = await a.evaluate(() => S.round);
@@ -153,23 +153,23 @@ const emit = (page, ev, data) => page.evaluate(([ev, data]) => new Promise(r => 
         await Promise.all([a, b].map(p => p.waitForFunction(() => /[?&]async=/.test(location.search) || (MP.asyncId && ASYNC.view), null, { timeout: 20000 })));
         await Promise.all([a, b].map(p => p.waitForFunction(() => MP.asyncId && ASYNC.view && ASYNC.view.state, null, { timeout: 20000 })));
         asyncId = await a.evaluate(() => MP.asyncId);
-        ok(!!asyncId && asyncId === await b.evaluate(() => MP.asyncId), 'A and B land in the same Rundenspiel', asyncId);
+        ok(!!asyncId && asyncId === await b.evaluate(() => MP.asyncId), 'A and B land in the same Korrespondenzspiel', asyncId);
         await c.waitForSelector('#mp-moved-text');
         ok(/dein Reich spielt jetzt die KI/.test(await c.$eval('#mp-moved-text', el => el.textContent)), 'the guest is told that the KI plays the empire');
         const g = JSON.parse(sql(`SELECT json_build_object('status', status, 'round', round, 'cfg', data->'config', 'seats', data->'seats', 'stats', stats IS NOT NULL, 'chat', (SELECT coalesce(json_agg(msg ORDER BY id), '[]') FROM async_chat WHERE "gameId" = async_games.id), 'waiting', "waitingIds", 'frames', (SELECT count(*) FROM replay_frames WHERE "gameKey" = async_games.id)) FROM async_games WHERE id = '${asyncId}'`));
         const kinds = g.seats.map(s => `${s.civ}:${s.kind}${s.userId ? ':acc' : ''}`).join(' ');
         ok(g.status === 'playing' && g.round >= round && g.cfg.turnDays === 1 && g.cfg.fromLive && g.cfg.playerCount === 4 && g.cfg.humanCount === 2,
-            'the Rundenspiel: playing, the same game on, 1 day per turn', JSON.stringify({ status: g.status, round: g.round, from: round, days: g.cfg.turnDays }));
+            'the Korrespondenzspiel: playing, the same game on, 1 day per turn', JSON.stringify({ status: g.status, round: g.round, from: round, days: g.cfg.turnDays }));
         ok(g.seats.length === 4 && g.seats[0].kind === 'human' && g.seats[0].userId === ua.id && g.seats[1].userId === ub.id && g.seats[2].kind === 'ki' && !g.seats[2].userId && g.seats[3].kind === 'ki',
             'seats: A and B play on, the guest and the KI are KI', kinds);
         ok(g.stats && g.frames > 0 && g.chat.some(m => /Bis morgen/.test(JSON.stringify(m))), 'statistics, replay frames and chat came along', `${g.frames} frames`);
         ok(g.waiting.length === 1 && [ua.id, ub.id].includes(g.waiting[0]), 'it waits for A or B', JSON.stringify(g.waiting));
-        // the one whose turn it is plays on in the Rundenspiel
+        // the one whose turn it is plays on in the Korrespondenzspiel
         const next = g.waiting[0] === ua.id ? a : b;
         const key = await next.evaluate(() => S.round + ':' + S.cur);
         const r = await next.evaluate(id => new Promise(res => MP.socket.emit('async:action', { id, type: 'endTurn', params: {} }, res)), asyncId);
         const after = await until(() => next.evaluate(k => ASYNC.view && ASYNC.view.state && (ASYNC.view.state.round + ':' + ASYNC.view.state.cur) !== k && ASYNC.view.state.round + ':' + ASYNC.view.state.cur, key));
-        ok(r && !r.error && !!after, 'the Rundenspiel goes on: the turn is ended there', `${key} → ${after}`);
+        ok(r && !r.error && !!after, 'the Korrespondenzspiel goes on: the turn is ended there', `${key} → ${after}`);
         const live = await c.evaluate(c => new Promise(r => MP.socket.emit('session:connect', { joinCode: c.code, password: c.pw, playerName: 'X', clientId: 'x' }, r)), cred);
         ok(live && live.error, 'the live game is gone', JSON.stringify(live));
         ok(errors.length === 0, 'no page errors', errors.join(' | '));

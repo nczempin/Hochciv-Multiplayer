@@ -37,7 +37,7 @@ const CONSENT = {
             </div></div>
             <div class="mp-consent-card" hidden>
             <h2>${TX('Nicht zugestimmt')}</h2>
-            <p>${TX('Ohne Zustimmung kannst du nicht online spielen: keine Live-Spiele, Rundenspiele, Rangliste oder Chat.')}</p>
+            <p>${TX('Ohne Zustimmung kannst du nicht online spielen: keine Live-Spiele, Korrespondenzspiele, Rangliste oder Chat.')}</p>
             <div class="mp-consent-btns">
                 <button type="button" class="btn" data-answer="no">${declined}</button>
                 <button type="button" class="btn primary" data-answer="yes">${TX('Doch zustimmen')}</button>

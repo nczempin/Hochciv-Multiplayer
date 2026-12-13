@@ -352,7 +352,7 @@ function renderBar() {
 function injectUi() {
     const style = document.createElement('style');
     style.textContent = `
-        /* Account login and Rundenspiele need the website's login – not available inside Discord */
+        /* Account login and Korrespondenzspiele need the website's login – not available inside Discord */
         #mp-main-auth-container, .mph-async { display: none !important; }
         #dc-bar {
             position: absolute; top: 0; left: 0; right: 0; z-index: 1000;

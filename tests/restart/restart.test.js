@@ -1,5 +1,5 @@
 /**
- * Server restart: running live games go on as Rundenspiele (server.js shutdown,
+ * Server restart: running live games go on as Korrespondenzspiele (server.js shutdown,
  * sockets/game.js convertAllOnShutdown, async/service.js fromLive, client/pause.js) against the
  * local docker setup – the test restarts the server container:
  *
@@ -8,7 +8,7 @@
  *   node tests/restart/restart.test.js [http://localhost:3000]
  *
  * Game 1: hosted by a guest, with A (account) and one KI. Game 2: two guests only.
- * After `docker restart`: game 1 is a Rundenspiel with A as its host (the host had no account),
+ * After `docker restart`: game 1 is a Korrespondenzspiel with A as its host (the host had no account),
  * the same round and the guest's empire played by the KI; A's page waits for the server and
  * opens it; the guest is told. Game 2 can't be one (no account) and is gone.
  *
@@ -123,7 +123,7 @@ async function until(fn, ms = 20000, step = 200) {
         const rows = JSON.parse(sql(`SELECT coalesce(json_agg(json_build_object('id', id, 'host', "hostUserId", 'round', round, 'live', data->'config'->>'fromLive', 'seats', data->'seats')), '[]') FROM async_games WHERE data->'config'->>'fromLive' IN ('${cred1.code}', '${cred2.code}')`));
         asyncIds = rows.map(r => r.id);
         const r1 = rows[0];
-        ok(rows.length === 1 && r1.live === cred1.code, 'game 1 is a Rundenspiel, game 2 (guests only) is not', JSON.stringify(rows.map(r => r.live)));
+        ok(rows.length === 1 && r1.live === cred1.code, 'game 1 is a Korrespondenzspiel, game 2 (guests only) is not', JSON.stringify(rows.map(r => r.live)));
         ok(r1 && r1.host === ua.id, 'its host is A (the live host was a guest)', r1 && r1.host);
         ok(r1 && r1.round >= round && r1.round <= round + 1, 'same round (the KI may move on)', `${r1 && r1.round} / ${round}`);
         const seats = r1 ? r1.seats.map(s => `${s.civ}:${s.kind}${s.userId ? ':' + (s.userId === ua.id ? 'A' : '?') : ''}`) : [];
@@ -131,7 +131,7 @@ async function until(fn, ms = 20000, step = 200) {
 
         // ── the pages ───────────────────────────────────────────────────────────
         const landed = await until(() => a.evaluate(() => MP.asyncId && ASYNC.view && ASYNC.view.state && MP.asyncId), 60000, 500);
-        ok(landed && landed === (r1 && r1.id), 'A\'s page waits for the server and opens the Rundenspiel', landed);
+        ok(landed && landed === (r1 && r1.id), 'A\'s page waits for the server and opens the Korrespondenzspiel', landed);
         const told = await until(() => g.evaluate(() => { const el = document.getElementById('mp-moved-text'); return el && el.textContent; }), 5000);
         ok(told && /Server startet neu/.test(told) && /KI/.test(told), 'the guest is told: the KI plays the empire', told);
         ok(errors.length === 0, 'no page errors', errors.join(' | '));

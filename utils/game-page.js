@@ -2,9 +2,10 @@
  * The game, served straight from the game folders of this repository – nothing is copied (CQ-17):
  *
  *   HochCiv/      at /       the current game
+ *   HochCiv-v114/ at /v114/
  *   HochCiv-v113/ at /v113/
  *   HochCiv-v112/ at /v112/
- *   HochCiv-v108/ at /v108/  the versions deployed before: only for Rundenspiele that were
+ *   HochCiv-v108/ at /v108/  the versions deployed before: only for Korrespondenzspiele that were
  *   HochCiv-v107/ at /v107/  started on them (mp.js sends their players there)
  *
  * index.html gets the multiplayer scripts in memory (inject.js), js/mp.js is this repository's
@@ -15,7 +16,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const Assets = require('./assets');
-const { patch, MP_FILE } = require('../inject');
+const { patch, MP_FILE, RENAMED } = require('../inject');
 const { GAME_DIRS, OLD_VERSIONS } = require('../engine-adapter');
 
 // the old versions first – the current game at / comes last
@@ -52,6 +53,16 @@ module.exports = function gamePages(staticOpts) {
             res.set('Cache-Control', Assets.isCurrent(req, MP_FILE) ? Assets.YEAR : 'public, max-age=0');
             res.sendFile(MP_FILE);
         });
+        // scripts a content blocker would refuse by their name, under the name the page uses (inject.js)
+        for (const [from, to] of Object.entries(RENAMED)) {
+            const file = path.join(g.dir, from);
+            if (!fs.existsSync(file)) continue;              // versions before v115
+            r.get('/' + to, (req, res) => {
+                if (Assets.sendGzipped(req, res, file)) return;
+                res.set('Cache-Control', Assets.isCurrent(req, file) ? Assets.YEAR : 'public, max-age=0');
+                res.sendFile(file);
+            });
+        }
         r.use((req, res, next) => next(KEEP.has(req.path.split('/')[1]) ? undefined : 'router'));
         r.use(Assets.gzipped(g.dir), express.static(g.dir, { ...staticOpts, index: false, redirect: false }));
         router.use(g.prefix, r);

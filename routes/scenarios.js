@@ -13,7 +13,7 @@
  *   DELETE /api/scenarios/:id
  *   POST   /api/scenarios/:id/publish – gives it its 6-character code
  *   POST   /api/scenarios/:id/unpublish
- *   POST   /api/scenarios/:id/start   – start an attempt (a Rundenspiel); a running one is resigned
+ *   POST   /api/scenarios/:id/start   – start an attempt (a Korrespondenzspiel); a running one is resigned
  *   POST   /api/scenarios/:id/favorite – { on } mark or unmark a published challenge as a favourite
  *   POST   /api/scenarios/:id/report  – { reason } report a published challenge (utils/reports.js)
  */

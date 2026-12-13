@@ -5,7 +5,7 @@
  * week, the same in every attempt (weeks before TILE_MAP_FROM were played on the original map
  * and keep it, so their leaderboards stay comparable). The week's seed is also the game's fixed dice (config.fixedDice): which
  * techs become available and the event of every round are the same in every attempt, however it
- * is played – only battles and the like still depend on the play. An attempt is a Rundenspiel alone against three KI (async/service.js,
+ * is played – only battles and the like still depend on the play. An attempt is a Korrespondenzspiel alone against three KI (async/service.js,
  * `config.challenge` = the week), played on the server like every other.
  *
  * Attempts: as many as a player likes, but one running at a time – starting one (of any week)
@@ -15,7 +15,7 @@
  * attempts are practice. Best: a victory first, then fewer rounds, then more points, then who
  * finished first. Resigning or a KI takeover is a loss.
  *
- * Results: models/ChallengeResult.js. The game counts like any unranked Rundenspiel (history,
+ * Results: models/ChallengeResult.js. The game counts like any unranked Korrespondenzspiel (history,
  * statistics, badges); it changes no MMR.
  */
 const crypto = require('crypto');
@@ -184,7 +184,7 @@ async function start(user, weekId) {
     }
 }
 
-/** The attempt's Rundenspiel ended (async/service.js processResult). */
+/** The attempt's Korrespondenzspiel ended (async/service.js processResult). */
 async function recordResult(g, players, gameId) {
     const week = g.config.challenge;
     const seat = g.seats.find(s => s.userId === g.hostUserId);

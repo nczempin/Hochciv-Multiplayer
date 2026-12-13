@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/base.js – Grundlagen: Bildschirme, Fenster und Blätter, Leiste, Drehung, Speichern.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -153,4 +155,5 @@ function pips(rest, alle) {
 // localStorage kann fehlen oder sperren (privater Modus) – dann wird eben nichts gemerkt.
 function store(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* nicht speicherbar */ } }
 function load(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } }
-function saveGame() { if (S) store('hochciv.save', S); }
+// Auf dem Analysebrett (v115) bleibt die beendete Partie der Spielstand – mit ihren Varianten
+function saveGame() { if (typeof anAktiv === 'function' && anAktiv()) store('hochciv.save', AN.ende); else if (S) store('hochciv.save', S); }

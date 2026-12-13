@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* js/ui/sheets.js – Blätter der Leiste: Technologien, Macht, Fähigkeiten, Protokoll.
    Teil der Oberfläche; alle Skripte teilen einen globalen Gültigkeitsbereich, die
    Reihenfolge steht in index.html (die einzige Liste). */
@@ -87,7 +89,7 @@ function techModal() {
   $('ov-body').querySelectorAll('[data-tech]').forEach(b => b.onclick = () => {
     if (viewer() !== S.cur) return;
     if (!fgDarf({ art: 'forschen', k: b.dataset.tech })) return;
-    const e = doResearch(S, S.cur, b.dataset.tech);
+    const e = mitForschung(S.cur, () => doResearch(S, S.cur, b.dataset.tech));   // v116: das Popup
     if (e) return toast(e);
     redraw(); if (S.over) { closeModal(); gameOver(); } else techModal();
   });
@@ -126,7 +128,7 @@ function powerSheet() {
      Auslösen: Freie Forschung und Rückschau – bis v86 unten im Technologiebogen,
    · kostenlose Technologien aus Wundern (Bibliothek, Oxford, Raumfahrt): das Fenster dazu
      geht weiter von selbst auf, hier bleiben sie greifbar, wenn man es geschlossen hat,
-   · Wachsen in allen Städten: kostenlos (Verbundwerkstoffe) und bezahlt, mit dem, was
+   · Wachsen in allen Städten: kostenlos (Dampfmaschine, bis v114 Verbundwerkstoffe) und bezahlt, mit dem, was
      tatsächlich abgeht – die Abkürzung, damit man nicht jede Stadt einzeln antippt,
    · Sklaverei in allen Städten, solange sie nicht obsolet ist,
    · Kopieren: Spionage, Kundschafterei, Internet – bis v86 im Technologiebogen.
@@ -168,7 +170,7 @@ function abilSheet(oben) {
   // Einzelne Wahl (Technologie, Kopie): Fehler melden, sonst neu zeichnen – auch das Ende
   // der Partie (Oxford kann die Singularität bringen)
   const tu = fn => () => {
-    const e = fn();
+    const e = mitForschung(pi, fn);       // v116: bringt es eine Technologie, das Popup
     if (e) return toast(e);
     redraw();
     if (S.over) { closeSheet(); return gameOver(); }
@@ -245,12 +247,12 @@ function abilSheet(oben) {
       tu(() => useFreePick(S, pi, t.k)), false, true));
   }
 
-  // 3 Wachstum in allen Städten – kostenlos (Verbundwerkstoffe) und bezahlt
+  // 3 Wachstum in allen Städten – kostenlos (Dampfmaschine, bis v114 Verbundwerkstoffe) und bezahlt
   kopf(T('Wachstum'));
-  if (has(p, 'verbundwerkstoffe')) {
+  if (has(p, GROW_FREE_TECH)) {
     const r = growAllPlan(S, pi, 'free');
     knopf('Alle Städte kostenlos wachsen', 'wachsen:gratis', T('Alle Städte kostenlos wachsen'),
-      sammelSub(r, TECH_BY_KEY.verbundwerkstoffe.n), '',
+      sammelSub(r, TECH_BY_KEY[GROW_FREE_TECH].n), '',
       alle(() => growAll(S, pi, 'free'), x => x.done === x.of ? T('Alle Städte sind gewachsen.')
         : T('Gewachsen: %s von %s Städten.', x.done, x.of)), !r.done, r.done > 0);
   }

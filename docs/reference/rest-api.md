@@ -14,7 +14,7 @@ All endpoints take and return JSON (request body limit 20 KB). Logins are cookie
 | POST | `/activate` | public | Activate with the e-mailed code |
 | POST | `/login` | public | Username + password. With 2FA, answers which second factors are needed. The right password for an account not activated yet: `403` with `activate: <username>` and the activation code e-mailed again (the valid one, or a new one once it expired; 3 an hour) – the page opens the activation form. |
 | POST | `/bot` | public | Bot account login: `{ token }` or `Authorization: Bearer <token>` → session ([Bot accounts](bot-accounts.md)). A bot suspended for running into the [limits per account](security.md#limits) gets `403` with `{ code: 'suspended', error, retryAfter }` and a `Retry-After` header |
-| POST | `/bot/arena` | bot | The bot's own program takes it into the [correspondence arena](rundenspiele.md#arena) or out: `{ arenaLadderOptIn: true/false }` → the same. For a bot, `/me` has `arenaLadderOptIn` |
+| POST | `/bot/arena` | bot | The bot's own program takes it into the [correspondence arena](korrespondenzspiele.md#arena) or out: `{ arenaLadderOptIn: true/false }` → the same. For a bot, `/me` has `arenaLadderOptIn` |
 | POST | `/login/email-otp/request` | public | Send the e-mail code (second factor) |
 | POST | `/login/email-otp/verify` | public | Check the e-mail code |
 | POST | `/login/totp` | public | Check the authenticator code |
@@ -42,7 +42,7 @@ For bot creators and admins ([Bot accounts](bot-accounts.md)). Admins may act on
 | GET | `/[?all=1]` | login | Own bots (admins with `all=1`: every bot), `{ canCreate, limit, own, bots }`. Each bot has a `description` string or null and `arenaLadderOptIn` |
 | POST | `/` | recent | Create a bot `{ username }` → `{ bot, token }` – the token is shown only now |
 | POST | `/:id/description` | owner or admin | Set public plain text `{ description }` → `{ description }`. The string is trimmed and limited to 280 Unicode code points. An empty string clears it and returns null |
-| POST | `/:id/ladder-opt-in` | owner or admin | Take part in the [correspondence arena](rundenspiele.md#arena) or not: `{ arenaLadderOptIn: true/false }` → the same |
+| POST | `/:id/ladder-opt-in` | owner or admin | Take part in the [correspondence arena](korrespondenzspiele.md#arena) or not: `{ arenaLadderOptIn: true/false }` → the same |
 | POST | `/:id/token` | recent | New token → `{ token }`; the old one and its sessions end |
 | POST | `/:id/transfer` | recent | Hand the bot over `{ username }` to another bot creator |
 | DELETE | `/:id` | recent | Delete the bot (irreversible – a stolen session cookie alone is not enough) |
@@ -57,7 +57,7 @@ For bot creators and admins ([Bot accounts](bot-accounts.md)). Admins may act on
 | POST | `/update-password` | login (recent for passwordless accounts) | Change or set the password |
 | POST | `/update-email` | login (recent for passwordless accounts) | Step 1: send a code to the new address |
 | POST | `/confirm-email` | login | Step 2: confirm the new address with the code |
-| GET | `/history` | login | The last 50 games of this account (including Rundenspiele where the KI took over) |
+| GET | `/history` | login | The last 50 games of this account (including Korrespondenzspiele where the KI took over) |
 | GET / POST | `/blocks` | login | List / add blocked chat players |
 | DELETE | `/blocks/:key` | login | Unblock |
 | GET / PUT | `/presets` | login | Lobby presets: `{ list: [{ name, s }] }`, read and replaced as a whole; at most 10, unknown settings and values out of range are dropped (utils/presets.js) |
@@ -95,14 +95,14 @@ Join, watch and preview: after 10 wrong passwords within 10 minutes the lobby re
 
 The `clientId` is a secret the browser generates and keeps; the game itself then runs over [Socket.IO](socket-events.md#live-games), where the seat is found by that `clientId`, never by an index the client picks.
 
-## Rundenspiele – `/api/async` (login)
+## Korrespondenzspiele – `/api/async` (login)
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/` | Own games, invitations, open public games. Asked by a bot, each game also has `playerBotsForYou` (it may take a seat now: player-bots allowed, room under the limit, the host's bot filter lets it in) |
-| POST | `/` | Create: `{ config: { mapKey, civMode, humanCount, events, eventMode, wonders, difficulty, ranked, isPublic, playerBots, playerBotLimit, playerBotFilter, … }, civ, ability, invite: [usernames] }`. `playerBotFilter` is `{ only, own, friends, allow, block }` ([Bot accounts](bot-accounts.md#rundenspiele)). Refused in maintenance mode. |
+| POST | `/` | Create: `{ config: { mapKey, civMode, humanCount, events, eventMode, wonders, difficulty, ranked, isPublic, playerBots, playerBotLimit, playerBotFilter, … }, civ, ability, invite: [usernames] }`. `playerBotFilter` is `{ only, own, friends, allow, block }` ([Bot accounts](bot-accounts.md#korrespondenzspiele)). Refused in maintenance mode. |
 | GET | `/code/:code` | Look up a game by join code |
-| GET | `/ladder[?version=v112]` | The [correspondence arena](rundenspiele.md#arena) of a game version (default: the current one): `{ version, editions, standings: [{ name, games, wins, draws, score }], games: [{ id, status, round, ranked, turnDays, names, winners, replay }] }` – the latest games up to the configured limit (default 30), `replay` is the match id once the replay is stored. Kept up to 60 seconds |
+| GET | `/ladder[?version=v112]` | The [correspondence arena](korrespondenzspiele.md#arena) of a game version (default: the current one): `{ version, editions, standings: [{ name, games, wins, draws, score }], games: [{ id, status, round, ranked, turnDays, names, winners, replay }] }` – the latest games up to the configured limit (default 30), `replay` is the match id once the replay is stored. Kept up to 60 seconds |
 | POST | `/notify` | E-mail notifications on/off |
 | GET | `/:id` | Game info and the player's view |
 | POST | `/:id/join` | Take a seat |
@@ -112,9 +112,9 @@ The `clientId` is a secret the browser generates and keeps; the game itself then
 | POST | `/:id/invite` | Invite a player by username (a bot account only when the game takes one more player-bot and its bot filter lets this bot in). One e-mail per invitation: again while it is open → `{ ok, already }` without a mail; a declined one can be renewed once a day |
 | POST | `/:id/decline` | Decline an invitation |
 
-These routes count against the [limits per account](security.md#limits): `GET /` 6 times a minute for a bot, 30 for a person (a `304` for `If-None-Match` is not counted); every other call of a bot 30 a minute. Over a limit a call is first held back for up to 2 seconds, then refused with `429`, a `Retry-After` header and `{ code: 'rate_limited', error, retryAfter }` (`403` with `code: 'suspended'` for a suspended bot). Creating (`POST /`) and joining (`POST /:id/join`) answer `400` with `code: 'too_many_games'` when the bots of one owner already have 60 running Rundenspiele, 5 open lobbies or 20 new games in the last hour.
+These routes count against the [limits per account](security.md#limits): `GET /` 6 times a minute for a bot, 30 for a person (a `304` for `If-None-Match` is not counted); every other call of a bot 30 a minute. Over a limit a call is first held back for up to 2 seconds, then refused with `429`, a `Retry-After` header and `{ code: 'rate_limited', error, retryAfter }` (`403` with `code: 'suspended'` for a suspended bot). Creating (`POST /`) and joining (`POST /:id/join`) answer `400` with `code: 'too_many_games'` when the bots of one owner already have 60 running Korrespondenzspiele, 5 open lobbies or 20 new games in the last hour.
 
-Playing the opened game: [Socket.IO events → Rundenspiele](socket-events.md#rundenspiele). Rules: [Rundenspiele](rundenspiele.md).
+Playing the opened game: [Socket.IO events → Korrespondenzspiele](socket-events.md#korrespondenzspiele). Rules: [Korrespondenzspiele](korrespondenzspiele.md).
 
 ## Custom maps – `/api/maps`
 
@@ -159,7 +159,7 @@ Only public data goes out: names, nations, points, MMR – no e-mail, role or ac
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/?week=<YYYY-Www>` | public | The week (default: this one; back to the oldest week anyone played, older ones are refused) with its bounds, `previous` / `next`, `weeks` (all playable weeks, newest first), `setup` (map, nation, ability, KI count and level, events, wonders), the top 20 (each player's best attempt finished before the week ended), `finished` (players on the leaderboard) / `playing` (running attempts) and – logged in – `me`: `attempts` (finished), `running` (`{ asyncId, week }` of the running attempt of any week, or null), `ranked` (the leaderboard entry), `best` (a better later attempt, not ranked) |
-| POST | `/start` | login | `{ week? }`: start an attempt at this week or a past one (a Rundenspiel alone against three KI) → `{ asyncId }`. A running attempt (of any week) is resigned first: one runs at a time |
+| POST | `/start` | login | `{ week? }`: start an attempt at this week or a past one (a Korrespondenzspiel alone against three KI) → `{ asyncId }`. A running attempt (of any week) is resigned first: one runs at a time |
 | GET | `/compare?week=<YYYY-Www>&game=<match id>` | public | An attempt (`game`; without it one's best of the week) next to the week's best: `best`, `attempt` (leaderboard row with `rank` or null, `civ`, `series`: the challenger's values per round – `s`, `c`, `pop`, `t`, `a`, `w` …), `same` (it is the best one) |
 
 ## Challenges made by players – `/api/scenarios`
@@ -173,7 +173,7 @@ Only public data goes out: names, nations, points, MMR – no e-mail, role or ac
 | DELETE | `/:id` | login | Delete one's own challenge with its attempts |
 | POST | `/:id/publish` | login | Give it a 6-character code (terms of use accepted) |
 | POST | `/:id/unpublish` | login | Take the code away: only the author sees it again |
-| POST | `/:id/start` | login | Start an attempt (a Rundenspiel alone against the KI) → `{ asyncId }`; a running attempt at the same challenge is resigned first |
+| POST | `/:id/start` | login | Start an attempt (a Korrespondenzspiel alone against the KI) → `{ asyncId }`; a running attempt at the same challenge is resigned first |
 | GET | `/browse` | public (120/min; `only` needs a login) | Published challenges: `?sort=popular\|new\|played&only=favorites\|mine&q=&goal=win\|winBy\|survive\|points&page=&limit=` (20 a page, at most 50) → `{ scenarios (with author, favorites, plays, fav, own), total, more, moderator }` |
 | POST | `/:id/favorite` | login | `{ on }` mark or unmark a published challenge → `{ fav, favorites }` |
 | POST | `/:id/report` | login | `{ reason }` report a published challenge (not one's own; once while the report is open) |
@@ -216,7 +216,7 @@ All routes need *admin*; `/oauth*` needs *superadmin*. The review admin (`review
 |---|---|---|
 | GET | `/metrics` | Uptime, memory, CPU, maintenance/registration state, lobbies and players online |
 | POST | `/config` | `{ maintenanceMode?, registrationEnabled? }` |
-| GET | `/ladder` | Settings for the [correspondence arena](rundenspiele.md#arena) `{ enabled, turnDays, avoidRematches, sameOwnerRanked, pairingIntervalSeconds, placement, recentGamesLimit, canManage }`. `canManage` reflects this viewer's permission to save. |
+| GET | `/ladder` | Settings for the [correspondence arena](korrespondenzspiele.md#arena) `{ enabled, turnDays, avoidRematches, sameOwnerRanked, pairingIntervalSeconds, placement, recentGamesLimit, canManage }`. `canManage` reflects this viewer's permission to save. |
 | GET | `/ladder/status` | Ladder activity `{ optedIn, available, activeGames, lastCheckAt }`. `lastCheckAt` is an ISO timestamp or null. |
 | POST | `/ladder` | `turnDays` is 1, 3 or 7. `enabled`, `avoidRematches` and `sameOwnerRanked` are booleans. `pairingIntervalSeconds` is an integer from 5 to 300 (default 15). `placement` is `leaderboard` (default) or `main-menu`. `recentGamesLimit` is a positive integer (default 30). Omitting the interval, placement, or recent game limit keeps its saved value. |
 | GET | `/users?offset=&q=` | The accounts, newest first, in pages of 50: `{ total, offset, pageSize, users }`. `q` searches the name, and the e-mail for admins who see e-mails. Bots with `owner` and `botDisabled`, bot creators with `bots { count, limit }`. For the review admin the e-mail is masked (`p***@gmail.com`) |
@@ -232,7 +232,7 @@ All routes need *admin*; `/oauth*` needs *superadmin*. The review admin (`review
 | GET | `/lobbies` | Live lobbies and games in memory |
 | POST | `/lobbies/:id/action` | `{ action: 'close' }` or `{ action: 'broadcast', message }` |
 | GET | `/games[?q=&offset=]` | Finished matches, with player search |
-| GET | `/running` | Running live games and Rundenspiele with their game version |
+| GET | `/running` | Running live games and Korrespondenzspiele with their game version |
 | GET | `/stats[?…]` | Like `/api/stats`, plus matches per version, KI and bot win rates by level and where the facts come from |
 | GET | `/stats/export` | The facts of every match as a JSON download |
 | POST | `/stats/recompute` | *superadmin*: recompute the facts of all matches (in the background) |

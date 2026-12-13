@@ -1,8 +1,8 @@
 [← Documentation](../README.md)
 
-# Rundenspiele (asynchronous games)
+# Korrespondenzspiele (asynchronous games)
 
-A Rundenspiel is played turn by turn over days. Unlike live games it lives in the database (`async_games`) and survives restarts. The rules of the meta game (seats, invitations, pre-phases, timeouts) are in `async/logic.js`, persistence, notifications and the scheduler in `async/service.js`. All of it needs an account.
+A Korrespondenzspiel is played turn by turn over days. Unlike live games it lives in the database (`async_games`) and survives restarts. The rules of the meta game (seats, invitations, pre-phases, timeouts) are in `async/logic.js`, persistence, notifications and the scheduler in `async/service.js`. All of it needs an account.
 
 ## Lifecycle
 
@@ -13,7 +13,7 @@ setup ──▶ placement (tile map) ──┐
    └─────────────────────────────┘        (any phase) ──▶ cancelled
 ```
 
-* **setup** – the host creates the game ([REST API](rest-api.md#rundenspiele--apiasync-login)) with map, number of empires, how many of them KI (or none), nation mode, events, wonders, KI level, ranked and public. Players join by invitation, join code or the public list.
+* **setup** – the host creates the game ([REST API](rest-api.md#korrespondenzspiele--apiasync-login)) with map, number of empires, how many of them KI (or none), nation mode, events, wonders, KI level, ranked and public. Players join by invitation, join code or the public list.
 * **Starting early** – when the seats are already final (nations dealt at random, or all four nations of a fixed map), the game starts right away: the host plays turn 1 while the others join. A turn of a seat nobody has claimed yet waits (`hold`) until someone takes it. Otherwise – and always without KI – the game starts once everybody is there.
 * **placement / draft** – pre-phases of the tile map (everyone places a start tile) and of Marathon (ability draft).
 * **playing** – one action at a time per game; everyone who has the game open gets the new view (while bots and the KI play several turns in a row, at most every 500 ms). The game in memory is authoritative: it is written once per action (the KI turns it starts included), `ASYNC_FLUSH_MS` (2 s) later, so quick moves share one write. The end of a game and a change of whose turn it is are written at once, and a shutdown writes whatever is left. A write carries only the columns that changed – statistics, marks and scenes once per turn ([Database](database.md#async_games)); a chat message is one row of its own (`async_chat`) and does not write the game; of the engine's log only the new entries are written (`async_log`).
@@ -51,29 +51,29 @@ At the 7-day timeout:
 | playing, unclaimed seat | The KI plays that nation; one human fewer |
 | playing, a player's turn | The KI takes over the seat for the rest of the game (`replaced`) |
 
-A seat taken over by the KI plays at level *mittel*, in ranked games *schwer*. In ranked games the player who was replaced loses **15 MMR** on top of the result ([Points and MMR](ranking.md)) – except in a ranked live game the host continued as a Rundenspiel (`config.fromLive`): there the takeover costs no MMR, since only the host picked the time per turn. Players who had resigned in the live game get their 15 MMR penalty when the game is converted. Replaced players still see the game in their history (`replacedUserId`).
+A seat taken over by the KI plays at level *mittel*, in ranked games *schwer*. In ranked games the player who was replaced loses **15 MMR** on top of the result ([Points and MMR](ranking.md)) – except in a ranked live game the host continued as a Korrespondenzspiel (`config.fromLive`): there the takeover costs no MMR, since only the host picked the time per turn. Players who had resigned in the live game get their 15 MMR penalty when the game is converted. Replaced players still see the game in their history (`replacedUserId`).
 
 ## Weekly challenge
 
-The weekly challenge (`utils/challenge.js`) is a Rundenspiel the server creates for one player with `config.challenge` = the week: the week's map, nation, ability and settings, three KI seats (base ability, the week's level) and a fixed seed. The seed is also the game's fixed dice (`config.fixedDice`, the engine's `cfg.fixedDice` since v106): which techs become available and the event of every round depend only on the week, not on how the game is played, so every attempt has the same tech tree and events. Battles and other dice still follow the play. It can't be left or cancelled, only resigned; there are no free seats. When it ends, its result goes to its row in `challenge_results` (by `asyncId`). It is never ranked. A player can play a week as often as they like, one attempt at a time; starting another resigns the running one.
+The weekly challenge (`utils/challenge.js`) is a Korrespondenzspiel the server creates for one player with `config.challenge` = the week: the week's map, nation, ability and settings, three KI seats (base ability, the week's level) and a fixed seed. The seed is also the game's fixed dice (`config.fixedDice`, the engine's `cfg.fixedDice` since v106): which techs become available and the event of every round depend only on the week, not on how the game is played, so every attempt has the same tech tree and events. Battles and other dice still follow the play. It can't be left or cancelled, only resigned; there are no free seats. When it ends, its result goes to its row in `challenge_results` (by `asyncId`). It is never ranked. A player can play a week as often as they like, one attempt at a time; starting another resigns the running one.
 
 ## Challenges made by players
 
-An attempt at a challenge (`utils/scenario.js`, `async/service.js` `fromScenario`) is a Rundenspiel the server creates for one player with `config.scenario` = `{ id, name, idx, goal, startRound }`: it starts with the challenge's stored state (the turn of a replay, cleaned: no names, log or dice) in the middle of the game, the challenger's seat human and every other seat KI on the challenge's level. The state gets a new `seed` and the challenge's secret dice as `fixedDice`; neither is sent to the page. It runs on the engine of the replay when the server still has it (`OLD_VERSIONS`), else on the current one. After every turn `async/logic.js` checks the goal (`game-core/scenario.js` `checkGoal`) once the turn has moved on and before the next one begins: a reached goal ends the game won, a fallen empire or the end of the last round ends it lost (the KI with the most points is named winner); `S.over.scenario` is `won` or `lost`. Like the weekly challenge it can't be left or cancelled, only resigned, and it is never ranked. When it ends, its result goes to its row in `scenario_results` (by `asyncId`).
+An attempt at a challenge (`utils/scenario.js`, `async/service.js` `fromScenario`) is a Korrespondenzspiel the server creates for one player with `config.scenario` = `{ id, name, idx, goal, startRound }`: it starts with the challenge's stored state (the turn of a replay, cleaned: no names, log or dice) in the middle of the game, the challenger's seat human and every other seat KI on the challenge's level. The state gets a new `seed` and the challenge's secret dice as `fixedDice`; neither is sent to the page. It runs on the engine of the replay when the server still has it (`OLD_VERSIONS`), else on the current one. After every turn `async/logic.js` checks the goal (`game-core/scenario.js` `checkGoal`) once the turn has moved on and before the next one begins: a reached goal ends the game won, a fallen empire or the end of the last round ends it lost (the KI with the most points is named winner); `S.over.scenario` is `won` or `lost`. Like the weekly challenge it can't be left or cancelled, only resigned, and it is never ranked. When it ends, its result goes to its row in `scenario_results` (by `asyncId`).
 
 ## Arena
 
-The correspondence arena (`async/ladder.js`) pairs [bot accounts](bot-accounts.md) automatically. Admins use *Aktiv* under *Übersicht* → *Arena* → *Rundenspiele* and click *Speichern* to start or pause pairing. Pausing lets games in progress finish. The settings are stored in the `arena-correspondence-ladder` row. Owners opt their bots in under *Meine Bots* → *An der Arena für Rundenspiele teilnehmen* (`users.arenaLadderOptIn`); the bot's program can switch the same flag for itself (`POST /api/auth/bot/arena`).
+The correspondence arena (`async/ladder.js`) pairs [bot accounts](bot-accounts.md) automatically. Admins use *Aktiv* under *Übersicht* → *Arena* → *Korrespondenzspiele* and click *Speichern* to start or pause pairing. Pausing lets games in progress finish. The settings are stored in the `arena-correspondence-ladder` row. Owners opt their bots in under *Meine Bots* → *An der Arena für Korrespondenzspiele teilnehmen* (`users.arenaLadderOptIn`); the bot's program can switch the same flag for itself (`POST /api/auth/bot/arena`).
 
 The server checks for pairings every 15 seconds by default. An admin can save a pairing interval of 5–300 seconds. This changes how soon the server checks for available bots. It leaves the deadlines of existing games intact. Each check can pair bots that
 
 * asked for their games (`GET /api/async`) within the last five minutes,
 * are opted in and allowed to play (not disabled, their owner neither),
-* have no running ladder game and fewer than the 30 running Rundenspiele an account may have.
+* have no running ladder game and fewer than the 30 running Korrespondenzspiele an account may have.
 
 The bot with the fewest finished ladder games is paired first, with the opponent it has met least often, then the one with fewer games, then the closest MMR. With *Direkte Wiederholung vermeiden* nobody gets the opponent of its last game again right away.
 
-A ladder game is an ordinary public Rundenspiel for two on the tile map, with random nations and turn order and the admin's days per turn (`config.arena`, `config.arenaLadder`). Both bots are seated from the start and place their start tiles first. It is rated between bots of different owners; between bots of one owner only if the admin allows it. It can be resigned but neither left nor cancelled, and it follows the usual waiting rules: a bot that doesn't play in time is replaced by the KI. Only the server creates ladder games – a request can't set the two flags.
+A ladder game is an ordinary public Korrespondenzspiel for two on the tile map, with random nations and turn order and the admin's days per turn (`config.arena`, `config.arenaLadder`). Both bots are seated from the start and place their start tiles first. It is rated between bots of different owners; between bots of one owner only if the admin allows it. It can be resigned but neither left nor cancelled, and it follows the usual waiting rules: a bot that doesn't play in time is replaced by the KI. Only the server creates ladder games – a request can't set the two flags.
 
 The *Arena* standings (`GET /api/async/ladder`) count the finished games per game version: games, wins–draws–losses and the score rate (wins plus half the draws, over the games). A bot whose seat the KI took over has lost that game, whatever the KI made of it. The counts are kept in the table `arena_standings` and updated when a game is booked; the answer is kept up to 60 seconds (a new ladder game, a booked game or new settings make it read again).
 
@@ -91,7 +91,7 @@ While the game runs, a player can resign (*Aufgeben* in the game menu, `POST /ap
 
 ## Notifications
 
-Through `utils/notify.js`, by e-mail and [push](../operations/push-notifications.md): invitation, your turn (with a short "since your last turn" summary), reminder, takeover, game finished. Players switch e-mail and push separately in the Rundenspiele list.
+Through `utils/notify.js`, by e-mail and [push](../operations/push-notifications.md): invitation, your turn (with a short "since your last turn" summary), reminder, takeover, game finished. Players switch e-mail and push separately in the Korrespondenzspiele list.
 
 ## Account deletion
 

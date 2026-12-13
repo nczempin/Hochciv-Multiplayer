@@ -1,13 +1,13 @@
 /**
  * The end of a game (client/victory.js, the gameOver() patch in mp.js) and the last click on an
- * ended Rundenspiel (async/service.js: list().ended, open() marks endSeen) against the local
+ * ended Korrespondenzspiel (async/service.js: list().ended, open() marks endSeen) against the local
  * docker setup:
  *
  *   docker compose -f docker-compose.local.yml up -d --build
  *   npm i --no-save playwright-core
  *   node tests/victory/victory.test.js [http://localhost:3000]
  *
- * A Rundenspiel duel of two accounts ends when D resigns. Both still find it in their game list
+ * A Korrespondenzspiel duel of two accounts ends when D resigns. Both still find it in their game list
  * ("Beendet – wer hat gewonnen?"), C as won, D as lost. C opens it: full screen "<C> gewinnt das
  * Spiel" with "Sieg!", gone after about three seconds, then the end screen. From then on it is
  * no longer in C's list, and opening it again does not play the animation again; D still has it.

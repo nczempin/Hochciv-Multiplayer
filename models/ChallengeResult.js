@@ -2,7 +2,7 @@ const { DataTypes } = require('sequelize');
 
 /**
  * Weekly challenge (F21, utils/challenge.js): one row per attempt (a player can have many per
- * week). The row is made when the attempt starts (asyncId: its Rundenspiel) and filled in when
+ * week). The row is made when the attempt starts (asyncId: its Korrespondenzspiel) and filled in when
  * that game ends.
  */
 module.exports = (sequelize) => sequelize.define('ChallengeResult', {

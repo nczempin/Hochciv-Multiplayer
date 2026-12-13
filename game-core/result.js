@@ -1,6 +1,6 @@
 /**
  * A seat's result at the end of a game – the part of the participant rows (utils/rating.js) that
- * live games (sockets/game.js processGameOverMmr) and Rundenspiele (async/service.js
+ * live games (sockets/game.js processGameOverMmr) and Korrespondenzspiele (async/service.js
  * processResult) compute alike, CQ-01 of the code quality review.
  */
 const { finalPoints } = require('../utils/score');

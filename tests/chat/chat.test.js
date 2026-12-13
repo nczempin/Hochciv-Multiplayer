@@ -11,7 +11,7 @@
  * screen and does not open the tapped hex), blocking, the server's checks (empty text, unknown
  * emoji, rate limit) and the history after a reconnect.
  *
- * Rundenspiel (two test accounts, opened with ?async=<id>): a message arrives live, is stored
+ * Korrespondenzspiel (two test accounts, opened with ?async=<id>): a message arrives live, is stored
  * with the game, the unread count stays when the game is opened again until the panel is opened, and somebody
  * who doesn't play may not write. Test accounts and games are deleted afterwards.
  *
@@ -228,7 +228,7 @@ async function rundenspiel(browser, errors) {
         })).json();
         gameId = created.id;
         const joined = await cb.request.post(BASE + `/api/async/${gameId}/join`, { data: { code: created.joinCode } });
-        ok(joined.status() === 200, 'Rundenspiel: B joins, the game starts');
+        ok(joined.status() === 200, 'Korrespondenzspiel: B joins, the game starts');
 
         const open = async (ctx, name) => {
             const page = await ctx.newPage();
@@ -239,25 +239,25 @@ async function rundenspiel(browser, errors) {
             return page;
         };
         const a = await open(ca, 'RA'), b = await open(cb, 'RB');
-        ok(await a.isVisible('#mp-chat'), 'Rundenspiel: the chat is there');
+        ok(await a.isVisible('#mp-chat'), 'Korrespondenzspiel: the chat is there');
         await a.click('#mp-chat');
         await a.fill('#mp-chat-input', 'Gut gespielt, bis morgen');
         await a.press('#mp-chat-input', 'Enter');
-        ok(!!(await until(async () => (await badge(b)) === '1')), 'Rundenspiel: the message arrives live (badge on B)');
+        ok(!!(await until(async () => (await badge(b)) === '1')), 'Korrespondenzspiel: the message arrives live (badge on B)');
         const stored = await until(async () => sql(`SELECT msg->>'text' FROM async_chat WHERE "gameId" = '${gameId}' ORDER BY id LIMIT 1`) || null);
-        ok(stored === 'Gut gespielt, bis morgen', 'Rundenspiel: stored with the game', stored);
+        ok(stored === 'Gut gespielt, bis morgen', 'Korrespondenzspiel: stored with the game', stored);
 
         await b.goto(BASE + '/?async=' + gameId);           // opened again (mp.js drops ?async= from the address)
         await b.waitForFunction(id => MP.asyncId === id && document.getElementById('screen-game').classList.contains('show'), gameId, { timeout: 20000 });
-        ok(!!(await until(async () => (await badge(b)) === '1')), 'Rundenspiel: still unread when opened again');
+        ok(!!(await until(async () => (await badge(b)) === '1')), 'Korrespondenzspiel: still unread when opened again');
         await b.evaluate(() => closeModal());
         await b.click('#mp-chat');
-        ok((await chatRows(b))[0] === `${ua.name} Gut gespielt, bis morgen`, 'Rundenspiel: B reads it', (await chatRows(b))[0]);
+        ok((await chatRows(b))[0] === `${ua.name} Gut gespielt, bis morgen`, 'Korrespondenzspiel: B reads it', (await chatRows(b))[0]);
         await b.click('#mp-chat-header');
         await b.goto(BASE + '/?async=' + gameId);           // opened again (mp.js drops ?async= from the address)
         await b.waitForFunction(id => MP.asyncId === id && document.getElementById('screen-game').classList.contains('show'), gameId, { timeout: 20000 });
         await sleep(800);
-        ok((await badge(b)) === '', 'Rundenspiel: read stays read when opened again');
+        ok((await badge(b)) === '', 'Korrespondenzspiel: read stays read when opened again');
 
         // somebody who doesn't play may not write
         const c = await cc.newPage();
@@ -265,15 +265,15 @@ async function rundenspiel(browser, errors) {
         await c.waitForFunction(() => typeof MP !== 'undefined');
         const other = await c.evaluate(id => MP.fetchUser().then(() => MP.connect()).then(() =>
             new Promise(r => MP.socket.emit('async:chat', { id, kind: 'text', text: 'hi' }, r))), gameId);
-        ok(other.error === 'Nur Mitspieler können schreiben.', 'Rundenspiel: non-players may not write', other.error);
+        ok(other.error === 'Nur Mitspieler können schreiben.', 'Korrespondenzspiel: non-players may not write', other.error);
 
         // the chat ends with the game
         const done = await a.evaluate(id => new Promise(r => MP.socket.emit('async:resign', { id }, r)), gameId);
-        ok(!done.error, 'Rundenspiel: A resigns, the game ends', done.error);
-        ok(await until(async () => sql(`SELECT status FROM async_games WHERE id = '${gameId}'`) === 'finished'), 'Rundenspiel: finished');
-        ok(sql(`SELECT count(*) FROM async_chat WHERE "gameId" = '${gameId}'`) === '0', 'Rundenspiel: the chat is deleted at the end');
+        ok(!done.error, 'Korrespondenzspiel: A resigns, the game ends', done.error);
+        ok(await until(async () => sql(`SELECT status FROM async_games WHERE id = '${gameId}'`) === 'finished'), 'Korrespondenzspiel: finished');
+        ok(sql(`SELECT count(*) FROM async_chat WHERE "gameId" = '${gameId}'`) === '0', 'Korrespondenzspiel: the chat is deleted at the end');
         const late = await a.evaluate(id => new Promise(r => MP.socket.emit('async:chat', { id, kind: 'emote', emote: '👍' }, r)), gameId);
-        ok(late.error === 'Das Spiel ist beendet, der Chat ist geschlossen.', 'Rundenspiel: no more messages after the end', late.error);
+        ok(late.error === 'Das Spiel ist beendet, der Chat ist geschlossen.', 'Korrespondenzspiel: no more messages after the end', late.error);
         for (const ctx of [ca, cb, cc]) await ctx.close();
     } finally {
         if (gameId) sql(`DELETE FROM async_games WHERE id = '${gameId}'`);

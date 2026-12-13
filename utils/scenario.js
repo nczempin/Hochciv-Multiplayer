@@ -2,7 +2,7 @@
  * Challenges made by players (#144). A challenge is a situation from a replay turn – any finished
  * match with a replay – with a goal (game-core/scenario.js: win, win within N rounds, survive N
  * rounds, reach X points within N rounds): the challenger plays one empire, the KI all others on
- * the level the author picked. An attempt is a Rundenspiel that starts in the middle of the game
+ * the level the author picked. An attempt is a Korrespondenzspiel that starts in the middle of the game
  * (async/service.js fromScenario, `config.scenario`), played on the server like every other.
  *
  * Every account can make challenges (MAX_SCENARIOS each) and publish them: publishing gives a
@@ -27,7 +27,7 @@
  * reached goal, then fewer rounds, then more points, then who finished first. Resigning or a KI
  * takeover is a loss.
  *
- * Results: models/ScenarioResult.js. The game counts like any unranked Rundenspiel (history,
+ * Results: models/ScenarioResult.js. The game counts like any unranked Korrespondenzspiel (history,
  * statistics, badges); it changes no MMR.
  */
 const crypto = require('crypto');
@@ -372,7 +372,7 @@ async function start(user, id) {
     }
 }
 
-/** The attempt's Rundenspiel ended (async/service.js processResult). */
+/** The attempt's Korrespondenzspiel ended (async/service.js processResult). */
 async function recordResult(g, players, gameId) {
     const sc = g.config.scenario;
     const seat = g.seats.find(s => s.userId === g.hostUserId);

@@ -1,9 +1,9 @@
 /**
- * The bot ladder of the Rundenspiele: bot accounts whose owner opted them in (users.arenaLadderOptIn,
+ * The bot ladder of the Korrespondenzspiele: bot accounts whose owner opted them in (users.arenaLadderOptIn,
  * routes/bots.js) are paired automatically, as long as an admin has the ladder switched on
  * (routes/ladder-admin.js, stored in the `settings` table).
  *
- * A ladder game is an ordinary Rundenspiel between two bot accounts on the tile map, nations and
+ * A ladder game is an ordinary Korrespondenzspiel between two bot accounts on the tile map, nations and
  * turn order random (async/logic.js createLadderGame), public to watch. It follows the usual rules:
  * a bot that doesn't play in time is replaced by the KI and loses. A finished game counts for the
  * standings.

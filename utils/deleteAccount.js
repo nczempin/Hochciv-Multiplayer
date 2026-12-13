@@ -1,7 +1,7 @@
 /**
  * Delete an account – by the user (account page) or by an admin. The game history stays for the
  * other players, but no game points to the account any more: its seats are anonymized, running
- * Rundenspiele go on without it (async/logic.js removeUser), live games drop the account link.
+ * Korrespondenzspiele go on without it (async/logic.js removeUser), live games drop the account link.
  */
 const { sequelize, User, Game, Passkey, TotpToken, DeviceToken } = require('../models');
 const asyncService = require('../async/service');

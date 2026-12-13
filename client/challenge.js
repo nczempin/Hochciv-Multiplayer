@@ -5,7 +5,7 @@
  * ability, three KI, events, wonders), the time left, one's own attempts (start, play again,
  * continue or start over, the results) and the leaderboard. Past weeks can be picked and played
  * too; their leaderboard is closed, so those attempts are practice. One attempt runs at a time:
- * starting another resigns it (after asking). An attempt is a Rundenspiel
+ * starting another resigns it (after asking). An attempt is a Korrespondenzspiel
  * (ASYNC.open). Server: utils/challenge.js, GET /api/challenge, POST /api/challenge/start.
  *
  * Compare (F26): an attempt next to the week's best – the challenger's points (or cities, techs
@@ -94,7 +94,7 @@
                 ${weeks.map((w, i) => `<option value="${esc(w)}"${w === d.week.id ? ' selected' : ''}>${esc(weekLabel(w))}${i === 0 ? ' · ' + esc(T('aktuell')) : ''}</option>`).join('')}
               </select> ${d.week.current ? esc(T('Bestenliste offen, %s', leftText)) : esc(T('abgeschlossen'))}</p>
               ${this.setupHtml(d.setup)}
-              <p class="sub">${T('So oft du willst, allein gegen drei KI als Rundenspiel – spiel in deinem Tempo. In die Bestenliste kommt dein bester Versuch, der vor dem Ende der Woche fertig ist; danach ist sie geschlossen. Gewertet wird ein Sieg, dann weniger Runden, dann mehr Punkte. Aufgeben zählt als Niederlage.')}</p>
+              <p class="sub">${T('So oft du willst, allein gegen drei KI als Korrespondenzspiel – spiel in deinem Tempo. In die Bestenliste kommt dein bester Versuch, der vor dem Ende der Woche fertig ist; danach ist sie geschlossen. Gewertet wird ein Sieg, dann weniger Runden, dann mehr Punkte. Aufgeben zählt als Niederlage.')}</p>
               ${d.week.current ? '' : `<p class="ch-closed" id="ch-closed">${T('Diese Woche ist vorbei: Die Bestenliste ist geschlossen, neue Versuche sind Übung.')}</p>`}
               ${this.meHtml(d)}
               <h4 class="mpa-h">${T('Bestenliste')} <span class="sub">${esc(d.week.current ? T('%s Spieler, %s Versuche laufen', d.finished, d.playing) : T('%s Spieler', d.finished))}</span></h4>

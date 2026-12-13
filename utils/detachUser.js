@@ -4,7 +4,7 @@
  *
  *   · live games: the seat plays on, but without the account – no result, MMR or chat texts for
  *     it any more (a seat without an account is a guest's: emotes only);
- *   · open sockets (live games, Rundenspiele, matchmaking) are disconnected. A new connection
+ *   · open sockets (live games, Korrespondenzspiele, matchmaking) are disconnected. A new connection
  *     loads the login again, and a banned or deleted account has none.
  */
 const sessions = require('../sessions');

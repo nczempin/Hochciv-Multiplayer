@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Zivilisationen – ERZEUGT aus data/civs.json, nicht von Hand ändern.
    Neues Reich oder Änderung: data/civs.json bearbeiten, dann `node tools_civs.js`.
    Die Reihenfolge hier ist die Anzeigereihenfolge; ORDER unten ist die Zugfolge.
@@ -115,3 +117,20 @@ const EXP_CIV_KEYS = EXP_CIVS.map(c => c.k);
 const ORDER = ["russland","griechenland","england","wikinger","rom","venedig","azteken","aegypten","deutschland","maya","china","usa"];
 /* Barbaren: neutrale Fraktion, entsteht nur durch das Ereignis „Barbareninvasion". */
 const BARB_CIV = { k: "barbaren", n: "Barbaren", sym: "skull", color: "#7a6a55", ability: '' };
+/* Stadtnamen (v115) in deutscher Form, in der Reihenfolge der Gründung – die ersten zehn aus
+   Civilization IV. Englisch: DATA_EN.staedte in js/i18n.js. Vergeben: nextCityName (js/engine.js). */
+const CITY_NAMES = {
+  griechenland: ["Athen","Sparta","Korinth","Theben","Argos","Knossos","Mykene","Pharsalos","Ephesos","Halikarnassos"],
+  england: ["London","York","Nottingham","Hastings","Canterbury","Coventry","Warwick","Newcastle","Oxford","Liverpool"],
+  russland: ["Moskau","Sankt Petersburg","Nowgorod","Rostow","Jaroslawl","Jekaterinburg","Jakutsk","Wladiwostok","Smolensk","Orenburg"],
+  wikinger: ["Nidaros","Uppsala","Haithabu","Birka","Bjørgvin","Jelling","Roskilde","Tønsberg","Sigtuna","Lödöse"],
+  rom: ["Rom","Antium","Cumae","Neapolis","Pisae","Ravenna","Arretium","Mediolanum","Arpinum","Circei"],
+  venedig: ["Venedig"],
+  azteken: ["Tenochtitlan","Teotihuacan","Tlatelolco","Texcoco","Tlaxcala","Calixtlahuaca","Xochicalco","Tlacopan","Atzcapotzalco","Tzintzuntzan"],
+  aegypten: ["Theben","Memphis","Heliopolis","Elephantine","Alexandria","Pi-Ramesse","Gizeh","Byblos","Achet-Aton","Hierakonpolis"],
+  deutschland: ["Berlin","Hamburg","München","Köln","Frankfurt","Essen","Dortmund","Stuttgart","Düsseldorf","Bremen"],
+  maya: ["Mutal","Lakamha","Chichen Itza","Uxmal","Mayapan","Calakmul","Oxhuitza","Xukpi","Quirigua","Izancanac"],
+  china: ["Peking","Shanghai","Guangzhou","Nanjing","Xi’an","Chengdu","Hangzhou","Tianjin","Macau","Shandong"],
+  usa: ["Washington","New York","Boston","Philadelphia","Atlanta","Chicago","Seattle","San Francisco","Los Angeles","Houston"],
+  barbaren: ["Cherokee","Anasazi","Teoihuacan","Olmec","Zapotec","Chinook","Apache","Chehalis","Illinois","Navajo"],
+};

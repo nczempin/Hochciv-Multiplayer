@@ -1,12 +1,12 @@
 /**
  * Lobby presets (F25): a host keeps lobby settings under a name with the account and loads them
- * in a live lobby or the "Neues Rundenspiel" form (client/presets.js). Stored in
+ * in a live lobby or the "Neues Korrespondenzspiel" form (client/presets.js). Stored in
  * users.lobbyPresets, read and written through GET/PUT /api/account/presets (routes/account.js).
  *
  *   preset = { name, s: { map: '0' | 'tiles' | 'marathon' | 'eigene', customName, hexTiles,
  *                         events, eventMode, wonders, total, ki, randomCivs, civMode,
  *                         turnOrder (F34), difficulty,
- *                         turnTime (live, seconds), turnDays (Rundenspiel), playerBots,
+ *                         turnTime (live, seconds), turnDays (Korrespondenzspiel), playerBots,
  *                         playerBotLimit, isPublic, ranked } }
  *
  * One preset serves both kinds of game: a value only one of them knows (turnTime / turnDays)

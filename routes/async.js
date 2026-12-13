@@ -1,5 +1,5 @@
 /**
- * REST API for asynchronous games ("Rundenspiele"). Login required throughout.
+ * REST API for asynchronous games ("Korrespondenzspiele"). Login required throughout.
  * Playing itself (actions, placement, draft) runs over Socket.IO – see sockets/async.js.
  */
 const express = require('express');

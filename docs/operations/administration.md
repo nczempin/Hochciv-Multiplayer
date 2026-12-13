@@ -27,7 +27,7 @@ Admins open the admin page from their account page (*Mein Konto* in the game men
 | Section | What it does |
 |---|---|
 | **Übersicht** | Uptime, active lobbies and players online (refreshed every 10 seconds while open). Switches for **maintenance mode** and **registration**, and the **Discord invite** link. The live lobbies and games in memory: *Schließen* ends a lobby and disconnects everyone in it; *Rundruf* sends a system message to everyone in it. |
-| **Laufende Spiele** | Running live games and Rundenspiele with the game version each one runs on – check this before dropping an old game version ([Updating the game](../development/updating-the-game.md)). |
+| **Laufende Spiele** | Running live games and Korrespondenzspiele with the game version each one runs on – check this before dropping an old game version ([Updating the game](../development/updating-the-game.md)). |
 | **Beendete Spiele** | Finished matches, newest first, with a player search. |
 | **Statistiken** | The overall statistics with the admin details. |
 | **Nutzer** | All accounts, newest first, with a filter by name or e-mail. Per user: ban / unban, set a new password, change the role, show and remove second factors (authenticator apps, passkeys, e-mail code), delete the account. Bot accounts show a *Bot* badge and their owner (only ban and delete apply); bot creators show their bots and *Bot-Limit* to change how many they may own. |
@@ -36,7 +36,7 @@ Admins open the admin page from their account page (*Mein Konto* in the game men
 
 ### Maintenance mode and registration
 
-* **Maintenance mode** stops new live lobbies, new Rundenspiele, new Discord Activity lobbies and matchmaking. Running games continue. Use it before a server update so no new games start.
+* **Maintenance mode** stops new live lobbies, new Korrespondenzspiele, new Discord Activity lobbies and matchmaking. Running games continue. Use it before a server update so no new games start.
 * **Registration** off refuses new accounts (`POST /api/auth/register`); Google/Discord logins of existing accounts still work.
 * Both switches live in memory: a restart turns maintenance mode off and registration on again.
 
@@ -48,7 +48,7 @@ The **Discord-Einladung** field on *Übersicht* sets the link to the community's
 
 * A ban logs the account out everywhere, closes its open game connections and takes it off its live seats (the seat plays on as a guest's) – `utils/detachUser.js`. The bots of a banned owner stop the same way until the ban is lifted; so do they when the owner loses the role `botcreator`.
 * Deleting a bot owner deletes their bots as well.
-* Deleting an account (by the user or an admin, `utils/deleteAccount.js`) keeps the game history for the other players, but anonymizes its seats; running Rundenspiele go on without it, and its name is removed from their game states and replay frames. Its custom maps (with the favorites others gave them), its own favorites and push devices are deleted.
+* Deleting an account (by the user or an admin, `utils/deleteAccount.js`) keeps the game history for the other players, but anonymizes its seats; running Korrespondenzspiele go on without it, and its name is removed from their game states and replay frames. Its custom maps (with the favorites others gave them), its own favorites and push devices are deleted.
 
 ## Command-line tools
 
@@ -62,4 +62,4 @@ Run them inside the container with `docker exec <container> node …`.
 
 ## Logs
 
-`docker logs hochciv-multiplayer` (production). Useful prefixes: `[Async]` (Rundenspiele, timeouts), `[Push]`, `[Engine Adapter]` (loaded game versions), `[Activity client …]` (Discord Activity), `[Game]` (a game folder without `index.html`).
+`docker logs hochciv-multiplayer` (production). Useful prefixes: `[Async]` (Korrespondenzspiele, timeouts), `[Push]`, `[Engine Adapter]` (loaded game versions), `[Activity client …]` (Discord Activity), `[Game]` (a game folder without `index.html`).

@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Version der App. Sie steht im Hauptmenü und muss zur VERSION in sw.js passen –
    ein Test bindet beide aneinander, damit sie nicht auseinanderlaufen. */
-const APP_VERSION = 'v114';
+const APP_VERSION = 'v116';
 
 /* Hochzeivilization – Spieldaten
    Alle Werte aus den Originalregeln (Regelheft + Technologiebogen).
@@ -87,11 +89,12 @@ const TECHS = [
   { k: 'muehlentechnik', n: 'Mühlentechnik', f: 1, c: 8, e: 'Fluss bringt 2 Münzen' },
   { k: 'baukraene', n: 'Baukräne', f: 1, c: 9, wo: true, e: 'Weltwunder kosten 2/4/6/8/… weniger' },
   { k: 'gilden', n: 'Gilden', f: 1, c: 10, e: '1:1 Münzen → Nahrung' },
-  { k: 'dampfmaschine', n: 'Dampfmaschine', f: 1, c: 13, e: 'Keine Münzkosten für Bevölkerungswachstum; 1× zusätzliches Wachstum pro Stadt' },
+  // Dampfmaschine und Verbundwerkstoffe tauschen seit v115 (Anweisung des Autors) ihre Wirkung
+  { k: 'dampfmaschine', n: 'Dampfmaschine', f: 1, c: 13, e: '1× zusätzliches, kostenloses Wachstum pro Stadt' },
   { k: 'eisenbahn', n: 'Eisenbahn', f: 1, c: 14, e: 'Eisenbahn' },
   { k: 'kunstduenger', n: 'Kunstdünger', f: 1, c: 11, e: 'Wald bringt 1 Nahrung' },
   { k: 'fliessband', n: 'Fließband', f: 1, c: 15, e: 'Bevölkerung bringt je 2 Münzen' },
-  { k: 'verbundwerkstoffe', n: 'Verbundwerkstoffe', f: 1, c: 16, e: '1× zusätzliches, kostenloses Wachstum pro Stadt' },
+  { k: 'verbundwerkstoffe', n: 'Verbundwerkstoffe', f: 1, c: 16, e: 'Keine Münzkosten für Bevölkerungswachstum; 1× zusätzliches Wachstum pro Stadt' },
   { k: 'gruene_revolution', n: 'Grüne Revolution', f: 1, c: 17, e: 'Grasland bringt 2 Nahrung, 1 Münze' },
   { k: 'containerlogistik', n: 'Containerlogistik', f: 1, c: 18, e: 'Meer bringt 2 Nahrung, 2 Münzen' },
   { k: 'robotik', n: 'Robotik', f: 1, c: 19, e: 'Bevölkerung bringt je 3 Münzen' },
@@ -138,7 +141,7 @@ TECHS.forEach(t => { t.age = ageOfCost(t.c); });
 /* ----------------------------------------------------------------- Regelkonstanten
    Es gibt nur noch einen Regelsatz: die früher "experimentell v2" genannten Regeln
    sind jetzt die Hauptvariante (Singularität 100, Keramik + Theologie in der
-   Techliste, Verbundwerkstoffe = kostenloses Wachstum, Sklaverei ab Moderne
+   Techliste, Verbundwerkstoffe = kostenloses Wachstum – seit v115 die Dampfmaschine –, Sklaverei ab Moderne
    obsolet, Siegschwellen stapeln nicht, Bots forschen zweimal).
    Griechenland hat KEINEN Würfelbonus auf die Techverfügbarkeit (nur den Rabatt).
    Seit v88 (Anweisung des Autors) kostet die Singularität 120; der Marathon behält seine
@@ -148,11 +151,12 @@ const SINGULARITY_BASE = 120;
 const SIEGE_BONUS = 3;
 // Maschinengewehr: Verteidigung je Bevölkerung einer Stadt zusätzlich (bis v106: 2). Der Techtext nennt die Zahl.
 const MG_DEFENSE = 3;
-/* Die Hauptstadt verteidigt seit v114 (Anweisung des Autors) wie jede andere Stadt; v108–v113 mit 1
-   mehr je Bevölkerung (CAPITAL_DEFENSE). Dafür fällt sie erst nach CAPITAL_SIEGE_HITS gewonnenen
-   Belagerungen desselben Angreifers, auch mit Pausen dazwischen – jede andere Stadt weiter nach
-   SIEGE_HITS in Folge (siegeHitsNeeded, js/engine.js). */
-const SIEGE_HITS = 2, CAPITAL_SIEGE_HITS = 3;
+/* Hauptstadt (v115, Anweisung des Autors): die doppelte Verteidigung einer gewöhnlichen Stadt – aus
+   allem, was verteidigt (Bevölkerung, Stadtmauern, Burgenbau, Armeen daneben). v108–v113 zählte nur
+   die Bevölkerung doppelt (CAPITAL_DEFENSE = 1 je Bevölkerung mehr); v114 gar nichts mehr, dafür fiel
+   sie erst nach drei gewonnenen Belagerungen – das ist mit v115 vollständig zurückgenommen: jede Stadt
+   fällt wieder nach zwei in Folge. */
+const CAPITAL_DEFENSE_FACTOR = 2;
 /* Macht ohne Technologie: 5 Münzen je Macht, zu Beginn des eigenen Zugs verfällt 1/2. Billiger bzw.
    haltbarer machen sie die Technologien mit machtPreis bzw. machtVerlust in TECHS – die Zahl steht
    dort neben ihrem Text, es zählt die beste eigene. Seit v108 (Anweisung des Autors) getauscht:
@@ -620,7 +624,7 @@ const TIPS = [
   'Die Wissenschaftliche Methode zahlt sich idealerweise noch im selben Zug aus.',
   'Mit Computertechnik ist es viel einfacher, die nötige Forschung für die Singularität zu generieren.',
   'Gilden können einen frühen Siedlungsvorsprung generieren.',
-  'Verbundwerkstoffe erlauben eine deutlich bessere Wachstumskurve.',
+  'Die Dampfmaschine erlaubt eine deutlich bessere Wachstumskurve.',
   'Mit Taktik wird sowohl Defensive als auch Offensive leichter.',
   'Technologien, die Macht günstiger machen, lohnen sich oft schon, wenn man zum ersten Mal Macht kauft.',
   'Wenn man früh oder regelmäßig verteidigen muss, kann eine Technologie mit weniger Machtreduktion als Wirtschaftstechnologie fungieren.',

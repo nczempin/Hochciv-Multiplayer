@@ -9,10 +9,10 @@
  *   · cities, population, armies, power, techs per age, wonders, the nation's abilities
  *   · a button for the empire's tech tree (read-only, without the cost colours: no science in hand)
  *   · the trend over the rounds and the key moments – from the server (utils/stats.js trend):
- *     live via 'game:trend', Rundenspiele in their view; a finished game has its full statistics
+ *     live via 'game:trend', Korrespondenzspiele in their view; a finished game has its full statistics
  *
  * Only what is public: no resources in hand, no income. Engine functions are checked before use,
- * the page also runs older game versions for Rundenspiele started on them.
+ * the page also runs older game versions for Korrespondenzspiele started on them.
  * Loaded on the game page after mp.js and client/stats.js (inject.js).
  */
 const REPORT = {
@@ -162,7 +162,7 @@ const REPORT = {
         $('mp-rep-back').onclick = () => this.open(i);
     },
 
-    /** The statistics so far: Rundenspiel view, finished live game, or ask the server. */
+    /** The statistics so far: Korrespondenzspiel view, finished live game, or ask the server. */
     loadTrend: function (cb) {
         if (MP.replay) return cb(null);                     // a replay frame: the statistics would tell the future
         if (MP.asyncId) {

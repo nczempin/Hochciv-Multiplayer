@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Messreihen mit der KI (nur für die Entwicklung, gehört nicht zur App).
 
    Die KI (js/ki.js) wird in vollen Partien gegen Bots oder gegen sich selbst gespielt –

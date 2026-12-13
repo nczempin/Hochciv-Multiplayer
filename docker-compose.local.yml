@@ -53,7 +53,7 @@ services:
     image: hochciv-multiplayer-local
     container_name: hochciv-multiplayer-local
     restart: unless-stopped
-    # running live games are saved as Rundenspiele on shutdown (server.js) – give it time
+    # running live games are saved as Korrespondenzspiele on shutdown (server.js) – give it time
     stop_grace_period: 60s
     depends_on:
       hochciv-db-setup:
@@ -79,7 +79,7 @@ services:
       # Matchmaking tests (tests/match/match.test.js): groups of 2-3 form after this wait, confirm within this time
       - MATCH_GROUP_WAIT_MS=${MATCH_GROUP_WAIT_MS:-20000}
       - MATCH_CONFIRM_MS=${MATCH_CONFIRM_MS:-20000}
-      # Rundenspiel timeouts, scaled down for tests/deadline (empty = the real 7 / 5 days, 10 min sweep)
+      # Korrespondenzspiel timeouts, scaled down for tests/deadline (empty = the real 7 / 5 days, 10 min sweep)
       - ASYNC_TIMEOUT_MS=${ASYNC_TIMEOUT_MS:-}
       - ASYNC_REMINDER_MS=${ASYNC_REMINDER_MS:-}
       - ASYNC_SWEEP_MS=${ASYNC_SWEEP_MS:-}
@@ -119,6 +119,7 @@ services:
       - ./maps:/app/maps
       # the game itself (served straight from these folders, utils/game-page.js)
       - ./HochCiv:/app/HochCiv
+      - ./HochCiv-v114:/app/HochCiv-v114
       - ./HochCiv-v113:/app/HochCiv-v113
       - ./HochCiv-v112:/app/HochCiv-v112
       - ./HochCiv-v108:/app/HochCiv-v108

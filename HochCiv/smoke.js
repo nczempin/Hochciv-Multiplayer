@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: Copyright 2026 Thomas Pantle
 /* Führt die echte Oberfläche in jsdom aus: Aufbau → Spielzug → Forschen →
    Kartenwechsel → Bot-Züge. Fängt Referenz- und Laufzeitfehler ab. */
 const { JSDOM } = require('jsdom');
@@ -2153,9 +2155,10 @@ step('Englischer Aufbau und englische Partie', () => {
 step('Protokoll schreibt neue Zeilen auf Englisch', () => {
   const S = G('S');
   const vorher = S.log.length;
-  G('log')(S, 'act', G('T')('%s: Stadt wächst auf %s.', 'Test', 3));
+  // seit v115 mit dem Namen der Stadt
+  G('log')(S, 'act', G('T')('%s: %s wächst auf %s.', 'Test', 'Testburg', 3));
   const zeile = S.log[S.log.length - 1].m;
-  if (!/city grows to/.test(zeile)) throw new Error('Protokollzeile nicht englisch: ' + zeile);
+  if (!/Testburg grows to/.test(zeile)) throw new Error('Protokollzeile nicht englisch: ' + zeile);
   S.log.length = vorher;
   console.log('       ' + zeile);
 });
@@ -3193,8 +3196,8 @@ step('Fähigkeiten: in der Leiste an der Stelle von „Erträge", Zahl der Arten
   const S = griechenSpiel('gratistech'), pi = S.cur, p = G('P')(S);
   if ($('a-abil').disabled) throw new Error('„Fähigkeiten" im eigenen Zug gesperrt');
   if (zahlAbil() !== 1) throw new Error('Freie Forschung offen, Zahl ' + zahlAbil());
-  // Verbundwerkstoffe (kostenloses Wachstum, in jeder Stadt – eine Art) und Internet mit etwas zum Kopieren
-  p.techs.verbundwerkstoffe = true; p.techs.internet = true;
+  // Dampfmaschine (kostenloses Wachstum, in jeder Stadt – eine Art) und Internet mit etwas zum Kopieren
+  p.techs.dampfmaschine = true; p.techs.internet = true;
   const o = (pi + 1) % S.players.length;
   S.players[o].techs.stadtmauern = true; delete p.techs.stadtmauern;
   G('redraw')();
@@ -3294,7 +3297,7 @@ step('Fähigkeiten: alle Städte wachsen – kostenlos und bezahlt, am Knopf, wa
   p.res = { sci: 0, food: 3, coins: 9 };   // Nahrung knapp: der Rest geht in Münzen
   G('redraw')();
   $('a-abil').onclick();
-  if ($('sheet-body').querySelector('[data-act="wachsen:gratis"]')) throw new Error('ohne Verbundwerkstoffe kostenlos angeboten');
+  if ($('sheet-body').querySelector('[data-act="wachsen:gratis"]')) throw new Error('ohne Dampfmaschine kostenlos angeboten');
   const knopf = $('sheet-body').querySelector('[data-act="wachsen:bezahlt"]');
   if (!knopf || knopf.disabled) throw new Error('„Alle Städte wachsen" fehlt oder ist gesperrt');
   // Hauptstadt 2 + Stadt 3 = 5 Nahrung und 5 Münzen; mit 3 Nahrung zahlen 4 Münzen den Rest
@@ -3308,13 +3311,13 @@ step('Fähigkeiten: alle Städte wachsen – kostenlos und bezahlt, am Knopf, wa
   if (!/Gewachsen: 2 von 3 Städten/.test($('toast').textContent)) throw new Error('Meldung: ' + $('toast').textContent);
   const danach = $('sheet-body').querySelector('[data-act="wachsen:bezahlt"]');
   if (!danach.disabled || !/schon gewachsen/.test(danach.textContent)) throw new Error('danach nicht gesperrt: ' + danach.textContent);
-  // Verbundwerkstoffe: kostenlos, ohne Abzug, und die Stadt dieser Runde wieder nicht
-  p.techs.verbundwerkstoffe = true;
+  // Dampfmaschine: kostenlos, ohne Abzug, und die Stadt dieser Runde wieder nicht
+  p.techs.dampfmaschine = true;
   G('redraw')(); $('a-abil').onclick();
   const gratis = $('sheet-body').querySelector('[data-act="wachsen:gratis"]');
   if (!gratis || gratis.disabled || gratis.querySelector('.cost').textContent !== '' || !gratis.classList.contains('free'))
     throw new Error('„Alle Städte kostenlos wachsen" fehlt oder ist falsch');
-  if (!/2 von 3 Städten · Verbundwerkstoffe/.test(gratis.textContent)) throw new Error('Unterzeile: ' + gratis.querySelector('small').textContent);
+  if (!/2 von 3 Städten · Dampfmaschine/.test(gratis.textContent)) throw new Error('Unterzeile: ' + gratis.querySelector('small').textContent);
   p.res = { sci: 0, food: 5, coins: 5 };
   gratis.onclick();
   if (JSON.stringify(G('citiesOf')(S, pi).map(c => c.pop)) !== '[4,5,2]') throw new Error('kostenlos: ' + G('citiesOf')(S, pi).map(c => c.pop));
@@ -3352,7 +3355,7 @@ step('Fähigkeiten: auf Englisch vollständig, kostenlose Technologie aus Wunder
   try {
   G('clearMissing')();
   const S = griechenSpiel('gratistech'), pi = S.cur, p = G('P')(S);
-  p.techs.verbundwerkstoffe = true; p.techs.internet = true; p.techs.kundschafterei = true;
+  p.techs.dampfmaschine = true; p.techs.internet = true; p.techs.kundschafterei = true;
   const o = (pi + 1) % S.players.length;
   S.players[o].techs.stadtmauern = true; delete p.techs.stadtmauern;
   G('addFreePick')(S, pi, { n: 1, maxAge: 1, why: 'Test' });
@@ -3450,7 +3453,7 @@ step('v88/v102: Hauptmenü ohne Untertitel, Ertragstechnologien in Bogen, Übers
    Klick-Ereignissen (die Erfassung am Blatt sieht nur die), die Zeit über sheetCalm.until. */
 step('v89: frisch gezeigte Blätter nehmen kurz keine Tipps an – außer auf denselben Knopf', () => {
   const S = griechenSpiel('gratistech'), pi = S.cur, p = G('P')(S);
-  ['verbundwerkstoffe', 'keramik', 'spionage', 'gentechnik'].forEach(k => { p.techs[k] = true; });
+  ['dampfmaschine', 'keramik', 'spionage', 'gentechnik'].forEach(k => { p.techs[k] = true; });
   G('techPool')(S).filter(t => t.age <= 1).forEach(t => { p.avail[t.k] = true; });
   S.players.forEach((o, i) => { if (i !== pi) G('TECHS').slice(0, 40).forEach(t => { if (!p.techs[t.k]) o.techs[t.k] = true; }); });
   p.res = { sci: 20, food: 40, coins: 40 };
@@ -3569,7 +3572,8 @@ step('v91: am Zugende jeder Kampf einzeln – erst die Stadt, dann die Flanke, m
     if (!armeeGezeichnet(E.r, E.c, E.owner)) throw new Error('Bild 1 zeigt die Armee an der Stadt nicht mehr');
     if (!window.document.body.classList.contains('blocked')) throw new Error('Leiste während des Nachspiels nicht gesperrt');
     const b1 = [fightText('fight-a'), fightText('fight-sign'), fightText('fight-d'), fightText('fight-caption')];
-    if (JSON.stringify(b1) !== JSON.stringify(['⚔️ 5', '≤', '🛡️ 6', 'Stadt 1/2 · hält']))
+    // C ist die Hauptstadt des Bots: seit v115 alles doppelt – 2 · (3 Bevölkerung + Armee 3) = 12 (v113: 2 · 3 + 3 = 9)
+    if (JSON.stringify(b1) !== JSON.stringify(['⚔️ 5', '≤', '🛡️ 12', 'Stadt 1/2 · hält']))
       throw new Error('Bild 1: ' + b1.join(' | '));
     if ($('map').querySelectorAll('.fight-from').length !== 1) throw new Error('Stadt: nicht genau der Angreifer markiert');
     // Die Werte verdecken weder die Figuren der Angreifer noch das Kampffeld (in jedem Bild)
@@ -3632,7 +3636,7 @@ step('v91: am Zugende jeder Kampf einzeln – erst die Stadt, dann die Flanke, m
     let guard = 0;
     while (G('ui').botLock && guard++ < 10) $('bot-next').onclick();
   } finally { SET('COMBAT_MS', 0); }
-  console.log('       Bild 1: ⚔️ 5 ≤ 🛡️ 6 · Stadt 1/2 · hält · Bild 2: ⚔️ 5 > 🛡️ 3 · Flanke 2/2 · Armee zerstört · Tipp überspringt');
+  console.log('       Bild 1: ⚔️ 5 ≤ 🛡️ 12 · Stadt 1/2 · hält · Bild 2: ⚔️ 5 > 🛡️ 3 · Flanke 2/2 · Armee zerstört · Tipp überspringt');
 });
 step('v90: das Menü (☰) beendet ein laufendes Nachspiel, bevor es öffnet', () => {
   const { S, pi, C, E } = kampfLage();
@@ -5419,28 +5423,26 @@ step('v113: vereinfacht auf Englisch – Seite, Bogen, Regeln, Welt, Blätter un
    Anweisungen des Autors: Die Hauptstadt fällt nach drei gewonnenen Belagerungen, auch mit Pausen
    (je Angreifer, verfallen nie) – das steht im Stadtblatt beider Seiten und im Kampfnachspiel. Die
    Wirkung Deutschlands nennt die Siegschwelle der Spielart, auch im Aufbau. */
-step('v114: Hauptstadt – Belagerung x/3 im Stadtblatt beider Seiten und im Nachspiel; deutsch und englisch', () => {
+step('v115: Hauptstadt – doppelte Verteidigung, Belagerung 1/2 wie überall; Regeln deutsch und englisch', () => {
   const S = griechenSpiel('basis'), pi = S.cur;
   const feind = S.cities.find(c => c.owner !== pi && c.cap), eigene = G('capitalOf')(S, pi);
   const text = (r, c) => { G('tapHex')(r, c); const t = $('sheet-body').textContent.replace(/\s+/g, ' '); G('closeSheet')(); return t; };
-  if (/Belagerung/.test(text(eigene.r, eigene.c))) throw new Error('ohne Treffer steht schon eine Belagerung im Blatt');
-  S.sieges[pi + '|' + feind.id] = 2;
+  S.sieges[pi + '|' + feind.id] = 1;
   S.sieges[feind.owner + '|' + eigene.id] = 1;
   const fremd = text(feind.r, feind.c), mein = text(eigene.r, eigene.c);
-  const name = G('civOf')(S.players[feind.owner]).n;
-  if (!/Belagerung 2\/3/.test(fremd)) throw new Error('fremde Hauptstadt: ' + fremd.slice(0, 160));
-  if (!mein.includes(`Belagerung 1/3 (${name})`)) throw new Error('eigene Hauptstadt: ' + mein.slice(0, 160));
-  const cap = G('combatCaption')({ art: 'stadt', sieg: true, zug: 2, noetig: 3 }, 0, 1) + ' | ' +
-    G('combatCaption')({ art: 'stadt', sieg: true, zug: 1 }, 0, 1);
-  if (cap !== 'Stadt 1/1 · Belagerung 2/3 | Stadt 1/1 · Belagerung 1/2') throw new Error('Nachspiel: ' + cap);
+  if (!/Belagerung 1\/2/.test(fremd)) throw new Error('fremde Hauptstadt: ' + fremd.slice(0, 160));
+  if (/Belagerung/.test(mein)) throw new Error('das eigene Blatt nennt wieder keine Belagerung (v114 zurückgenommen): ' + mein.slice(0, 160));
+  const soll = 2 * G('defenseBase')(S, eigene);
+  if (!mein.includes(`Verteidigung ${soll}`) || G('defenseValue')(S, eigene) !== soll) throw new Error('Verteidigung der Hauptstadt: ' + mein.slice(0, 160));
+  const cap = G('combatCaption')({ art: 'stadt', sieg: true, zug: 1 }, 0, 1);
+  if (cap !== 'Stadt 1/1 · Belagerung 1/2') throw new Error('Nachspiel: ' + cap);
+  delete S.sieges[pi + '|' + feind.id]; delete S.sieges[feind.owner + '|' + eigene.id];
   G('switchLang')('en');
   try {
     G('clearMissing')();
-    const en = text(eigene.r, eigene.c);
-    if (!en.includes(`Siege 1/3 (${G('civOf')(S.players[feind.owner]).n})`)) throw new Error('englisch: ' + en.slice(0, 160));
     G('rulesModal')();
-    if (!/the capital after three turns, gaps allowed/.test($('ov-body').textContent) || !/and 1\/10 when both have a railway/.test($('ov-body').textContent))
-      throw new Error('englische Regeln ohne die neuen Sätze');
+    if (!/defence = population \+ adjacent armies, double in the capital/.test($('ov-body').textContent) || /three turns/.test($('ov-body').textContent))
+      throw new Error('englische Regeln: ' + $('ov-body').textContent.slice(0, 200));
     G('closeModal')();
     const fehlt = G('missingStrings')();
     if (fehlt.length) throw new Error('ohne Übersetzung: ' + fehlt.join(' | '));
@@ -5448,9 +5450,151 @@ step('v114: Hauptstadt – Belagerung x/3 im Stadtblatt beider Seiten und im Nac
   G('rulesModal')();
   const regeln = $('ov-body').textContent;
   G('closeModal')();
-  if (/in der Hauptstadt doppelt/.test(regeln) || !/die Hauptstadt nach drei Zügen, auch mit Pausen/.test(regeln) || !/und 1\/10, wenn beide eine Eisenbahn haben/.test(regeln))
+  if (!/in der Hauptstadt doppelt/.test(regeln) || /drei Zügen/.test(regeln) || !/und 1\/10, wenn beide eine Eisenbahn haben/.test(regeln))
     throw new Error('Regeln: ' + regeln.slice(0, 200));
-  console.log(`       fremde Hauptstadt „Belagerung 2/3“ · eigene „Belagerung 1/3 (${name})“ · Nachspiel 2/3 bzw. 1/2`);
+  console.log(`       fremde Hauptstadt „Belagerung 1/2“ · eigene ohne · Verteidigung ${soll} (doppelt) · Regeln de/en`);
+});
+step('v115: Stadtnamen auf der Karte, im Stadtblatt und im Protokoll; abschaltbar im Menü', () => {
+  const S = griechenSpiel('basis'), pi = S.cur;
+  const namen = () => [...$('map').querySelectorAll('text[data-name]')].map(t => t.textContent);
+  const alle = S.cities.map(c => G('cityName')(c));
+  if (JSON.stringify(namen().sort()) !== JSON.stringify(alle.slice().sort())) throw new Error('Karte: ' + namen().join(', ') + ' statt ' + alle.join(', '));
+  if (!namen().includes('Athen')) throw new Error('Griechenlands Hauptstadt heißt nicht Athen: ' + namen().join(', '));
+  // Menü: an/aus, sofort sichtbar, gemerkt
+  $('g-menu').onclick();
+  const knopf = an => $('mm-names').querySelector(`[data-names="${an ? 1 : 0}"]`);
+  if (!knopf(true).classList.contains('on')) throw new Error('ab Werk nicht an');
+  knopf(false).onclick();
+  if (namen().length || G('load')('hochciv.prefs').names !== false) throw new Error('aus: noch Namen oder nicht gemerkt');
+  knopf(true).onclick();
+  G('closeModal')();
+  if (namen().length !== alle.length) throw new Error('wieder an: ' + namen().length);
+  // Stadtblatt: der Name ist der Titel
+  const cap = G('capitalOf')(S, pi);
+  G('tapHex')(cap.r, cap.c);
+  const titel = $('sheet-body').querySelector('h3').textContent;
+  G('closeSheet')();
+  if (titel !== 'Athen') throw new Error('Titel des Stadtblatts: ' + titel);
+  // Protokoll: Wachsen nennt die Stadt; englisch die englische Form
+  S.players[pi].res = { sci: 0, food: 30, coins: 30 };
+  G('growCity')(S, pi, cap, 'paid');
+  if (!/Athen wächst auf/.test(S.log[S.log.length - 1].m)) throw new Error('Protokoll: ' + S.log[S.log.length - 1].m);
+  G('switchLang')('en');
+  try {
+    G('redraw')();
+    if (!namen().includes('Athens')) throw new Error('englisch: ' + namen().join(', '));
+  } finally { G('switchLang')('de'); G('redraw')(); }
+  console.log('       ' + alle.join(', ') + ' · Menü an/aus · Blatt „Athen“ · Protokoll „Athen wächst auf …“ · englisch „Athens“');
+});
+step('v115: belagerte Städte tragen eine Plakette in der Farbe des Angreifers – ohne Schrift', () => {
+  const S = griechenSpiel('basis'), pi = S.cur;
+  const feind = S.cities.find(c => c.owner !== pi && c.cap);
+  const plakette = id => $('map').querySelector(`[data-siege="${id}"]`);
+  if (plakette(feind.id)) throw new Error('ohne Belagerung schon eine Plakette');
+  S.sieges[pi + '|' + feind.id] = 1;
+  G('redraw')();
+  const p = plakette(feind.id);
+  if (!p) throw new Error('keine Plakette');
+  const farbe = p.querySelector('circle').getAttribute('fill');
+  if (farbe !== G('civOf')(S.players[pi]).color) throw new Error('Farbe ' + farbe);
+  if (p.querySelector('text')) throw new Error('Plakette mit Schrift');
+  delete S.sieges[pi + '|' + feind.id];
+  G('redraw')();
+  if (plakette(feind.id)) throw new Error('Plakette bleibt nach der Belagerung');
+  console.log('       Plakette in ' + farbe + ', ohne Text; weg, sobald die Belagerung vorbei ist');
+});
+step('v115: Analysebrett – unter „Nochmal spielen“, Schritte vor und zurück, Varianten mit festen Würfeln', () => {
+  // Duell gegen die KI: ein paar Züge, dann gewinnt Griechenland militärisch (zwei Treffer in Folge)
+  // mit Rezept wie aus dem Aufbau – dann gibt es „Nochmal spielen“, und das Brett steht darunter
+  const recipe = { mode: 'duell', mapPick: '0', start: '0', events: false, eventMode: 'easy', wonders: false, expCivs: false,
+    players: [{ civ: 'griechenland', kind: 'human', ability: 'basis' }, { civ: 'russland', kind: 'ki', kiLevel: 'leicht' }] };
+  SET('S', G('newGame')({ players: [{ civ: 'griechenland', kind: 'human', ability: 'basis' }, { civ: 'russland', kind: 'ki', kiLevel: 'leicht' }],
+    duel: true, startPlayer: 0, seed: 515, map: G('MAPS')[0], recipe }));
+  G('startGameScreen')();
+  let S = G('S');
+  const ich = S.cur;
+  if (S.players[ich].kind !== 'human') throw new Error('kein Mensch am Zug');
+  /* Die Hauptstadt der KI fällt: zwei Armeen daneben und viel Macht – gesetzt VOR der ersten Aktion,
+     dann gehört es zum Anfangsstand der Aufzeichnung (danach ginge es nur noch über Aktionen, sonst
+     käme beim Nachspielen etwas anderes heraus). Dann in jedem Zug forschen, was geht, und Zugende:
+     zwei Treffer in Folge, bevor die KI am Ende der zweiten Runde wirtschaftlich gewinnt. */
+  const feind = S.cities.find(c => c.owner !== ich && c.cap);
+  const frei = G('neighbors')(feind.r, feind.c).filter(([r, c]) => G('isLand')(S, r, c) && !G('cityAt')(S, r, c) && !G('armyAt')(S, r, c));
+  S.armies.push({ id: 990, owner: ich, r: frei[0][0], c: frei[0][1], mp: 0, born: 0 }, { id: 991, owner: ich, r: frei[1][0], c: frei[1][1], mp: 0, born: 0 });
+  S.players[ich].power = 99;
+  for (let z = 0; z < 2 && !S.over; z++) {
+    const t = G('researchable')(S, ich).find(x => G('techCost')(S, ich, x) <= S.players[ich].res.sci);
+    if (t) G('doResearch')(S, ich, t.k);
+    zugEnde();
+    if (G('ui').botLock) $('bot-next').onclick();
+    S = G('S');
+  }
+  if (!S.over || S.over.winner !== ich) throw new Error('kein Sieg: ' + JSON.stringify(S.over));
+  if (!S.hist || S.hist.acts.length < 4) throw new Error('nichts aufgezeichnet: ' + (S.hist ? S.hist.acts.length : 'kein hist'));
+  const knoepfe = [...$('ov-body').querySelectorAll('button')].map(b => b.id);
+  const a = knoepfe.indexOf('go-analyse');
+  if (a < 0 || knoepfe.indexOf('go-again') < 0 || knoepfe.indexOf('go-again') > a || knoepfe.indexOf('go-menu') < a)
+    throw new Error('Knöpfe: ' + knoepfe.join(', '));
+  $('go-analyse').onclick();
+  const AN = G('AN');
+  if (!AN || !window.document.body.classList.contains('an') || $('an-panel').hidden) throw new Error('Brett nicht offen');
+  const zeilen = $('an-liste').querySelectorAll('[data-id]');
+  if (zeilen.length < 6) throw new Error('Liste: ' + zeilen.length);
+  if ($('an-liste').querySelector('.an-cur').textContent !== S.over.how) throw new Error('nicht am Ende: ' + $('an-liste').querySelector('.an-cur').textContent);
+  if (!$('an-vor').disabled || $('an-zurueck').disabled) throw new Error('Knöpfe am Ende');
+  // zum Anfang und Schritt für Schritt vor: ein Mensch spielt jeden Platz
+  $('an-anfang').onclick();
+  if (G('AN').cur !== 0 || G('S').round !== 1) throw new Error('nicht am Anfang');
+  $('an-vor').onclick();
+  if (G('AN').cur !== 1) throw new Error('Schritt vor');
+  $('an-ende').onclick();
+  if (G('AN').cur !== AN.endeHaupt || !G('S').over) throw new Error('Ende der Hauptlinie');
+  // Variante: am Anfang des zweiten Zugs der KI anders – sie kauft Macht; der Platz der KI ist spielbar
+  const kopf = [...$('an-liste').querySelectorAll('.an-kopf')].find(e => e.textContent.includes(G('civOf')(S.players[1 - ich]).n));
+  kopf.click();
+  const X = G('S');
+  if (X.cur === ich || $('a-power').disabled) throw new Error('KI-Platz nicht spielbar');
+  const vorher = G('AN').knoten.size;
+  X.players[X.cur].res.coins = Math.max(X.players[X.cur].res.coins, 10);
+  G('buyPower')(X, X.cur, 1); G('redraw')();
+  if (G('AN').knoten.size !== vorher + 1 || $('an-loeschen').hidden) throw new Error('keine Variante');
+  if (!$('an-liste').querySelector('.an-v .an-cur')) throw new Error('Variante nicht eingerückt markiert');
+  // gespeichert: der beendete Spielstand mit der Variante
+  const gesp = G('load')('hochciv.save');
+  if (!gesp.over || !gesp.hist.var || gesp.hist.var.length !== 1) throw new Error('gespeichert: ' + JSON.stringify(gesp.hist.var));
+  $('a-end').onclick();
+  if (G('AN').knoten.size !== vorher + 2 || G('S').cur !== ich) throw new Error('Zugende in der Variante');
+  // löschen: zurück an den Knoten davor
+  $('an-loeschen').onclick();
+  if (G('AN').knoten.size !== vorher || G('S').cur === ich) throw new Error('löschen');
+  // feste Würfel: dieselbe Forschung in anderer Reihenfolge → dieselben Technologien verfügbar
+  $('an-anfang').onclick();
+  let Y = G('S');
+  // zwei Technologien aus verschiedenen Feldern: jede würfelt das nächste Zeitalter ihres Felds aus
+  const p = Y.cur, kann = G('researchable')(Y, p);
+  const zwei = [...new Set(kann.map(t => t.f))].slice(0, 2).map(f => kann.find(t => t.f === f));
+  if (zwei.length < 2) throw new Error('keine zwei Felder zum Forschen');
+  const versuch = folge => {
+    $('an-anfang').onclick();
+    const Z = G('S'); Z.players[p].res.sci = 99;
+    folge.forEach(t => G('doResearch')(Z, p, t.k));
+    return JSON.stringify(Object.keys(Z.players[p].avail).sort());
+  };
+  const ab = versuch(zwei), ba = versuch(zwei.slice().reverse());
+  if (ab !== ba) throw new Error('andere Reihenfolge, andere Verfügbarkeit: ' + ab + ' / ' + ba);
+  // ✕: zurück zum Spielende
+  $('an-schliessen').onclick();
+  if (G('AN') || window.document.body.classList.contains('an') || !$('go-analyse')) throw new Error('nicht zurück am Spielende');
+  // nach dem Neuladen: wieder aufrufbar, Varianten bleiben
+  const n = G('load')('hochciv.save').hist.var.length;
+  SET('S', G('migrateState')(G('load')('hochciv.save')));
+  G('closeModal')();
+  G('gameOver')();
+  $('go-analyse').onclick();
+  if ([...G('AN').knoten.values()].filter(k => !k.haupt).length !== n) throw new Error('Varianten nach dem Neuladen');
+  $('an-schliessen').onclick();
+  G('closeModal')();
+  console.log(`       ${AN.endeHaupt} Schritte · Variante für den KI-Platz · gespeichert · gelöscht · Würfel fest · zurück zum Ende`);
 });
 step('v114: Deutschland nennt im Aufbau und im Spiel die Siegschwelle seiner Spielart', () => {
   G('show')('screen-menu');
@@ -5472,6 +5616,167 @@ step('v114: Deutschland nennt im Aufbau und im Spiel die Siegschwelle seiner Spi
   box.checked = false; box.onchange();
   if (w.join() !== '3/5,3/7,1/3') throw new Error('Aufbau: ' + w.join());
   console.log('       Duell 3/5 · drei Reiche 3/7 · vier Reiche 1/3');
+});
+
+/* ======================================================= v116: Forschung sichtbar
+   Ein Popup in der Mitte, 1–2 s, nur der Name der Technologie und die Zahlen der Animation – für
+   Menschen und im Nachspiel von KI und Bots, im Takt von „Animationen". Großer ANIM_MS: kein Zeitgeber
+   kommt während eines Schritts; geschlossen wird von Hand. */
+const forschDanach = (S, pi, k) => {
+  const A = Object.assign({}, S, G('animSnap')(S)), B = Object.assign({}, S, G('animSnap')(S));
+  B.players[pi].techs[k] = true;
+  return [A, B];
+};
+const popTexte = () => [...$('fpop').querySelectorAll('.fpop-buehne text, .fpop-buehne .fb-d, .fpop-buehne .ff-plus span')].map(e => e.textContent);
+const gewinnVon = (S, pi, A, B) => { const a = G('incomeBreakdown')(A, pi).total, b = G('incomeBreakdown')(B, pi).total; return [0, 1, 2].map(i => b[i] - a[i]); };
+step('v116: Forschen zeigt ein Popup – Ertragstechnologien als Balken oder Feld, ein Tipp schließt', () => {
+  const S = griechenSpiel('basis'), pi = S.cur, p = S.players[pi];
+  const kandidaten = Object.keys(G('YIELD_TECHS')).filter(k => !p.techs[k]);
+  const mitGewinn = kandidaten.filter(k => { const [A, B] = forschDanach(S, pi, k); return gewinnVon(S, pi, A, B).some(d => d); });
+  const ohneGewinn = kandidaten.filter(k => !mitGewinn.includes(k));
+  if (mitGewinn.length < 2 || !ohneGewinn.length) throw new Error('Testkarte: ' + mitGewinn.join() + ' / ' + ohneGewinn.join());
+  const box = $('fpop'), schliessen = () => { G('forschLauf').seit -= 1000; box.onclick(); };
+  const forsche = (k, art) => {
+    p.res.sci = 99; p.avail[k] = true;
+    SET('FORSCH_ART', art);
+    const [A, B] = forschDanach(S, pi, k), d = gewinnVon(S, pi, A, B);
+    G('techModal')();
+    $('ov-body').querySelector(`[data-tech="${k}"]`).onclick();
+    if (box.hidden) throw new Error(k + ': kein Popup');
+    const name = box.querySelector('.fpop-name').textContent;
+    if (name !== G('TECH_BY_KEY')[k].n || box.dataset.forschung !== k) throw new Error(k + ': Name ' + name);
+    return d;
+  };
+  let txt = '';
+  mitAnimation(100000, () => {
+    // Balken: drei Zeilen, was wächst, trägt seinen Zuwachs
+    const k1 = mitGewinn[0], d1 = forsche(k1, 'balken');
+    const zeilen = [...box.querySelectorAll('.fb-z')];
+    if (box.dataset.art !== 'balken' || zeilen.length !== 3) throw new Error('Balken: ' + box.dataset.art + ' ' + zeilen.length);
+    zeilen.forEach((z, i) => {
+      const soll = d1[i] ? (d1[i] > 0 ? '+' : '−') + Math.abs(d1[i]) : '';
+      if (z.querySelector('.fb-d').textContent !== soll || z.classList.contains('neu') !== !!d1[i]) throw new Error(`Balken ${i}: ${z.querySelector('.fb-d').textContent} statt ${soll}`);
+    });
+    // Ein Tipp gleich nach der Aktion zählt nicht (nachlaufend), später schließt er
+    box.onclick();
+    if (!G('forschLauf')) throw new Error('ein nachlaufender Tipp schloss das Popup');
+    schliessen();
+    if (G('forschLauf') || !box.classList.contains('zu')) throw new Error('Tipp schließt nicht');
+    G('forschSchliessen')(true);
+    G('closeModal')();
+    // Feld: das Gelände bzw. die Stadtscheibe, darunter der Gewinn des Reichs
+    const k2 = mitGewinn[1], d2 = forsche(k2, 'feld'), on = G('YIELD_TECHS')[k2].on;
+    const feld = box.querySelector('.ff-feld polygon').getAttribute('fill');
+    const sollFeld = on === 'pop' ? G('TERRAIN').G.color : G('TERRAIN')[on].color;
+    if (box.dataset.art !== 'feld' || feld !== sollFeld) throw new Error(`Feld ${k2}: ${feld} statt ${sollFeld}`);
+    const plus = [...box.querySelectorAll('.ff-plus span')].map(e => e.textContent).join(' ');
+    const sollPlus = d2.map((d, i) => d ? (d > 0 ? '+' : '−') + Math.abs(d) + G('Y_ICON')[i] : '').filter(Boolean).join(' ');
+    if (plus !== sollPlus) throw new Error(`Feld ${k2}: „${plus}“ statt „${sollPlus}“`);
+    G('forschSchliessen')(true);
+    G('closeModal')();
+    // Bringt sie nichts: immer das Feld, auch ohne Vorgabe
+    forsche(ohneGewinn[0], null);
+    if (box.dataset.art !== 'feld' || box.querySelector('.ff-plus')) throw new Error('ohne Gewinn: ' + box.dataset.art);
+    G('forschSchliessen')(true);
+    G('closeModal')();
+    txt = `${k1} Balken ${d1.join('/')} · ${k2} Feld „${sollPlus}“ · ${ohneGewinn[0]} ohne Gewinn: Feld`;
+  });
+  SET('FORSCH_ART', null);
+  // „Keine": kein Popup
+  p.res.sci = 99; p.avail[ohneGewinn[1] || mitGewinn[2]] = true;
+  G('techModal')();
+  $('ov-body').querySelector(`[data-tech="${ohneGewinn[1] || mitGewinn[2]}"]`).onclick();
+  G('closeModal')();
+  if (!box.hidden) throw new Error('Popup trotz „Keine"');
+  console.log('       ' + txt + ' · ein Tipp schließt · „Keine": nichts');
+});
+step('v116: jede Technologie hat ihr Popup; die Zahlen kommen aus den Regeln', () => {
+  const S = griechenSpiel('basis'), pi = S.cur, p = S.players[pi];
+  const alle = G('TECHS').map(t => t.k).concat('singularitaet');
+  const ohne = alle.filter(k => !G('forschHat')(k));
+  if (ohne.length) throw new Error('ohne Popup: ' + ohne.join(', '));
+  // eine gewöhnliche Stadt neben der Hauptstadt, Bevölkerung 3 – dort zeigt sich die Verteidigung
+  const cap = G('capitalOf')(S, pi);
+  const platz = G('within')(cap.r, cap.c, 4).find(([r, c]) => G('isLand')(S, r, c) && !G('cityAt')(S, r, c) && G('hexDistance')(cap.r, cap.c, r, c) >= 2);
+  S.cities.push({ id: S.nextId++, owner: pi, r: platz[0], c: platz[1], pop: 3, cap: false, grown: 0, born: 0, nm: G('nextCityName')(S, pi) });
+  cap.pop = 9;                               // Wissenschaft genug, dass die Gentechnik Nahrung bringt
+  p.power = 4;                               // die Burg verteidigt mit der Macht des Reichs
+  const ergebnis = {};
+  mitAnimation(100000, () => {
+    for (const k of alle) {
+      const [A, B] = forschDanach(S, pi, k);
+      G('forschZeigen')(pi, k, A, B);
+      if ($('fpop').hidden || !$('fpop').querySelector('.fpop-buehne').children.length) throw new Error(k + ': leer');
+      ergebnis[k] = { texte: popTexte(), A, B };
+      G('forschSchliessen')(true);
+    }
+  });
+  const hat = (k, ...soll) => { const t = ergebnis[k].texte; const fehlt = soll.filter(x => !t.includes(x)); if (fehlt.length) throw new Error(`${k}: ${fehlt.join(', ')} fehlt in ${t.join(' | ')}`); };
+  // Verteidigung: die gewöhnliche Stadt, Zuwachs genau wie der Text – +5, die Macht, 3 je Bevölkerung
+  const neu = S.cities[S.cities.length - 1];
+  for (const k of ['stadtmauern', 'burgenbau', 'maschinengewehr']) {
+    const { A, B } = ergebnis[k];
+    const d = G('defenseValue')(B, B.cities.find(c => c.id === neu.id)) - G('defenseValue')(A, A.cities.find(c => c.id === neu.id));
+    hat(k, '+' + d);
+  }
+  hat('stadtmauern', '+5'); hat('maschinengewehr', '+9');
+  hat('burgenbau', '+' + G('powerOf')(S, pi));
+  // Wissenschaftliche Methode: alle fünf Rabatte, Gentechnik: die Nahrung, die sie bringt
+  hat('wiss_methode', '−2', '−3', '−4', '−5', '−10');
+  const gen = gewinnVon(S, pi, ergebnis.gentechnik.A, ergebnis.gentechnik.B);
+  if (gen[1] <= 0) throw new Error('Gentechnik bringt hier keine Nahrung: ' + gen.join('/'));
+  hat('gentechnik', '4 : 1', '+' + gen[1]);
+  hat('stahl', '5🪙', '4🪙'); hat('panzer', '5🪙', '3🪙');
+  hat('eisenverarbeitung', '½', '⅓'); hat('gewehre', '½', '¼');
+  hat('rittertum', '−2', '−1'); hat('militaergericht', '−2', '±0');
+  hat('computertechnik', '2 : 1', '1 : 1'); hat('alchemie', '1 : 1');
+  const oA = G('victoryOption')(S, p), oB = G('victoryOption')(ergebnis.theologie.B, ergebnis.theologie.B.players[pi]);
+  hat('theologie', oA.label, oB.label);
+  hat('rad', '+' + G('TRADE_ROAD_BONUS')); hat('eisenbahn', '+' + G('TRADE_RAIL_BONUS'));
+  hat('sklaverei', '−1', '+' + G('SLAVERY_COINS') + '🪙');
+  console.log(`       ${alle.length} Technologien · Stadtmauern +5, Burgenbau +${G('powerOf')(S, pi)}, Maschinengewehr +9 (gewöhnliche Stadt, 3 Bevölkerung) · Methode −2…−10 · Gentechnik +${gen[1]}🌾`);
+});
+step('v116: im Nachspiel von KI und Bots wartet die Szene auf das Popup; ein Tipp überspringt; nicht auf dem Analysebrett', () => {
+  const S = griechenSpiel('basis'), pi = S.cur;
+  const bot = S.players.findIndex((q, i) => i !== pi && !q.dead), q = S.players[bot];
+  const box = $('fpop');
+  let txt = '';
+  mitAnimation(100000, () => {
+    q.res.sci = 50;
+    const rec = G('animAufnahme')(S, () => { G('doResearch')(S, bot, 'taktik'); });
+    const sz = G('animSzenen')(rec, bot);
+    if (G('forschSzene')(sz[0]) !== 2000) throw new Error('Langsam: nicht 2 s');
+    G('prefs').anim = 'schnell';
+    if (G('forschSzene')(sz[0]) !== 1200) throw new Error('Schnell: nicht 1,2 s');
+    G('forschSchliessen')(true);
+    G('prefs').anim = 'langsam';
+    let weiter = false;
+    G('playAnim')(sz, () => { weiter = true; });
+    if (box.hidden || box.dataset.forschung !== 'taktik') throw new Error('kein Popup in der Szene');
+    G('forschLauf').seit -= 1000;
+    box.onclick();
+    if (G('ui').anim || !box.hidden || !weiter) throw new Error('Tipp überspringt nicht: ' + !!G('ui').anim + '/' + box.hidden + '/' + weiter);
+    txt = `Szene ${S.players[bot].civ} „Taktik“ · Langsam 2 s, Schnell 1,2 s · Tipp überspringt`;
+    // Analysebrett: kein Popup
+    SET('AN', {});
+    try {
+      if (G('forschAn')()) throw new Error('auf dem Analysebrett an');
+    } finally { SET('AN', null); }
+    // Reduzierte Bewegung: gleich der Stand danach
+    const mm = window.matchMedia;
+    window.matchMedia = () => ({ matches: true });
+    try {
+      SET('FORSCH_ART', 'balken');
+      const k = Object.keys(G('YIELD_TECHS')).find(t => !S.players[pi].techs[t]);
+      const [A, B] = forschDanach(S, pi, k);
+      G('forschZeigen')(pi, k, A, B);
+      const b = G('incomeBreakdown')(B, pi).total;
+      const zahlen = [...box.querySelectorAll('.fb-n')].map(e => e.textContent);
+      if (!box.classList.contains('still') || zahlen.join() !== b.map(n => G('forschZahl')(n)).join()) throw new Error('reduziert: ' + zahlen.join());
+      G('forschSchliessen')(true);
+    } finally { window.matchMedia = mm; SET('FORSCH_ART', null); }
+  });
+  console.log('       ' + txt + ' · Analysebrett aus · reduzierte Bewegung: gleich das Ende');
 });
 
 step('kein abgefangener Fehler im Zugablauf', () => {
