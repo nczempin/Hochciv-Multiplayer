@@ -60,6 +60,21 @@ for (const [label, input, want] of [
         'Neues Spiel — NeuraBot, DonTheBot · 18 Dreiecke',
         'New game — NeuraBot, DonTheBot · 18 triangles',
     ],
+    [
+        'custom map containing Plättchenkarte is preserved',
+        'Neues Spiel — 1 gegen 1: NeuraBot, DonTheBot · Meine Plättchenkarte',
+        'New game — 1 vs 1: NeuraBot, DonTheBot · Meine Plättchenkarte',
+    ],
+    [
+        'custom map containing Plättchenkarte (8 Dreiecke) is preserved',
+        'Neues Spiel — 1 gegen 1: NeuraBot, DonTheBot · Meine Plättchenkarte (8 Dreiecke)',
+        'New game — 1 vs 1: NeuraBot, DonTheBot · Meine Plättchenkarte (8 Dreiecke)',
+    ],
+    [
+        'custom map containing triangle count is preserved',
+        'Neues Spiel — Griechenland, England · Arena 8 Dreiecke · Ereignisse (leicht)',
+        'New game — Greece, England · Arena 8 Dreiecke · events (easy)',
+    ],
 ]) {
     const got = en.LOGTEXT.text({ m: input });
     ok(got === want, label, got);
