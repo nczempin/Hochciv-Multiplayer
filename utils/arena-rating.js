@@ -192,6 +192,28 @@ function computeBradleyTerry(matches = [], options = {}) {
         return { ratings, iterations: 0, converged: true, anchoredTo: null };
     }
 
+    // Partition into connected components so each component's strengths are
+    // centered to zero mean after every sweep (exact ridge optimum condition).
+    const visited = new Set();
+    const components = [];
+    for (const startId of ids) {
+        if (visited.has(startId)) continue;
+        const comp = [];
+        const stack = [startId];
+        visited.add(startId);
+        while (stack.length) {
+            const cur = stack.pop();
+            comp.push(cur);
+            for (const edge of adj.get(cur)) {
+                if (!visited.has(edge.opponent)) {
+                    visited.add(edge.opponent);
+                    stack.push(edge.opponent);
+                }
+            }
+        }
+        components.push(comp);
+    }
+
     const theta = new Map(ids.map(id => [id, 0]));
     let converged = false;
     let iterations = 0;
@@ -221,6 +243,17 @@ function computeBradleyTerry(matches = [], options = {}) {
             theta.set(id, tI + step);
             const absStep = Math.abs(step);
             if (absStep > maxDelta) maxDelta = absStep;
+        }
+
+        for (const comp of components) {
+            let sum = 0;
+            for (const id of comp) sum += theta.get(id);
+            const mean = sum / comp.length;
+            if (mean !== 0) {
+                for (const id of comp) theta.set(id, theta.get(id) - mean);
+                const absMean = Math.abs(mean);
+                if (absMean > maxDelta) maxDelta = absMean;
+            }
         }
 
         if (maxDelta < tolerance) {

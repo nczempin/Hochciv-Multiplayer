@@ -41,7 +41,8 @@ let timer;
 let timerMs;
 let running = false;
 let lastCheckAt = null;
-let reportCache = null;                     // { at, editions, byVersion: Map(version → Promise of the report) }
+let reportCache = null;                     // { at, editions, byVersion: Map(version → Promise), ratingsByKey: Map(key → Promise) }
+let reportCacheInit = null;                 // in-flight promise initializing reportCache
 
 function seen(bot) {
     if (bot.arenaLadderOptIn) presence.set(bot.id, Date.now());
@@ -77,15 +78,24 @@ async function configure(body, by) {
 
 const ofVersion = rules => sequelize.where(sequelize.literal("data->>'engine'"), rules);
 
-/** The booked ladder games of one game version, oldest first: who played whom (selectMatchups) and rating inputs. */
-async function bookedGames(rules, includeSeats = false) {
-    const attributes = ['status', 'participantIds',
-        [sequelize.literal("jsonb_build_object('gameId', data->'result'->'gameId', 'winners', data->'result'->'winners')"), 'result']];
-    if (includeSeats) attributes.push([sequelize.literal("data->'seats'"), 'seats']);
+/** The booked ladder games of one game version, oldest first: who played whom (selectMatchups). */
+async function bookedGames(rules) {
     return AsyncGame.findAll({
         where: { arenaLadder: true, status: 'finished', [Op.and]: [ofVersion(rules),
             sequelize.literal("data->'result'->>'gameId' IS NOT NULL")] },
-        attributes,
+        attributes: ['status', 'participantIds',
+            [sequelize.literal("jsonb_build_object('gameId', data->'result'->'gameId', 'winners', data->'result'->'winners')"), 'result']],
+        order: [['createdAt', 'ASC'], ['id', 'ASC']], raw: true,
+    });
+}
+
+/** All ladder games of one game version (including unfinished ones so active bots appear in ratings). */
+async function ratingGames(rules) {
+    return AsyncGame.findAll({
+        where: { arenaLadder: true, [Op.and]: [ofVersion(rules)] },
+        attributes: ['status',
+            [sequelize.literal("jsonb_build_object('gameId', data->'result'->'gameId', 'winners', data->'result'->'winners')"), 'result'],
+            [sequelize.literal("data->'seats'"), 'seats']],
         order: [['createdAt', 'ASC'], ['id', 'ASC']], raw: true,
     });
 }
@@ -279,6 +289,7 @@ async function book(g, winners, transaction) {
 /** The standings or the ladder games changed: the next report is read again. */
 function changed() {
     reportCache = null;
+    reportCacheInit = null;
 }
 
 const newestFirst = (a, b) => Number(b.slice(1)) - Number(a.slice(1));
@@ -296,14 +307,33 @@ async function buildReport(rules) {
     return { standings: rank(rows), games: games.map(publicGame) };
 }
 
+async function ensureReportCache() {
+    if (reportCache && Date.now() - reportCache.at <= REPORT_CACHE_MS) return reportCache;
+    if (!reportCacheInit) {
+        const init = (async () => {
+            const at = Date.now();
+            const rows = await sequelize.query('SELECT DISTINCT version FROM arena_standings', { type: sequelize.QueryTypes.SELECT });
+            const created = {
+                at,
+                editions: [...new Set([version(), ...rows.map(r => r.version)])].sort(newestFirst),
+                byVersion: new Map(),
+                ratingsByKey: new Map(),
+            };
+            if (reportCacheInit === init) {
+                reportCache = created;
+                reportCacheInit = null;
+            }
+            return created;
+        })();
+        init.catch(() => { if (reportCacheInit === init) reportCacheInit = null; });
+        reportCacheInit = init;
+    }
+    return reportCacheInit;
+}
+
 /** Standings and the latest games of a game version (the current one unless another has ladder games). */
 async function report(requestedVersion) {
-    if (!reportCache || Date.now() - reportCache.at > REPORT_CACHE_MS) {
-        const at = Date.now();
-        const rows = await sequelize.query('SELECT DISTINCT version FROM arena_standings', { type: sequelize.QueryTypes.SELECT });
-        reportCache = { at, editions: [...new Set([version(), ...rows.map(r => r.version)])].sort(newestFirst), byVersion: new Map() };
-    }
-    const cache = reportCache;
+    const cache = await ensureReportCache();
     const rules = cache.editions.includes(requestedVersion) ? requestedVersion : version();
     if (!cache.byVersion.has(rules)) {
         const built = buildReport(rules);
@@ -314,19 +344,10 @@ async function report(requestedVersion) {
     return { version: rules, editions: cache.editions, standings, games };
 }
 
-/** Dedicated Bradley-Terry arena ratings report for a game version (separate from User.mmr). */
-async function ratingsReport(requestedVersion, options = {}) {
-    if (!reportCache || Date.now() - reportCache.at > REPORT_CACHE_MS) {
-        const at = Date.now();
-        const rows = await sequelize.query('SELECT DISTINCT version FROM arena_standings', { type: sequelize.QueryTypes.SELECT });
-        reportCache = { at, editions: [...new Set([version(), ...rows.map(r => r.version)])].sort(newestFirst), byVersion: new Map() };
-    }
-    const rules = reportCache.editions.includes(requestedVersion) ? requestedVersion : version();
-    const games = await bookedGames(rules, true);
+async function buildRatingsReport(rules, options) {
+    const games = await ratingGames(rules);
     const rated = rateArenaGames(games, options);
     return {
-        version: rules,
-        editions: reportCache.editions,
         anchorId: options.anchorId ?? DEFAULT_ANCHOR_ID,
         anchorRating: options.anchorRating ?? DEFAULT_ANCHOR_RATING,
         anchoredTo: rated.anchoredTo,
@@ -334,6 +355,27 @@ async function ratingsReport(requestedVersion, options = {}) {
         iterations: rated.iterations,
         standings: rated.standings,
     };
+}
+
+/** Dedicated Bradley-Terry arena ratings report for a game version (separate from User.mmr). */
+async function ratingsReport(requestedVersion, options = {}) {
+    const cache = await ensureReportCache();
+    const rules = cache.editions.includes(requestedVersion) ? requestedVersion : version();
+    const cacheKey = JSON.stringify([
+        rules,
+        options.anchorId ?? DEFAULT_ANCHOR_ID,
+        options.anchorRating ?? DEFAULT_ANCHOR_RATING,
+        options.ridge ?? null,
+        options.maxIterations ?? null,
+        options.tolerance ?? null,
+    ]);
+    if (!cache.ratingsByKey.has(cacheKey)) {
+        const built = buildRatingsReport(rules, options);
+        cache.ratingsByKey.set(cacheKey, built);
+        built.catch(() => { if (cache.ratingsByKey.get(cacheKey) === built) cache.ratingsByKey.delete(cacheKey); });
+    }
+    const rated = await cache.ratingsByKey.get(cacheKey);
+    return { version: rules, editions: cache.editions, ...rated };
 }
 
 module.exports = { settings, configure, status, seen, start, tick, report, ratingsReport, enter, book, changed, selectMatchups, standingsOf, ratingsOf };

@@ -182,5 +182,110 @@ const seat = (userId, name, replaced = false) => ({ userId, name: name || userId
         'ladder.ratingsOf returns full anchored rating report');
 }
 
-console.log(failed ? `\n${failed} check(s) failed` : '\nall passed');
-process.exit(failed ? 1 : 0);
+// ── 8. Disconnected strongly-coupled component converges symmetrically ───────
+{
+    const mkDisconnected = (id1, id2) => {
+        const matches = [];
+        for (let i = 0; i < 600; i++) matches.push({ a: id1, b: id2, scoreA: 1 });
+        for (let i = 0; i < 400; i++) matches.push({ a: id1, b: id2, scoreA: 0 });
+        matches.push({ a: DEFAULT_ANCHOR_ID, b: 'even-opp', scoreA: 0.5 });
+        return matches;
+    };
+    const rFwd = computeBradleyTerry(mkDisconnected('a', 'b'));
+    const rRev = computeBradleyTerry(mkDisconnected('z', 'y'));
+    ok(rFwd.converged && rRev.converged,
+        'disconnected 1000-game component converges within default iterations',
+        `fwd=${rFwd.iterations}, rev=${rRev.iterations}`);
+    ok(rFwd.ratings.get('a') === 1035 && rFwd.ratings.get('b') === 965,
+        'disconnected 60/40 pair converges to exact ridge optimum (1035/965)',
+        `got ${rFwd.ratings.get('a')}/${rFwd.ratings.get('b')}`);
+    ok(rFwd.ratings.get('a') === rRev.ratings.get('z') && rFwd.ratings.get('b') === rRev.ratings.get('y'),
+        'disconnected component ratings are invariant to ID ordering',
+        `fwd=${rFwd.ratings.get('a')}/${rFwd.ratings.get('b')}, rev=${rRev.ratings.get('z')}/${rRev.ratings.get('y')}`);
+}
+
+// ── 9. ladder.ratingsReport: unfinished games, cache, coalesce, snapshot ─────
+async function testRatingsReport() {
+    const { AsyncGame, sequelize } = require('../../models');
+    const origFindAll = AsyncGame.findAll;
+    const origQuery = sequelize.query;
+    const origWhere = sequelize.where;
+    const origLiteral = sequelize.literal;
+
+    let findAllCalls = 0;
+    let queryCalls = 0;
+    let resolvePending = null;
+    let findAllGate = null;
+
+    const sampleGames = [
+        mkGame('r1', [seat('a', 'Alpha'), seat('ki:schwer', 'KI Schwer')], ['Alpha']),
+        mkGame('r2', [seat('b', 'Beta'), seat('a', 'Alpha')], [], { status: 'playing', result: null }),
+    ];
+
+    sequelize.query = async () => {
+        queryCalls++;
+        return [{ version: 'v1' }];
+    };
+    sequelize.where = (...args) => args;
+    sequelize.literal = s => s;
+    AsyncGame.findAll = async (opts) => {
+        findAllCalls++;
+        if (findAllGate) await findAllGate;
+        // Verify ratings query does NOT filter out unfinished games
+        ok(!('status' in (opts.where || {})), 'ratingsReport queries all ladder games including unfinished');
+        return sampleGames;
+    };
+
+    try {
+        ladder.changed();
+        // Coalescing concurrent requests + invalidation during await (Thread 4)
+        findAllGate = new Promise(resolve => { resolvePending = resolve; });
+        const p1 = ladder.ratingsReport('v1');
+        const p2 = ladder.ratingsReport('v1');
+        // Wait a microtask so ensureReportCache resolves and AsyncGame.findAll is pending
+        await new Promise(r => setImmediate(r));
+        ladder.changed(); // simulates game entered/booked mid-flight
+        resolvePending();
+        const [rep1, rep2] = await Promise.all([p1, p2]);
+        ok(findAllCalls === 1, 'concurrent ratingsReport calls coalesce to one DB load', `calls=${findAllCalls}`);
+        ok(Array.isArray(rep1.editions) && rep1.editions.includes('v1') && rep2.version === 'v1',
+            'ratingsReport survives changed() during await without throwing');
+        const beta = rep1.standings.find(r => r.id === 'b');
+        ok(beta && beta.games === 0 && beta.rating === null && beta.score === null,
+            'running-game-only bot is listed with zero games and null rating/score');
+
+        // Re-populate cache after changed() above, then verify cache hit
+        findAllGate = null;
+        await ladder.ratingsReport('v1');
+        const callsAfterFill = findAllCalls;
+        await ladder.ratingsReport('v1');
+        ok(findAllCalls === callsAfterFill, 'repeated ratingsReport call hits cache',
+            `calls=${findAllCalls}, expected=${callsAfterFill}`);
+
+        // Distinct options use distinct cache key
+        await ladder.ratingsReport('v1', { anchorRating: 1500 });
+        ok(findAllCalls === callsAfterFill + 1, 'different rating options miss cache',
+            `calls=${findAllCalls}, expected=${callsAfterFill + 1}`);
+
+        // changed() invalidates cached ratings
+        ladder.changed();
+        await ladder.ratingsReport('v1');
+        ok(findAllCalls === callsAfterFill + 2 && queryCalls >= 2,
+            'changed() invalidates cached ratings report');
+    } finally {
+        AsyncGame.findAll = origFindAll;
+        sequelize.query = origQuery;
+        sequelize.where = origWhere;
+        sequelize.literal = origLiteral;
+        ladder.changed();
+    }
+}
+
+(async () => {
+    await testRatingsReport();
+    console.log(failed ? `\n${failed} check(s) failed` : '\nall passed');
+    process.exit(failed ? 1 : 0);
+})().catch(err => {
+    console.error(err);
+    process.exit(1);
+});
