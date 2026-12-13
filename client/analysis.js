@@ -23,9 +23,22 @@
     /** Basic structural validation for a Hochciv game state (`S`). */
     function isValidState(state) {
         if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
-        if (!Array.isArray(state.players)) return false;
-        if (state.round !== undefined && typeof state.round !== 'number') return false;
-        if (state.cur !== undefined && typeof state.cur !== 'number') return false;
+        if (!Array.isArray(state.players) || state.players.length === 0) return false;
+        if (!state.players.every(p => p && typeof p === 'object' && !Array.isArray(p))) return false;
+        if (!Number.isInteger(state.cur) || state.cur < 0 || state.cur >= state.players.length) return false;
+        if (state.round !== undefined && (!Number.isInteger(state.round) || state.round < 0)) return false;
+        return true;
+    }
+
+    /** Stricter check ensuring a state has the fields required by the game renderer (`redraw()`). */
+    function isRenderableState(state) {
+        if (!isValidState(state)) return false;
+        if (!Number.isInteger(state.round) || state.round < 0) return false;
+        if (!state.map || typeof state.map !== 'object' || Array.isArray(state.map)) return false;
+        if (!Array.isArray(state.armies)) return false;
+        if (!Array.isArray(state.cities)) return false;
+        const curPlayer = state.players[state.cur];
+        if (!curPlayer || typeof curPlayer.civ !== 'string' || !curPlayer.civ) return false;
         return true;
     }
 
@@ -199,7 +212,19 @@
                 baseState = sourceFrames[sourceIndex];
             }
 
-            const id = fo.id || ('branch-' + nextBranchNum++);
+            let id;
+            if (fo.id !== undefined && fo.id !== null && fo.id !== '') {
+                if (findBranch(fo.id)) {
+                    const err = new Error(`Branch ID already exists: ${fo.id}`);
+                    err.code = 'duplicate_branch_id';
+                    throw err;
+                }
+                id = fo.id;
+            } else {
+                do {
+                    id = 'branch-' + nextBranchNum++;
+                } while (findBranch(id));
+            }
             const branch = {
                 id,
                 baseIndex,
@@ -385,6 +410,7 @@
         function exportPosition(exportOpts) {
             const eo = exportOpts || {};
             const b = mode === 'analysis' ? activeBranch() : null;
+            const state = eo.state !== undefined ? cloneState(eo.state) : getCurrentState();
             return {
                 v: 1,
                 origin: 'analysis',
@@ -393,7 +419,7 @@
                 branchId: b ? b.id : null,
                 step: b ? b.cursor : 0,
                 label: eo.label || (b && b.label) || null,
-                state: getCurrentState(),
+                state,
             };
         }
 
@@ -421,6 +447,7 @@
     const AnalysisBoard = {
         cloneState,
         isValidState,
+        isRenderableState,
         parseSpielstand,
         createSession,
     };
