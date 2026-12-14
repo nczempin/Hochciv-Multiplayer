@@ -15,7 +15,10 @@ const { isBotSeat, stateNames } = require('./players');
 async function processGameOverMmr(session, io, isRanked = false) {
     const sessionId = session.id;
     try {
-        if (!engine.getEngine().victoryScore) return console.error('victoryScore function not exposed from engine');
+        if (!engine.getEngine().victoryScore) {
+            session.resultState = 'failed';
+            return console.error('victoryScore function not exposed from engine');
+        }
 
         // Compile participant data
         const playersData = [];
@@ -61,11 +64,13 @@ async function processGameOverMmr(session, io, isRanked = false) {
         const resigned = playersData.filter(x => x.resigned && x.replacedUserId);
         if (isRanked) resigned.forEach(p => { p.penalty = -Resign.MMR_PENALTY; });
         const version = engine.getEngine().APP_VERSION || 'Unknown';
+        const arenaGameId = session.gameConfig && session.gameConfig.arenaGameId;
         const game = await Rating.book({
             players: playersData,
             ranked: isRanked,
             penalty: { userIds: resigned.map(p => p.replacedUserId), mmr: Resign.MMR_PENALTY },
             record: players => ({
+                ...(arenaGameId ? { id: arenaGameId } : {}),
                 version,
                 durationRounds: session.state.round,
                 winnerUsername: players.find(p => p.isWinner)?.dbUsername || null,
@@ -73,6 +78,7 @@ async function processGameOverMmr(session, io, isRanked = false) {
                 stats: Stats.publicStats(session.stats),
             }),
         });
+        session.resultState = 'booked';
 
         // The replay (utils/replay.js) – then the end screen can offer it
         let replay = false;
@@ -90,6 +96,7 @@ async function processGameOverMmr(session, io, isRanked = false) {
         console.log(`[Stats] Successfully processed game ${sessionId}. Ranked: ${isRanked}. History saved.`);
 
     } catch (err) {
+        session.resultState = 'failed';
         console.error('[Stats] Failed to process game over logic:', err);
     }
 }

@@ -24,6 +24,7 @@ function checkGameOver(io, session) {
     io.to(session.id).emit('game:stats', { stats: Stats.publicStats(session.stats) });
     // Always record history, calculate MMR only if ranked
     const isRanked = session.gameConfig && session.gameConfig.ranked === true;
+    session.resultState = 'pending';
     processGameOverMmr(session, io, isRanked);
 }
 
