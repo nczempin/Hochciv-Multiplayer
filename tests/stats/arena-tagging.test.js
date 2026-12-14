@@ -33,7 +33,7 @@ const stubModules = {
     express: {
         Router: () => ({ get: () => {} }),
     },
-    '../utils/rateLimit': () => (_req, _res, next) => next && next(),
+    '../utils/rateLimit': { perMinute: () => (_req, _res, next) => next && next() },
 };
 
 const origLoad = Module._load;
