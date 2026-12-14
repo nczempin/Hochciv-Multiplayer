@@ -33,6 +33,7 @@ const ERRORS_JS = '<script src="/client/errors.js"></script>';
 const I18N = '<script src="/client/i18n.js"></script>';
 // The game log in the player's language (after client/i18n.js, before mp.js, which uses it)
 const LOGTEXT_JS = '<script src="/client/logtext.js"></script>';
+const MMR_CHART = '<script src="/client/mmr-chart.js"></script>';
 const PROFILE = '<script src="/client/profile.js"></script>';
 const MP = '<script src="js/mp.js"></script>';
 // The other parts of the multiplayer client, right after mp.js in this order (CQ-16)
@@ -119,7 +120,7 @@ function patch(html, dir) {
     if (!html.includes(MOBILE_CSS)) html = html.replace('</head>', MOBILE_CSS + '\n</head>');
     // The order the scripts load in. A missing tag goes right after the nearest one before it on
     // the page (or before the nearest one after it), so a partly patched page keeps this order.
-    const ORDER = [SOCKET_IO, UTIL, ERRORS_JS, I18N, LOGTEXT_JS, PROFILE, CONSTANTS, MP, MP_LOBBY, MP_GAME, MP_ASYNC, MP_UI, ALERTS, FRIENDS, RANKING, CHALLENGE, SCENARIO_EDIT, SCENARIO, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
+    const ORDER = [SOCKET_IO, UTIL, ERRORS_JS, I18N, LOGTEXT_JS, MMR_CHART, PROFILE, CONSTANTS, MP, MP_LOBBY, MP_GAME, MP_ASYNC, MP_UI, ALERTS, FRIENDS, RANKING, CHALLENGE, SCENARIO_EDIT, SCENARIO, VICTORY, PRESETS, PAUSE, SOLO, SCENES, CHAT, CONSENT, STATS, ENDSCREEN, REPORT, GAMESTATS, REPLAY, MATCH, ACTIVITY, MAPS_JS, MOBILE_JS, FX];
     ORDER.forEach((tag, i) => {
         if (html.includes(tag)) return;
         const prev = ORDER.slice(0, i).reverse().find(t => html.includes(t));

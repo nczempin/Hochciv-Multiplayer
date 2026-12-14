@@ -75,6 +75,7 @@
                   <button type="button" class="mph-tab ${d.type === 'human' ? 'on' : ''}" onclick="RANKING.open(undefined, 'human')">${T('Spieler')}</button>
                   <button type="button" class="mph-tab ${d.type === 'bot' ? 'on' : ''}" onclick="RANKING.open(undefined, 'bot')">🤖 ${T('Bots')}</button>
                   ${MP.ladderPlacement === 'main-menu' ? '' : `<button type="button" class="mph-tab" onclick="RANKING.openLadder()">${T('Arena')}</button>`}
+                  ${window.MMR_CHART ? `<button type="button" class="mph-tab" onclick="RANKING.openMmrOverlay()">📈 ${T('MMR-Verlauf')}</button>` : ''}
                 </div>
               </div>
               <p class="sub">${esc(info)} ${esc(T('Eine Stufe gibt es ab %s gewerteten Spielen in der Saison.', d.placementGames))}</p>
@@ -84,6 +85,14 @@
                 <tbody>${d.list.map(r => this.row(r, r.id === me)).join('')}
                 ${d.me ? `<tr class="rk-gap"><td colspan="6">…</td></tr>${this.row(d.me, true)}` : ''}</tbody></table></div>`
                 : `<p class="sub mph-empty">${T('In dieser Saison hat noch niemand gewertet gespielt.')}</p>`}`;
+        },
+
+        openMmrOverlay: function () {
+            if (!window.MMR_CHART) return;
+            modal(T('MMR-Verlauf'), `<div id="rk-mmr-box"></div>`);
+            const ov = $('overlay');
+            if (ov) ov.classList.add('wide');
+            MMR_CHART.renderOverlay($('rk-mmr-box'), { group: 'bots' });
         },
 
         openLadder: async function (version) {

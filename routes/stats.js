@@ -15,6 +15,7 @@
 const express = require('express');
 const rateLimitLib = require('../utils/rateLimit');
 const GameStats = require('../utils/gamestats');
+const MmrHistory = require('../utils/mmr-history');
 const { fail } = require('../utils/errors');
 
 const router = express.Router();
@@ -44,6 +45,18 @@ router.get('/player/:userId', limit, async (req, res) => {
     if (!UUID_RE.test(userId)) return res.status(404).json(fail('player_not_found'));
     res.set('Cache-Control', 'private, max-age=60');
     res.json(await GameStats.overall(Object.assign(query(req.query), { user: userId }), false));
+});
+
+router.get('/mmr-history', limit, async (req, res) => {
+    const rawList = req.query.users ? String(req.query.users).split(',') : (req.query.user ? [String(req.query.user)] : []);
+    const userIds = [...new Set(rawList.map(s => s.trim()).filter(s => UUID_RE.test(s)))].slice(0, 20);
+    const group = req.query.group === 'bots' ? 'bots' : null;
+    if (!userIds.length && !group) return res.status(400).json(fail('invalid_value'));
+    const from = MmrHistory.parseDateBound(req.query.from, false);
+    const to = MmrHistory.parseDateBound(req.query.to, true);
+    const includeArenaWindows = req.query.arenaWindows === '1' || req.query.arenaWindows === 'true';
+    res.set('Cache-Control', 'private, max-age=60');
+    res.json(await MmrHistory.fetchMmrHistory({ userIds, group, from, to, includeArenaWindows }));
 });
 
 module.exports = router;
