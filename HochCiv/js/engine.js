@@ -514,6 +514,22 @@ function newGame(cfg) {
   if (S.wo) initWonderPools(S, cfg.wpool);
   S.startIdx = startIdx;      // Rundenwechsel und Ereignis hängen am Startspieler
   S.cur = startIdx;
+  // Startübersicht vor Zug 1: Fraktion (mit Fähigkeit), Startmacht und Anfangseinkommen
+  S.players.forEach((p, i) => {
+    const civ = civOf(p).n;
+    const baseCiv = (CIV_BY_KEY[p.civ] || BARB_CIV).n;
+    const showFaction = !p.roman && p.name && p.name !== baseCiv;
+    const abils = abilInfos(p).map(a => a.n).join(', ');
+    const meta = [showFaction ? baseCiv : '', abils].filter(Boolean).join(', ');
+    const inc = income(S, i);
+    if (meta) {
+      log(S, 'info', T('Start %s%s (%s): Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
+        civ, kindTag(p), meta, p.power, inc.sci, inc.food, inc.coins));
+    } else {
+      log(S, 'info', T('Start %s%s: Macht %s, Einkommen %s Wissenschaft, %s Nahrung, %s Münzen.',
+        civ, kindTag(p), p.power, inc.sci, inc.food, inc.coins));
+    }
+  });
   startRound(S);          // Ereignis der ersten Runde
   beginTurn(S);
   return S;
@@ -1359,7 +1375,7 @@ function beginTurn(S) {
       (canFeed(p) ? T(' – die Bevölkerung kann aus Wissenschaft/Münzen versorgt werden.')
         : T(' – Nahrung bleibt bei 0.')));
   if (p.kind !== 'bot')
-    log(S, 'info', T('Einkommen: %s Wissenschaft, %s Nahrung, %s Münzen.', p.res.sci, p.res.food, p.res.coins));
+    log(S, 'info', T('Einkommen: %s Wissenschaft, %s Nahrung, %s Münzen, %s Macht.', p.res.sci, p.res.food, p.res.coins, powerOf(S, S.cur)));
   // Startausgleich (v85): im allerersten Zug Münzen je nach Platz in der Zugfolge
   const ausgleich = startBonus(S, S.cur);
   if (ausgleich) {
