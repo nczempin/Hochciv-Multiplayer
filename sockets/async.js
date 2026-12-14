@@ -16,8 +16,10 @@ module.exports = function registerAsyncHandlers(io) {
          * Handler wrapper: login required, payload is always an object, ack is always a
          * function and errors (sync or async) never reach the process.
          */
-        const on = (event, handler) => socket.on(event, (data, ack) => {
-            const reply = typeof ack === 'function' ? ack : () => { };
+        const on = (event, handler, includeReceivedAt = false) => socket.on(event, (data, ack) => {
+            const receivedAt = includeReceivedAt ? Date.now() : undefined;
+            const rawReply = typeof ack === 'function' ? ack : () => { };
+            const reply = includeReceivedAt ? (r) => rawReply({ ...(r || { ok: true }), receivedAt }) : rawReply;
             if (!user()) return reply(fail('please_log_in'));
             const payload = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
             if (payload.id !== undefined && typeof payload.id !== 'string') return reply(fail('invalid_game'));
@@ -46,7 +48,7 @@ module.exports = function registerAsyncHandlers(io) {
             if (typeof ack === 'function') ack({ ok: true });
         });
 
-        on('async:action', data => service.action(user(), data.id, data.type, data.params));
+        on('async:action', data => service.action(user(), data.id, data.type, data.params), true);
         on('async:place', data => service.place(user(), data.id, data.o, data.cell));
         on('async:draft', data => service.draftPick(user(), data.id, data.abilityId));
         on('async:civdraft', data => service.civDraftPick(user(), data.id, data.pick, data.ability));
