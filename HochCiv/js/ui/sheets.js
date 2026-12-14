@@ -340,6 +340,6 @@ function logHtml(entries) {
   return out.join('');
 }
 function logModal() {
-  modal('Protokoll', logHtml(S.log.slice(-260)));
+  modal(T('Protokoll'), logHtml(S.log.slice(-260)));
   const b = $('ov-body'); b.scrollTop = b.scrollHeight;
 }
