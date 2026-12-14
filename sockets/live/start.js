@@ -3,6 +3,7 @@
  * Marathon draft (sockets/game.js, CQ-09).
  */
 const sessions = require('../../sessions');
+const { randomSeed, publicGameConfig } = sessions;
 const engine = require('../../engine-adapter');
 const { isTileMap, rankedError } = require('../../game-core/ranked');
 const { autoPlaceSeat } = require('../../game-core/placement');
@@ -238,14 +239,15 @@ function launch(io, session, { freeCivs, isPlaettchen, isMarathon }) {
 
     try {
         if (isPlaettchen) {
-            const seed = Number.isInteger(session.gameConfig.seed) ? session.gameConfig.seed : Math.floor(Math.random() * 2 ** 31);
+            const seed = Number.isInteger(session.gameConfig.seed) && session.gameConfig.seed > 0
+                ? session.gameConfig.seed : randomSeed();
             const plan = engineApi.tilePlan(session.players.map(p => p.civ), seed,
                 // experimental tile mode: v107 reads `shape` (14 triangles, four empires), older engines `hex`
                 session.gameConfig.hexTiles ? { hex: true, shape: 'tri14' } : {});
             if (!plan) return fail('no_tile_map');
 
-            // v66+: starting techs and wonder pools are rolled before placement
-            // (the clients roll the same thing locally from the same seed).
+            // v66+: starting techs and wonder pools are rolled before placement and sent in `setup`
+            // so clients do not need the placement seed. finishPlacement() draws a fresh live game seed.
             session.gameConfig.seed = seed;
             session.gameConfig.setup = engine.rollSetup(session, seed);
 
@@ -275,17 +277,7 @@ function launch(io, session, { freeCivs, isPlaettchen, isMarathon }) {
                 deadline: Date.now() + ms,
             };
 
-            const { setup: _setup, ...publicCfg } = session.gameConfig;
-            io.to(session.id).emit('placement:start', {
-                // the game rebuilds the plan from cfg: v107+ reads tileShape (14 triangles), older games hexTiles
-                cfg: { ...publicCfg, tileShape: session.gameConfig.hexTiles ? 'tri14' : null,
-                    // turn positions (F34): the placement's world view shows the turn order by seat
-                    seatOrder: CivDraft.modesOf(session.gameConfig).turnOrder !== 'classic' },
-                seed,
-                queue: humanSeats,
-                at: 0,
-                plan
-            });
+            emitPlacementStart(io, session);
             return null;
         }
 
@@ -402,11 +394,37 @@ function finishDraft(io, session) {
 
 // ── Start tiles: the end of placing ───────────────────────────────────────────
 
-/** Everyone has a start tile: the map is made and the game begins. */
+function placementPayloadFor(session, lobbyIndex) {
+    const st = session.placementState;
+    const plan = JSON.parse(JSON.stringify(st.plan));
+    plan.seats.forEach(ps => {
+        if (ps.idx !== lobbyIndex) { ps.o = null; ps.cell = null; }
+    });
+    return {
+        // v107+ reads tileShape (14 triangles), older games hexTiles
+        cfg: { ...publicGameConfig(session.gameConfig), tileShape: session.gameConfig.hexTiles ? 'tri14' : null,
+            // turn positions (F34): the placement's world view shows the turn order by seat
+            seatOrder: CivDraft.modesOf(session.gameConfig).turnOrder !== 'classic' },
+        setup: session.gameConfig.setup,
+        plan,
+    };
+}
+
+function emitPlacementStart(io, session) {
+    session.players.forEach((p, i) => {
+        if (p.socketId) io.to(p.socketId).emit('placement:start', placementPayloadFor(session, i));
+    });
+    for (const w of session.spectators || []) {
+        if (w.connected && w.socketId) io.to(w.socketId).emit('placement:start', { spectator: true });
+    }
+}
+
+/** Everyone has a start tile: the map is made and the game begins with a fresh dice seed. */
 function finishPlacement(io, session) {
     const st = session.placementState;
     try {
         session.gameConfig.map = engine.getEngine().tileMap(st.plan);
+        session.gameConfig.seed = randomSeed();
         session.state = engine.createGame(session);
         session.status = 'playing';
         emitGameStart(io, session);
@@ -435,4 +453,4 @@ function placementTimeout(io, session) {
     finishPlacement(io, session);
 }
 
-module.exports = { civDraftTimeout, placementTimeout, civDraftPayload, startGame, advanceCivDraft, finishDraft, finishPlacement };
+module.exports = { civDraftTimeout, placementTimeout, civDraftPayload, placementPayloadFor, startGame, advanceCivDraft, finishDraft, finishPlacement };

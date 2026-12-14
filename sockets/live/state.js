@@ -100,21 +100,37 @@ function broadcastState(io, session) {
     if (!session || !session.state) return;
     recordStats(session, false);
     session.rev = (session.rev || 0) + 1;       // every update a new rev (the heartbeat repeats it)
-    // Broadcast universally to everyone in the room. This avoids individual serialization per socket.
-    io.to(session.id).emit('state:update', statePayload(session, { summary: turnSummary(session), scenes: newScenes(session) }));
+    const summary = turnSummary(session);
+    const scenes = newScenes(session);
+    // Running stateForPlayer(-1) first triggers ensureOracleEvent(session.state) if any player owns 'orakel'.
+    const baseState = engine.stateForPlayer(session.state, -1);
+
+    if (!session.state.evNext) {
+        // Broadcast universally to everyone in the room when no per-player evNext exists.
+        io.to(session.id).emit('state:update', statePayload(session, { summary, scenes, state: baseState }));
+        return;
+    }
+
+    session.players.forEach((lobbyPlayer, lobbyIndex) => {
+        if (!lobbyPlayer.socketId) return;
+        const finalIndex = engine.stateIndexOf(session.state, lobbyIndex, lobbyPlayer);
+        io.to(lobbyPlayer.socketId).emit('state:update', statePayload(session, {
+            summary, scenes, state: engine.stateForPlayer(session.state, finalIndex),
+        }));
+    });
+    for (const w of session.spectators || []) {
+        if (!w.connected || !w.socketId) continue;
+        io.to(w.socketId).emit('state:update', statePayload(session, { summary, scenes, state: baseState }));
+    }
 }
 
 /**
  * The state update: `rev` numbers the updates of a game (sockets/game.js broadcastState). A resync
  * (state:request) carries the same rev, without summary and scenes – they were sent once.
  */
-function statePayload(session, { summary, scenes, resync } = {}) {
-    // One view for the whole room (a shallow copy without the dice state, sent at once – CQ-08).
-    // The engine's stateForPlayer currently treats the state as fully visible for all players.
-    // WARNING: everyone in the room gets this one copy. If the game ever gets hidden information
-    // (fog of war, secret cards), this must become one stateForPlayer per player.
+function statePayload(session, { summary, scenes, resync, pi = -1, state } = {}) {
     return {
-        state: engine.stateForPlayer(session.state, 0),
+        state: state ?? engine.stateForPlayer(session.state, pi),
         rev: session.rev || 0,
         currentPlayer: session.state.cur,
         round: session.state.round,

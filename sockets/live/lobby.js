@@ -54,7 +54,7 @@ module.exports = function lobbyHandlers(c) {
         const updated = sessions.updateConfig(c.sessionId, newConfig);
         if (updated) {
             ack({ ok: true });
-            io.to(c.sessionId).emit('lobby:config:update', updated);
+            io.to(c.sessionId).emit('lobby:config:update', sessions.publicGameConfig(updated));
             // a nation the game no longer offers (experimental ones switched off, another map,
             // no wonders) becomes a random one
             const offered = new Set(engine.civsFor(updated).map(civ => civ.k));

@@ -1,11 +1,12 @@
 /** Binding a socket to a seat or a spectator place, and giving it up (sockets/game.js, CQ-09). */
 const sessions = require('../../sessions');
+const { publicGameConfig } = sessions;
 const engine = require('../../engine-adapter');
 const config = require('../../config');
 const Stats = require('../../utils/stats');
 const { publicPlayers, sendIndices, emitPlayerLeft, fixHostAfterRemoval, lobbyGraceOver } = require('./players');
 const { gameStartPayload } = require('./state');
-const { civDraftPayload } = require('./start');
+const { civDraftPayload, placementPayloadFor } = require('./start');
 const { fail } = require('../../utils/errors');
 
 /** @param c the connection (sockets/game.js registerHandlers) */
@@ -82,7 +83,7 @@ module.exports = function connectHandlers(c) {
         // Join a Socket.IO room for this session
         socket.join(c.sessionId);
 
-        ack({ ok: true, playerIndex, status: s.status, players: publicPlayers(s), gameConfig: s.gameConfig, hostIndex: s.hostIndex, spectators: sessions.spectatorCount(s) });
+        ack({ ok: true, playerIndex, status: s.status, players: publicPlayers(s), gameConfig: publicGameConfig(s.gameConfig), hostIndex: s.hostIndex, spectators: sessions.spectatorCount(s) });
         socket.emit('chat:history', { list: s.chat || [], guest: !c.me.dbUserId, mute: c.me.chatMute || null });
 
         // Tell everyone a player (re-)connected
@@ -96,6 +97,11 @@ module.exports = function connectHandlers(c) {
 
         // A lobby of the matchmaking starts as soon as everyone is there (sockets/match.js)
         if (s.match && s.match.onConnect) s.match.onConnect();
+
+        // Tile placement in progress: send masked placement plan (only own tile if already placed)
+        if (s.status === 'placement' && s.placementState) {
+            socket.emit('placement:start', placementPayloadFor(s, playerIndex));
+        }
 
         // Marathon draft in progress: show the reconnecting player the draft screen
         if (s.status === 'draft' && s.draft) {
@@ -127,9 +133,10 @@ module.exports = function connectHandlers(c) {
         w.connected = true;
         w.socketId = socket.id;
         socket.join(c.sessionId);
-        ack({ ok: true, spectator: true, playerIndex: -1, status: s.status, players: publicPlayers(s), gameConfig: s.gameConfig, hostIndex: s.hostIndex, spectators: sessions.spectatorCount(s) });
+        ack({ ok: true, spectator: true, playerIndex: -1, status: s.status, players: publicPlayers(s), gameConfig: publicGameConfig(s.gameConfig), hostIndex: s.hostIndex, spectators: sessions.spectatorCount(s) });
         socket.emit('chat:history', { list: s.chat || [] });
         io.to(c.sessionId).emit('spectators:update', { count: sessions.spectatorCount(s) });
+        if (s.status === 'placement' && s.placementState) socket.emit('placement:start', { spectator: true });
         if (s.status === 'draft' && s.draft) socket.emit('draft:update', engine.draftPayload(s));
         if (s.status === 'civdraft' && s.civDraft) socket.emit('civdraft:update', civDraftPayload(s));
         if (s.status === 'playing' && s.state) {

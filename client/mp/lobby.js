@@ -1217,9 +1217,8 @@ Object.assign(MP, {
         const isPublic = true;
         localStorage.setItem('mp-name', name);
 
-        // Create local config with valid defaults (since Singleplayer UI is bypassed)
+        // Create local config with defaults (server chooses all seeds)
         const config = {
-            seed: Math.floor(Math.random() * 2 ** 31) | 0,
             isPublic: isPublic,
             duel: false, // Could read from setupMode if needed
             events: false,

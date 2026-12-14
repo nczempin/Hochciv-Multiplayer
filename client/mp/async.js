@@ -762,6 +762,7 @@ const ASYNC = {
         // "Fertig" is bound to placeConfirm at boot – route it to the server while placing
         $('pl-ok').onclick = () => (ASYNC.placing && MP.asyncId ? ASYNC.confirmPlacement() : placeConfirm());
         if ($('pl-world')) $('pl-world').onclick = placeWorldView;
+        if ($('pl-tech')) $('pl-tech').onclick = placeTechView;
     },
 
     confirmPlacement: function () {
