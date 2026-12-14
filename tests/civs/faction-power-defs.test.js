@@ -148,7 +148,7 @@ ok(E.claimsLeft(S, vi) === 0, '0 claims left after 3 claims');
 ok(vp.claimCount === 3 && vp.claimRound === S.round, 'shared claim counter tracks 3 claims');
 const spot4 = findFreeTile(S);
 const err4 = engine.applyAction(S, vi, 'claimTile', { r: spot4[0], c: spot4[1] }, null);
-ok(!!err4 && err4.includes('3'), '4th claim refused before researching Colonialism', err4);
+ok(!!err4 && err4.code === 'rule' && String(err4.error || '').includes('3'), '4th claim refused before researching Colonialism', JSON.stringify(err4));
 
 // Research Colonialism via the real research action in the same round -> stacks to 6 with shared counter
 const colTech = TECHS.find(t => t.k === 'kolonialismus');
@@ -167,7 +167,7 @@ for (let i = 0; i < 3; i++) {
 ok(E.claimsLeft(S, vi) === 0 && vp.claimCount === 6, '0 claims left and counter=6 after 6 claims');
 const spot7 = findFreeTile(S);
 const err7 = engine.applyAction(S, vi, 'claimTile', { r: spot7[0], c: spot7[1] }, null);
-ok(!!err7 && err7.includes('6'), '7th claim refused after Colonialism', err7);
+ok(!!err7 && err7.code === 'rule' && String(err7.error || '').includes('6'), '7th claim refused after Colonialism', JSON.stringify(err7));
 
 // ── 4. Save / reload round-trip compatibility ───────────────────────────────
 const reloaded = JSON.parse(JSON.stringify(S));
@@ -225,8 +225,10 @@ const canGrowErr = E.canGrow(S, vi, city);
 ok(!canGrowErr, 'Venice canGrow succeeds with 0 food and 0 coins', canGrowErr);
 const gErr = E.growCity(S, vi, city);
 ok(!gErr && city.pop === 3, 'Venice grows city for 0 food and 0 coins', gErr);
-const gErr2 = E.canGrow(S, vi, city);
-ok(!!gErr2, 'Venice cannot grow the same city twice in one round', gErr2);
+const gErr2 = E.growCity(S, vi, city);
+ok(!gErr2 && city.pop === 4, 'Venice grows same city a second time in one round (VENICE_GROWTH)', gErr2);
+const gErr3 = E.canGrow(S, vi, city);
+ok(!!gErr3, 'Venice cannot grow the same city a third time in one round', gErr3);
 
 // Restore original technologies before the separate huge-city sustainability check
 vp.techs = prevTechs;
