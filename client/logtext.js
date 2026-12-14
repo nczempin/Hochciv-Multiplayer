@@ -52,6 +52,21 @@ const LOGTEXT = (function () {
     ].map(k => [k, new RegExp('^' + k.split('%s').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]+?)') + '$')]);
     // fixed bits inside those lines
     const PHRASES = [['1 gegen 1: '], [' · Ereignisse (leicht)'], [' · Ereignisse (hart)']];
+    // complete built-in map/shape labels as standalone " · "-delimited header fragments
+    const MAP_PATTERNS = [
+        [/^Plättchenkarte \((\d+) Dreiecke\)$/, (_, n) => HC_I18N.t('Plättchenkarte (%s Dreiecke)', n)],
+        [/^(\d+) Dreiecke$/, (_, n) => HC_I18N.t('%s Dreiecke', n)],
+        [/^Plättchenkarte$/, () => HC_I18N.t('Plättchenkarte')],
+    ];
+    function translateMapLabel(s) {
+        return s.split(' · ').map(seg => {
+            const t = seg.trim();
+            for (const [re, fn] of MAP_PATTERNS) {
+                if (re.test(t)) return seg.replace(t, t.replace(re, fn));
+            }
+            return seg;
+        }).join(' · ');
+    }
 
     function template(s) {
         for (const [k, re] of TEMPLATES) {
@@ -68,6 +83,7 @@ const LOGTEXT = (function () {
         if (names.has(s)) return names.get(s);
         if (!inner) { const tp = template(s); if (tp != null) return tp; }
         for (const [de] of PHRASES) if (s.includes(de)) s = s.split(de).join(HC_I18N.t(de));
+        s = translateMapLabel(s);
         // names joined with " und " (several winners)
         if (s.includes(' und ')) return s.split(' und ').map(x => literal(x, true)).join(HC_I18N.t(' und '));
         const t = s.trim();
