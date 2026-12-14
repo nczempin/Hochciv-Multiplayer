@@ -118,10 +118,13 @@
                 : g.status === 'playing' ? `<a href="/?async=${encodeURIComponent(g.id)}">${T('Zuschauen')}</a>` : '';
             const games = d.games.map(g => `<tr><td>${esc(g.names.join(' – '))}</td>
                 <td>${esc(T(g.ranked ? 'Gewertet' : 'Ungewertet'))}</td><td>${state(g)} ${link(g)}</td></tr>`).join('');
+            const canManageView = MP.user && ['arena-director', 'admin', 'superadmin', 'reviewadmin'].includes(MP.user.role);
+            const manageLink = canManageView ? `<a class="mph-tab rk-arena-admin" href="/client/arena-admin.html">${T('Arena-Verwaltung')}</a>` : '';
             box.innerHTML = `
               <div class="rk-head">
                 <select id="rk-ladder-version" aria-label="${esc(T('Spielversion'))}" onchange="RANKING.openLadder(this.value)">${opts}</select>
                 ${tabs}
+                ${manageLink}
               </div>
               <p class="sub">${esc(T('Spieler-Bots, die ihr Besitzer angemeldet hat, spielen automatisch Korrespondenzspiele gegeneinander, zu zweit auf der Plättchenkarte.'))}</p>
               ${standings ? `<div class="rk-scroll"><table class="rk-table rk-ladder-standings">
@@ -142,6 +145,7 @@
         .rk-head { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-bottom:6px; }
         .rk-head select { width:auto; margin:0; }
         .rk-types { display:flex; flex:1 1 200px; }
+        a.rk-arena-admin { text-decoration:none; display:inline-flex; align-items:center; }
         .rk-legend { font-size:12px; }
         .rk-scroll { max-height:60vh; overflow:auto; }
         .rk-table { width:100%; border-collapse:collapse; font-size:14px; }
