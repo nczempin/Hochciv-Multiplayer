@@ -245,22 +245,25 @@ async function main() {
         'client/arena-admin.js checks canViewArenaAdmin and mounts with /api/arena-admin');
 
     // 6. account-common.js helpers
+    const { capabilitiesOf } = require(path.join(ROOT, 'utils/roles'));
     const accCommonSrc = fs.readFileSync(path.join(ROOT, 'client/account-common.js'), 'utf8');
     const accSandbox = {
         window: { self: 1, top: 1 },
         document: { addEventListener() {} },
+        MPUtil: { esc: s => String(s ?? '') },
         fetch: async () => ({ ok: false }),
     };
     vm.runInNewContext(accCommonSrc + '\nthis.ACC = ACC;', accSandbox);
     const { ACC } = accSandbox;
+    const userFor = role => ({ role, capabilities: capabilitiesOf({ role }) });
     for (const role of ['arena-director', 'admin', 'superadmin']) {
-        ok(ACC.canViewArenaAdmin({ role }) && ACC.canManageArena({ role }),
+        ok(ACC.canViewArenaAdmin(userFor(role)) && ACC.canManageArena(userFor(role)),
             `ACC grants view & manage to ${role}`);
     }
-    ok(ACC.canViewArenaAdmin({ role: 'reviewadmin' }) && !ACC.canManageArena({ role: 'reviewadmin' }),
+    ok(ACC.canViewArenaAdmin(userFor('reviewadmin')) && !ACC.canManageArena(userFor('reviewadmin')),
         'ACC grants view-only to reviewadmin');
     for (const role of ['user', 'botcreator']) {
-        ok(!ACC.canViewArenaAdmin({ role }) && !ACC.canManageArena({ role }),
+        ok(!ACC.canViewArenaAdmin(userFor(role)) && !ACC.canManageArena(userFor(role)),
             `ACC denies ${role}`);
     }
 
