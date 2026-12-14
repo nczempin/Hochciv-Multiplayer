@@ -434,7 +434,7 @@ async function withGame(id, fn, label = 'other', by = null) {
         const g = e.g;
         const before = { key: waitKey(g), waiting: L.waitingOn(g).userIds, status: g.status };
         const res = await fn(g);
-        if (res && res.error) return res;
+        if (res && res.error && !res.applied) return res;
         const playing = g.status === 'playing';
         // the KI turns below save the game once at their end: here it is only marked
         await settle(g, before, { defer: playing });
@@ -1176,6 +1176,12 @@ function action(user, id, type, params) {
     }, type === 'endTurn' ? 'end_turn' : 'move', user);
 }
 
+function actions(user, id, rawActions) {
+    const submittedAt = Date.now();
+    const hasEndTurn = Array.isArray(rawActions) && rawActions.some(a => a && a.type === 'endTurn');
+    return withGame(id, g => L.actions(g, user.id, rawActions, submittedAt), hasEndTurn ? 'end_turn' : 'move', user);
+}
+
 function place(user, id, o, cell) {
     return withGame(id, g => {
         const err = L.place(g, user.id, o, cell);
@@ -1353,7 +1359,7 @@ function evict(id) {
 }
 
 module.exports = {
-    init, evict, flushAll, create, createLadderGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, place, draftPick, civDraftPick, chat, report, resign,
+    init, evict, flushAll, create, createLadderGame, fromLive, fromScenario, info, join, leave, cancel, dropChallenge, invite, decline, list, open, action, actions, place, draftPick, civDraftPick, chat, report, resign,
     setNotifyEmail, setNotifyDiscord, sweep, room, removeUser, purgeEndedChats,
     ACTIVE, MAX_ACTIVE_PER_USER,
     processResult,      // for tests/score
