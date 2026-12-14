@@ -6,6 +6,7 @@
  *
  *   facts = {
  *     v: 1, src: 'replay' | 'record' | 'solo' (a single-player game, utils/solo.js), ver, r: rounds, n: empires, mode: 'normal' | 'duel' | 'marathon',
+ *     arena?: true, arenaLadder?: true,              // automated arena / ladder match (#25)
  *     map, ev, wo,                                   // map name, events / wonders on
  *     win: 'military' | 'science' | 'economy' | 'culture' | 'other' | null, shared,
  *     p: [{ civ, ab, kind, lvl, pos, won, dead, s, c, pop, a,
@@ -177,6 +178,24 @@ function markAccounts(f, participants) {
     return Object.assign({}, f, { p });
 }
 
+/** Whether a match's participants carry arena / arenaLadder markers (set by async/service.js). */
+function isArena(participants) {
+    return Array.isArray(participants) && participants.some(p => p && (p.arena || p.arenaLadder));
+}
+
+function isArenaLadder(participants) {
+    return Array.isArray(participants) && participants.some(p => p && p.arenaLadder);
+}
+
+/** Attach `arena: true` / `arenaLadder: true` to a facts object when present on the match. */
+function markArena(f, participants) {
+    if (!f || typeof f !== 'object') return f;
+    const arena = isArena(participants) || !!(f.arena || f.arenaLadder);
+    const arenaLadder = isArenaLadder(participants) || !!f.arenaLadder;
+    if (!arena && !arenaLadder) return f;
+    return Object.assign({}, f, arena ? { arena: true } : {}, arenaLadder ? { arenaLadder: true } : {});
+}
+
 /** Facts from the match record alone (no replay): no techs, no turn positions. */
 function fromRecord(game) {
     const parts = game.participants || [];
@@ -195,12 +214,12 @@ function fromRecord(game) {
             w: null, t: null,
         };
     });
-    return {
+    return markArena({
         v: 1, src: 'record', ver: game.version || null, r: game.durationRounds, n: players.length,
         // the record doesn't say: drafted abilities mean Marathon, two empires 1 gegen 1
         mode: players.some(p => Array.isArray(p.ab)) ? 'marathon' : players.length === 2 ? 'duel' : 'normal', map: null, ev: null, wo: null, win: null,
         shared: players.filter(p => p.won).length > 1, p: players,
-    };
+    }, parts);
 }
 
 /** The states of a stored replay, or null. */
@@ -227,6 +246,7 @@ async function store(gameId) {
         console.error(`[Facts] Replay of ${gameId} unusable:`, err.message);
     }
     if (!facts) facts = fromRecord(game);
+    if (facts) facts = markArena(facts, game.participants);
     // a match without any data stays out of the statistics, but is not tried again
     await game.update(Object.assign({ facts: facts || { v: 1, src: 'none', p: [] } }, stats ? { stats } : {}));
     notify(gameId);
@@ -266,4 +286,4 @@ function startBackfill() {
     setTimeout(() => backfill().catch(err => console.error('[Facts] Backfill failed:', err)), 30 * 1000).unref();
 }
 
-module.exports = { fromStates, availability, fromRecord, markPlayerBots, markAccounts, victoryOf, store, storeLater, backfill, startBackfill, onChange, setOnChange: onChange, changed };
+module.exports = { fromStates, availability, fromRecord, markPlayerBots, markAccounts, isArena, isArenaLadder, markArena, victoryOf, store, storeLater, backfill, startBackfill, onChange, setOnChange: onChange, changed };

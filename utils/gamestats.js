@@ -9,6 +9,9 @@
  * `origin` (F28): 'all' (default), 'online' – live games and Korrespondenzspiele –, or 'solo' – the
  * single-player games of logged-in players (utils/solo.js). Works with every other filter.
  *
+ * `arena` (#25): 'all' (default), 'arena' – automated arena/ladder games –, or 'manual' –
+ * non-arena games. Works with every other filter.
+ *
  * `user` (an account id, F23): only that account's seats count, whatever `seats` says, and only
  * its matches – the personal statistics. "How games are won" then counts the matches it won.
  *
@@ -43,6 +46,8 @@ let gen = 0;                 // bumped on every drop, so a load started before i
 const toRow = g => ({
     id: g.id, date: g.matchDate, ver: g.version,
     solo: Array.isArray(g.participants) && g.participants.some(p => p && p.solo),     // a single-player game (F28)
+    arena: Facts.isArena(g.participants) || !!(g.facts && (g.facts.arena || g.facts.arenaLadder)),
+    arenaLadder: Facts.isArenaLadder(g.participants) || !!(g.facts && g.facts.arenaLadder),
     f: Facts.markAccounts(Facts.markPlayerBots(g.facts, g.participants), g.participants),
 });
 const usable = x => x.f && x.f.p && x.f.p.length;
@@ -118,6 +123,7 @@ function names() {
 const bucket = n => (n >= 5 ? '5+' : String(n));
 const MODES = ['normal', 'duel', 'marathon'];
 const ORIGINS = ['all', 'online', 'solo'];
+const ARENA = ['all', 'arena', 'manual'];
 /** The game type of a match (see above). */
 const modeOf = f => f.mode || (f.p.some(p => Array.isArray(p.ab)) ? 'marathon' : f.n === 2 ? 'duel' : 'normal');
 const avg = (sum, n) => (n ? Math.round((sum / n) * 10) / 10 : null);
@@ -144,8 +150,10 @@ function aggregate(all, q, detail) {
     const mode = MODES.includes(q.mode) ? q.mode : 'all';
     const user = q.user ? String(q.user) : null;
     const origin = ORIGINS.includes(q.origin) ? q.origin : 'all';
+    const arena = ARENA.includes(q.arena) ? q.arena : 'all';
     const keepGame = x => (!user || x.f.p.some(p => p.uid === user))
         && (origin === 'all' || (origin === 'solo') === !!x.solo)
+        && (arena === 'all' || (arena === 'arena') === !!(x.arena || (x.f && (x.f.arena || x.f.arenaLadder))))
         && (!q.n || q.n === 'all' || bucket(x.f.n) === q.n)
         && (mode === 'all' || modeOf(x.f) === mode)
         && (!q.ver || q.ver === 'all' || (x.f.ver || x.ver) === q.ver);
@@ -228,7 +236,7 @@ function aggregate(all, q, detail) {
             versions: [...new Set(all.map(x => x.f.ver || x.ver).filter(Boolean))].sort((a, b) => parseInt(b.slice(1)) - parseInt(a.slice(1))),
             current: engine.version(),
         },
-        query: { seats: user ? 'user' : seatsMode, n: q.n || 'all', mode, ver: q.ver || 'all', origin },
+        query: { seats: user ? 'user' : seatsMode, n: q.n || 'all', mode, ver: q.ver || 'all', origin, arena },
         games: games.length, seats,
         rounds: { avg: avg(roundsSum, games.length), byMode: Object.fromEntries(Object.entries(roundsByMode).map(([k, v]) => [k, { games: v.games, avg: avg(v.rounds, v.games) }])) },
         victory: win,
