@@ -40,13 +40,14 @@ module.exports = function playHandlers(c) {
     });
 
     // ── Game action ──────────────────────────────────────────────────────
-    onPlayer('action', (data, ack) => {
+    on('action', (data, ack) => {
         const receivedAt = Date.now();
         const reply = (res) => {
             const ti = bound() && c.session.status === 'playing' && c.session.state ? turnInfo(c.session) : null;
             const leftMs = ti && ti.left != null ? ti.left : null;
             return ack(leftMs !== null ? { ...res, receivedAt, leftMs } : { ...res, receivedAt });
         };
+        if (!bound()) return reply(fail('not_connected'));
         if (c.session.status !== 'playing')
             return reply(fail('game_not_running'));
         if (!c.session.state)

@@ -91,7 +91,7 @@ async function testLiveActionAck() {
     stubModule('engine-adapter.js', engineStub);
     stubModule('utils/rating.js', {});
     stubModule('utils/score.js', { finalPoints: () => 0 });
-    stubModule('config.js', { TURN_TIMER_AFK_AFTER: 3, TURN_TIMER_SCALE: 1, LOBBY_GRACE_MS: 1000 });
+    stubModule('config.js', { TURN_TIMES: [0, 30, 60, 120], TURN_TIMER_AFK_AFTER: 3, TURN_TIMER_SCALE: 1, LOBBY_GRACE_MS: 1000 });
     stubModule('utils/chat.js', {});
     stubModule('utils/reports.js', {});
     stubModule('utils/terms.js', {});
@@ -132,7 +132,7 @@ async function testLiveActionAck() {
     assert(typeof okAck.leftMs === 'number' && okAck.leftMs > 0 && okAck.leftMs <= 45000, `unexpected leftMs: ${okAck.leftMs}`);
 
     // 3. Engine-rejected action preserves error/state/rev and includes receivedAt and leftMs
-    applyError = 'Ungültiger Zug.';
+    applyError = { error: 'Ungültiger Zug.' };
     const t4 = Date.now();
     const errAck = await socket.trigger('action', { type: 'bad', params: {} });
     const t5 = Date.now();
