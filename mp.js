@@ -50,6 +50,7 @@ const MP = {
     spectator: false,       // watching without a seat (live game or public Korrespondenzspiel)
     spectatorCount: 0,      // live game: how many are watching
     replay: false,          // the page shows a replay (client/replay.js, ?replay=<id>)
+    analysis: false,        // local-only analysis board ("play from here", client/replay.js)
     lastRecord: null,       // the stored match of the game that just ended: { id, replay }
     summary: null,          // "since your last turn" of our current / last turn (utils/summary.js)
     summaryShownKey: null,  // the turn whose summary popped up already
@@ -62,6 +63,7 @@ const MP = {
     },
     /** It is our turn and we play it ourselves. */
     isMyTurn: function () {
+        if (this.analysis) return typeof S !== 'undefined' && !!S && !S.over;
         return typeof S !== 'undefined' && !!S && S.cur === this.playerIndex && !this.isAfk() && !this.hasResigned()
             && !(this.paused && !this.asyncId);          // a paused live game (client/pause.js)
     },
@@ -72,7 +74,7 @@ const MP = {
         return !!(me && me.resigned);
     },
     canResign: function () {
-        if (!this.active || this.spectator || typeof S === 'undefined' || !S || S.over || this.hasResigned()) return false;
+        if (!this.active || this.spectator || this.analysis || typeof S === 'undefined' || !S || S.over || this.hasResigned()) return false;
         if (this.asyncId) return !!(ASYNC.view && ASYNC.view.status === 'playing' && ASYNC.view.myIndex >= 0);
         return this.playerIndex != null && this.playerIndex >= 0;
     },
@@ -111,6 +113,10 @@ const MP = {
 
     /** Send a game action to the server – live lobby or asynchronous game. */
     sendAction: function (payload, cb) {
+        if (this.analysis) {
+            if (cb) cb({ ok: true, local: true });
+            return;
+        }
         if (this.asyncId) {
             this.socket.emit('async:action', { id: this.asyncId, type: payload.type, params: payload.params }, res => {
                 if (res && res.error) { toast(TXS(res)); ASYNC.reload(); }
