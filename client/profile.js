@@ -274,6 +274,7 @@
             ${solo ? `<p class="hcp-sub hcp-solo">${tx('Einzelspiele: %s, davon %s gewonnen', esc(solo.games), esc(solo.wins))}</p>` : ''}
             ${seasonHtml(data)}
             ${badgesHtml(data)}
+            ${window.MMR_CHART ? `<details class="hcp-mmr"><summary class="hcp-h">📈 ${tx('MMR-Verlauf')}</summary><div class="hcp-mmr-body"></div></details>` : ''}
             ${window.GAMESTATS ? `<details class="hcp-gs"><summary class="hcp-h">📊 ${tx('Statistiken')}</summary><div class="hcp-gs-body"></div></details>` : ''}
             <h3 class="hcp-h">${tx('Spiele')}</h3>
             ${games.length ? games.map(g => gameHtml(g, data.id)).join('') : `<p class="hcp-empty">${tx('Noch keine Spiele.')}</p>`}
@@ -284,6 +285,11 @@
             const img = box.querySelector('img');
             img.onload = () => { box.firstChild.textContent = ''; };
         }
+        const mmrEl = body.querySelector('.hcp-mmr');
+        if (mmrEl) mmrEl.addEventListener('toggle', () => {
+            const box = mmrEl.querySelector('.hcp-mmr-body');
+            if (mmrEl.open && !box.childElementCount && window.MMR_CHART) MMR_CHART.renderSingle(box, data.id);
+        });
         // personal statistics (F23, client/gamestats.js), drawn when opened
         const gs = body.querySelector('.hcp-gs');
         if (gs) gs.addEventListener('toggle', () => {
