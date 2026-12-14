@@ -94,10 +94,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     // --- Overview: metrics, global switches, lobbies ---
-    const ladderAdmin = HC_LADDER_ADMIN.mount(document.getElementById('admin-ladder-panel'), authFetch);
     const LIVE_STATUS = { placement: tx('Startplättchen'), draft: tx('Draft'), playing: tx('Läuft'), finished: tx('Beendet') };
     async function loadDashboard() {
-        ladderAdmin.refreshStatus();
         try {
             const mData = await (await fetch('/api/admin/metrics')).json();
             document.getElementById('admin-lobbies-count').textContent = mData.lobbiesActive;

@@ -168,6 +168,7 @@ const LEGAL_PAGES = {
 for (const [route, file] of Object.entries(LEGAL_PAGES)) {
     app.get(route, (req, res) => res.sendFile(path.join(__dirname, 'client', file)));
 }
+app.get('/arena-admin', (req, res) => res.sendFile(path.join(__dirname, 'client/arena-admin.html')));
 
 // The older versions (/v114/, /v113/, /v112/, /v108/, /v107/ – Korrespondenzspiele started on them) get the same no-op service
 // worker and Activity bridge
@@ -290,6 +291,8 @@ app.use('/api/account', accountRoutes);
 // Bot accounts of the logged-in owner (routes/bots.js)
 app.use('/api/bots', require('./routes/bots'));
 app.use('/api/admin', adminRoutes);
+// Dedicated Arena management API (accessible to arena-director, admin, superadmin, read-only reviewadmin)
+app.use('/api/arena-admin', require('./routes/ladder-admin'));
 app.use('/api/mfa', mfaRoutes);
 // Public player profiles (client/profile.js)
 app.use('/api/profile', require('./routes/profile'));

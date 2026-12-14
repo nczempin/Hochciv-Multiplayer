@@ -36,4 +36,5 @@ router.post('/', async (req, res) => {
     res.json(settings);
 });
 
+router.ladderAccess = ladderAccess;
 module.exports = router;
