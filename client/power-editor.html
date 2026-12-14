@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#e4dbbe">
+    <title>Fähigkeiten-Editor - Hochciv Multiplayer</title>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .pe-top {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 20px;
+            background: var(--paper-2);
+            border-bottom: 1px solid var(--rule);
+        }
+        .pe-brand {
+            font-family: var(--serif);
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: var(--ink);
+        }
+        .pe-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+            margin: 24px auto;
+            padding: 0 20px;
+            flex: 1;
+        }
+        @media (max-width: 820px) {
+            .pe-layout { grid-template-columns: 1fr; }
+        }
+        .pe-card {
+            background: var(--paper);
+            border: 1px solid var(--rule);
+            border-radius: 6px;
+            padding: 16px 18px;
+            box-shadow: var(--shadow);
+            margin-bottom: 16px;
+        }
+        .pe-card h2 {
+            font-family: var(--serif);
+            font-size: 1.05rem;
+            margin-bottom: 12px;
+            color: var(--ink);
+            border-bottom: 1px solid var(--rule);
+            padding-bottom: 6px;
+        }
+        .pe-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin: 12px 0;
+        }
+        .pe-list-item {
+            display: flex;
+            width: 100%;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border: 1px solid var(--rule);
+            border-radius: 4px;
+            background: var(--field);
+            color: var(--ink);
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .pe-list-item.active {
+            border-color: var(--red);
+            background: #f9ece8;
+        }
+        .pe-list-item small {
+            color: var(--ink-soft);
+            display: block;
+            font-size: 0.78rem;
+        }
+        .pe-grid2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        @media (max-width: 600px) {
+            .pe-grid2 { grid-template-columns: 1fr; }
+        }
+        .pe-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-bottom: 10px;
+        }
+        .pe-field label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--ink-soft-on-parchment);
+        }
+        .pe-field input,
+        .pe-field select,
+        .pe-field textarea {
+            padding: 7px 10px;
+            border: 1px solid var(--rule);
+            border-radius: 4px;
+            background: var(--field);
+            color: var(--ink);
+            font-family: inherit;
+            font-size: 0.9rem;
+        }
+        .pe-field textarea {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.82rem;
+            min-height: 110px;
+            resize: vertical;
+        }
+        .pe-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .pe-effect {
+            border: 1px solid var(--rule);
+            border-radius: 4px;
+            background: var(--field);
+            padding: 10px 12px;
+            margin-bottom: 10px;
+        }
+        .pe-effect-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 0.88rem;
+        }
+        .pe-preview {
+            white-space: pre-wrap;
+            background: var(--field);
+            border: 1px solid var(--rule);
+            border-radius: 4px;
+            padding: 10px 12px;
+            font-size: 0.9rem;
+            min-height: 60px;
+        }
+        .pe-status {
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 0.88rem;
+            margin-top: 8px;
+        }
+        .pe-status.ok {
+            background: #e7f3e8;
+            border: 1px solid #8dbb90;
+            color: #1f5425;
+        }
+        .pe-status.err {
+            background: #fbeae7;
+            border: 1px solid #d49087;
+            color: #7a1f16;
+        }
+        .pe-btn {
+            padding: 7px 12px;
+            border-radius: 4px;
+            border: 1px solid var(--rule);
+            background: var(--paper-2);
+            color: var(--ink);
+            cursor: pointer;
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+        .pe-btn:hover { background: #e5dac0; }
+        .pe-btn-primary {
+            background: var(--red);
+            border-color: var(--red);
+            color: #fffdf6;
+        }
+        .pe-btn-primary:hover { background: var(--red-hover); }
+        .pe-btn-small { padding: 4px 8px; font-size: 0.8rem; }
+        .pe-hint {
+            font-size: 0.8rem;
+            color: var(--ink-soft);
+            margin-top: 4px;
+        }
+        .pe-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.86rem;
+            font-weight: 500;
+        }
+    </style>
+</head>
+
+<body>
+    <header class="pe-top">
+        <a href="/" class="pe-btn">‹ Zurück zum Spiel</a>
+        <span class="pe-brand">Eigene Reichsfähigkeiten</span>
+    </header>
+
+    <div class="pe-layout">
+        <aside>
+            <div class="pe-card">
+                <h2>Gespeicherte Fähigkeiten</h2>
+                <div class="pe-row">
+                    <button type="button" class="pe-btn pe-btn-primary pe-btn-small" id="pe-new">Neu</button>
+                    <button type="button" class="pe-btn pe-btn-small" id="pe-load-venice">Venedig-Vorlage</button>
+                    <button type="button" class="pe-btn pe-btn-small" id="pe-load-science">Formel-Vorlage</button>
+                </div>
+                <ul class="pe-list" id="pe-list"></ul>
+                <p class="pe-hint">Entwürfe werden lokal im Browser gespeichert und können als JSON exportiert werden.</p>
+            </div>
+        </aside>
+
+        <main>
+            <div class="pe-card">
+                <h2>Fähigkeit bearbeiten</h2>
+                <div class="pe-grid2">
+                    <div class="pe-field">
+                        <label for="pe-id">ID</label>
+                        <input type="text" id="pe-id" placeholder="z.B. custom:wissenschaft_hq" autocomplete="off">
+                    </div>
+                    <div class="pe-field">
+                        <label for="pe-name">Name</label>
+                        <input type="text" id="pe-name" placeholder="z.B. Gelehrtenstadt" autocomplete="off">
+                    </div>
+                </div>
+                <div class="pe-grid2">
+                    <div class="pe-field">
+                        <label for="pe-civ">Reich</label>
+                        <select id="pe-civ"></select>
+                    </div>
+                    <div class="pe-field">
+                        <label for="pe-rev">Revision</label>
+                        <input type="text" id="pe-rev" readonly>
+                    </div>
+                </div>
+                <div class="pe-field">
+                    <label for="pe-desc">Beschreibung</label>
+                    <input type="text" id="pe-desc" placeholder="Kurze Erklärung der Regel" autocomplete="off">
+                </div>
+
+                <h2>Effekte</h2>
+                <div id="pe-effects"></div>
+                <div class="pe-row">
+                    <select id="pe-add-kind" aria-label="Effekttyp">
+                        <option value="alwaysActiveTech">Ständig aktive Technologie</option>
+                        <option value="disableAction">Aktion deaktivieren</option>
+                        <option value="overrideActionCost">Aktionskosten überschreiben</option>
+                        <option value="formulaBonus">Arithmetischer Bonus</option>
+                    </select>
+                    <button type="button" class="pe-btn" id="pe-add-effect">Effekt hinzufügen</button>
+                </div>
+
+                <div class="pe-row" style="margin-top: 16px;">
+                    <button type="button" class="pe-btn pe-btn-primary" id="pe-save">Prüfen &amp; Speichern</button>
+                    <button type="button" class="pe-btn" id="pe-delete">Löschen</button>
+                    <button type="button" class="pe-btn" id="pe-pin">Revision anpinnen</button>
+                </div>
+                <div id="pe-status" role="status" aria-live="polite"></div>
+            </div>
+
+            <div class="pe-card">
+                <h2>Regelvorschau</h2>
+                <div class="pe-preview" id="pe-preview"></div>
+            </div>
+
+            <div class="pe-card">
+                <h2>JSON Export / Import</h2>
+                <div class="pe-field">
+                    <label for="pe-json">Definition (JSON)</label>
+                    <textarea id="pe-json" spellcheck="false"></textarea>
+                </div>
+                <div class="pe-row">
+                    <button type="button" class="pe-btn" id="pe-export">JSON erzeugen</button>
+                    <button type="button" class="pe-btn" id="pe-import">JSON importieren</button>
+                </div>
+                <div id="pe-json-status" role="status" aria-live="polite"></div>
+            </div>
+        </main>
+    </div>
+
+    <script src="i18n.js"></script>
+    <script src="custom-powers.js"></script>
+    <script src="power-editor.js"></script>
+</body>
+
+</html>
