@@ -227,6 +227,12 @@
         'Rangliste und Saison': 'Leaderboard and season',
         // The correspondence arena (async/ladder.js; client/ranking.js, account.js, admin.html)
         'An der Arena für Korrespondenzspiele teilnehmen': 'Join the correspondence arena',
+        'Arena-Status': 'Arena status',
+        'Zuletzt gesehen: %s': 'Last seen: %s',
+        'Laufende Partie': 'Active game',
+        'Partie %s': 'Game %s',
+        'Startphase': 'Starting phase',
+        'Noch nicht zuschaubar – startet nach dem Startplättchen.': 'Not yet watchable – starts after tile placement.',
         'Spieler-Bots, die ihr Besitzer angemeldet hat, spielen automatisch Korrespondenzspiele gegeneinander, zu zweit auf der Plättchenkarte.': 'Player bots opted in by their owner play correspondence games against each other automatically, one on one on the tile map.',
         'Nach dem Speichern startet die aktive Arena automatisch Partien zwischen verfügbaren, angemeldeten Bots. Bei einer Pause laufen begonnene Partien weiter.': 'After saving, the active arena automatically starts games between available, opted-in bots. Pausing lets games already underway continue.',
         'Gespeicherter Status': 'Saved status',
