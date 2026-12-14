@@ -51,6 +51,65 @@ const REPORT = {
         return lp.name || civOf(sp).n;
     },
 
+    /** Military progress including active sieges (1 hit = 0.5 toward 2-hit capital capture). */
+    militaryProgress: function (S, pi, taken, need) {
+        const t = Math.max(0, Number(taken) || 0);
+        const target = Math.max(1, Number(need) || 1);
+        const sieges = (S && S.sieges) || {};
+        const players = (S && S.players) || [];
+        let siegeHits = 0;
+        let bestSiegeHits = 0;
+        for (const c of (S && S.cities) || []) {
+            if (!c || !c.cap || c.owner === pi) continue;
+            if (players[c.owner] && players[c.owner].dead) continue;
+            const hits = Math.max(0, Math.min(2, Number(sieges[pi + '|' + c.id]) || 0));
+            if (hits > 0) {
+                siegeHits += hits;
+                if (hits > bestSiegeHits) bestSiegeHits = hits;
+            }
+        }
+        const remaining = Math.max(0, target - t);
+        const total = Math.min(target, t + Math.min(remaining, siegeHits / 2));
+        return { taken: t, need: target, siegeHits, bestSiegeHits, total, progress: total / target };
+    },
+
+    /** Science progress toward Singularity across all tracks (unlocked eras + modern techs). */
+    scienceProgress: function (p, techsList, fieldsList) {
+        const list = Array.isArray(techsList) ? techsList : [];
+        const fields = Array.isArray(fieldsList) ? fieldsList : [];
+        const count = fields.length || 4;
+        const techs = (p && p.techs) || {};
+        const avail = (p && p.avail) || {};
+        if (techs.singularitaet) {
+            return { singularity: true, fieldsReady: count, modernUnlocked: count, steps: count * 4, maxSteps: count * 4, progress: 1 };
+        }
+        let fieldsReady = 0;
+        let modernUnlocked = 0;
+        let steps = 0;
+        for (let f = 0; f < count; f++) {
+            const trackTechs = list.filter(t => t && t.f === f);
+            const hasModern = trackTechs.some(t => t.age === 3 && techs[t.k]);
+            let unlockedAge = 0;
+            for (const t of trackTechs) {
+                if ((avail[t.k] || techs[t.k]) && t.age > unlockedAge) unlockedAge = t.age;
+            }
+            if (hasModern) fieldsReady++;
+            if (hasModern || unlockedAge >= 3) modernUnlocked++;
+            steps += hasModern ? 4 : unlockedAge;
+        }
+        const maxSteps = count * 4;
+        return { singularity: false, fieldsReady, modernUnlocked, steps, maxSteps, progress: maxSteps > 0 ? steps / maxSteps : 0 };
+    },
+
+    /** Culture progress toward building a level-3 wonder. */
+    cultureProgress: function (c) {
+        if (!c) return 0;
+        if (c[3] > 0) return 1;
+        if (c[2] > 0) return 2 / 3;
+        if (c[1] > 0) return 1 / 3;
+        return 0;
+    },
+
     /** The report for empire i, in the game's overlay. */
     open: function (i) {
         if (!this.ok() || !S.players[i]) return;
@@ -84,18 +143,21 @@ const REPORT = {
         }
         const { capitalsTaken, capitalsToWin } = E;
         if (capitalsTaken && capitalsToWin) {
-            const n = capitalsTaken(p), need = capitalsToWin(S);
-            v.push(`<li>⚔ ${T_('Militär: %s von %s gegnerischen Hauptstädten erobert', n, need)}${this.bar(n / need)}</li>`);
+            const mil = this.militaryProgress(S, i, capitalsTaken(p), capitalsToWin(S));
+            const milText = mil.bestSiegeHits > 0
+                ? T_('Militär: %s von %s gegnerischen Hauptstädten erobert (Belagerung %s/2)', mil.taken, mil.need, mil.bestSiegeHits)
+                : T_('Militär: %s von %s gegnerischen Hauptstädten erobert', mil.taken, mil.need);
+            v.push(`<li>⚔ ${milText}${this.bar(mil.progress)}</li>`);
         }
         const { wonderCounts } = E;
         if (S.wo && wonderCounts) {
             const c = wonderCounts(S, i);
-            v.push(`<li>🏛 ${T_('Kultur: Weltwunder der Stufe 1: %s · Stufe 2: %s · Stufe 3: %s', c[1], c[2], c[3])}</li>`);
+            v.push(`<li>🏛 ${T_('Kultur: Weltwunder der Stufe 1: %s · Stufe 2: %s · Stufe 3: %s', c[1], c[2], c[3])}${this.bar(this.cultureProgress(c))}</li>`);
         }
         if (typeof TECHS !== 'undefined' && typeof FIELDS !== 'undefined') {
-            const fields = FIELDS.filter((_, f) => TECHS.some(t => t.f === f && t.age === 3 && p.techs[t.k])).length;
-            v.push(`<li>🔬 ${p.techs.singularitaet ? T_('Forschung: Singularität erforscht')
-                : T_('Forschung: %s von %s Feldern im letzten Zeitalter (für die Singularität)', fields, FIELDS.length)}${this.bar(p.techs.singularitaet ? 1 : fields / FIELDS.length)}</li>`);
+            const sci = this.scienceProgress(p, TECHS, FIELDS);
+            v.push(`<li>🔬 ${sci.singularity ? T_('Forschung: Singularität erforscht')
+                : T_('Forschung: %s/%s im letzten Zeitalter · %s/%s freigeschaltet (Singularität)', sci.fieldsReady, FIELDS.length, sci.modernUnlocked, FIELDS.length)}${this.bar(sci.progress)}</li>`);
         }
         h += `<h4>${T_('Auf dem Weg zum Sieg')}</h4><ul class="mp-rep-list">${v.join('')}</ul>`;
 
@@ -202,18 +264,21 @@ const REPORT = {
 };
 
 /* A tap on a row of the player list (the name link keeps opening the profile) */
-document.addEventListener('click', ev => {
-    const row = ev.target.closest && ev.target.closest('#mp-players-content [data-report]');
-    if (!row || ev.target.closest('[data-profile], a, button')) return;
-    REPORT.open(+row.dataset.report);
-});
-document.addEventListener('keydown', ev => {
-    if (ev.key !== 'Enter' && ev.key !== ' ') return;
-    const row = ev.target.closest && ev.target.closest('#mp-players-content [data-report]');
-    if (row && ev.target === row) { ev.preventDefault(); REPORT.open(+row.dataset.report); }
-});
+if (typeof document !== 'undefined') {
+    document.addEventListener('click', ev => {
+        const row = ev.target.closest && ev.target.closest('#mp-players-content [data-report]');
+        if (!row || ev.target.closest('[data-profile], a, button')) return;
+        REPORT.open(+row.dataset.report);
+    });
+    document.addEventListener('keydown', ev => {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        const row = ev.target.closest && ev.target.closest('#mp-players-content [data-report]');
+        if (row && ev.target === row) { ev.preventDefault(); REPORT.open(+row.dataset.report); }
+    });
+}
 
 (function () {
+    if (typeof document === 'undefined') return;
     const st = document.createElement('style');
     st.textContent = `
         #mp-players-content [data-report] { cursor: pointer; }
@@ -238,5 +303,7 @@ document.addEventListener('keydown', ev => {
         #mp-rep-techs { margin-top: 14px; }
         .mp-rep-r { opacity: 0.7; }
     `;
-    document.head.appendChild(st);
+    if (typeof document !== 'undefined') document.head.appendChild(st);
 })();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = REPORT;
