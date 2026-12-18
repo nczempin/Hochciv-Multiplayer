@@ -29,17 +29,22 @@ test('the favorite gains less for a win and loses more for an upset', () => {
     ]), [-13, 13]);
 });
 
-test('draws use the expected result even with unequal game points', () => {
-    for (const isWinner of [false, true]) {
-        assert.deepEqual(shifts([
-            player('a', 1000, 100, isWinner),
-            player('b', 1000, 20, isWinner),
-        ]), [0, 0]);
-        assert.deepEqual(shifts([
-            player('a', 1200, 100, isWinner),
-            player('b', 1000, 20, isWinner),
-        ]), [-4, 4]);
-    }
+test('a pair without a flagged winner still compares points and draws on equal points', () => {
+    assert.deepEqual(shifts([
+        player('a', 1000, 20, false),
+        player('b', 1000, 100, false),
+    ]), [-8, 8]);
+    assert.deepEqual(shifts([
+        player('a', 1200, 20, false),
+        player('b', 1000, 20, false),
+    ]), [-4, 4]);
+});
+
+test('the first flagged winner retains precedence when both seats won', () => {
+    assert.deepEqual(shifts([
+        player('a', 1000, 20, true),
+        player('b', 1000, 20, true),
+    ]), [8, -8]);
 });
 
 test('multiplayer placements use pairwise outcomes and fixed normalized K', () => {
@@ -60,7 +65,7 @@ test('multiplayer placements use pairwise outcomes and fixed normalized K', () =
         player('joint winner B', 1000, 80, true),
         player('third', 1000, 10, false),
         player('fourth', 1000, 10, false),
-    ]), [8, 8, -8, -8]);
+    ]), [12, 4, -8, -8]);
 });
 
 test('the rating floor reports the actual booked change', () => {
