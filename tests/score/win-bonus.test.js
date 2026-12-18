@@ -65,11 +65,11 @@ async function serverSide(mode) {
         ok(p && p.scoreDetails && p.scoreDetails.total === s.total, `${mode}: ${s.winner ? 'winner' : 'loser'}: details keep the engine's score`);
     }
 
-    // MMR: computed from the points with the bonus (one stored number everywhere)
+    // MMR: the pairwise rating calculation uses the same stored match result in both modes.
     const expect = calculateMMR(parts.map(p => ({ dbUserId: p.dbUserId, mmr: p.oldMmr, points: p.points, isWinner: p.isWinner })));
     const after = { a: mmrOf(a), b: mmrOf(b) };
     const ea = expect.find(r => r.dbUserId === a.id), eb = expect.find(r => r.dbUserId === b.id);
-    ok(after.a === ea.newMmr && after.b === eb.newMmr, `${mode}: MMR follows the points incl. bonus`,
+    ok(after.a === ea.newMmr && after.b === eb.newMmr, `${mode}: MMR follows outcome-based Elo`,
         `${before.a}→${after.a}, ${before.b}→${after.b}`);
     const w = parts.find(p => p.isWinner);
     ok(w && w.mmrShift > 0, `${mode}: winner gains MMR`, w && w.mmrShift);
