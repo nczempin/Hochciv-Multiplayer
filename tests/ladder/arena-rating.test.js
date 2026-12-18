@@ -204,7 +204,44 @@ const seat = (userId, name, replaced = false) => ({ userId, name: name || userId
         `fwd=${rFwd.ratings.get('a')}/${rFwd.ratings.get('b')}, rev=${rRev.ratings.get('z')}/${rRev.ratings.get('y')}`);
 }
 
-// ── 9. ladder.ratingsReport: unfinished games, cache, coalesce, snapshot ─────
+// ── 9. Recency within a rules version ────────────────────────────────────────
+{
+    const pair = [seat('a'), seat('b')];
+    const old = mkGame('old', pair, ['a'], { waitSince: new Date('2026-01-01T00:00:00Z') });
+    const recent = mkGame('recent', pair, ['b'], { waitSince: '2026-04-01T00:00:00Z' });
+    const games = [old, recent];
+    const result = rateArenaGames(games);
+    const rating = (report, id) => report.standings.find(row => row.id === id).rating;
+    ok(result.halfLifeDays === 90 && result.asOf === '2026-04-01T00:00:00.000Z',
+        'the latest eligible result sets the reference time for the 90-day half-life');
+    ok(rating(result, 'b') > rating(result, 'a'), 'the recent winner leads at one win each');
+    ok(result.standings.every(row => row.games === 2 && row.wins === 1 && row.losses === 1 && row.score === 0.5),
+        'recency affects ratings only, preserving raw counts and score');
+    const reversed = rateArenaGames([recent, old]);
+    const swapped = rateArenaGames([{ ...old, waitSince: recent.waitSince }, { ...recent, waitSince: old.waitSince }]);
+    ok(rating(result, 'b') === rating(reversed, 'b') && rating(result, 'b') === rating(swapped, 'a'),
+        'swapping dates swaps the advantage, reordering rows preserves it');
+    const balanced = rateArenaGames([...games, { ...old, result: { ...old.result, gameId: 'old2' } }]);
+    ok(balanced.standings.every(row => row.rating === 1000),
+        'two 90-day-old wins balance one recent loss');
+    const future = { waitSince: '2027-01-01T00:00:00Z' };
+    const extra = rateArenaGames([...games,
+        mkGame('pending', pair, [], { ...future, status: 'playing' }),
+        mkGame('unbooked', pair, [], { ...future, result: null }),
+        mkGame('timeouts', [seat('a', 'a', true), seat('b', 'b', true)], [], future),
+    ]);
+    ok(extra.asOf === result.asOf && rating(extra, 'b') === rating(result, 'b'),
+        'unfinished, unbooked and double-timeout games cannot age the evidence');
+    const legacy = rateArenaGames([mkGame('a', pair, ['a']), mkGame('b', pair, ['b'], { waitSince: 'invalid' })]);
+    ok(legacy.asOf === null && legacy.standings.every(row => row.rating === 1000),
+        'undated records alone retain equal weights');
+    const mixed = rateArenaGames([...games, mkGame('unknown', pair, ['a'])]);
+    ok(mixed.standings.every(row => row.rating === 1000), 'an undated game gets the oldest observed weight');
+    const tiny = rateArenaGames(games, { halfLifeDays: 0.01 });
+    ok(rating(tiny, 'b') === rating(rateArenaGames([recent]), 'b'), 'a weight that underflows stays negligible');
+}
+
+// ── 10. ladder.ratingsReport: unfinished games, cache, coalesce, snapshot ────
 async function testRatingsReport() {
     const { AsyncGame, sequelize } = require('../../models');
     const origFindAll = AsyncGame.findAll;
@@ -218,7 +255,10 @@ async function testRatingsReport() {
     let findAllGate = null;
 
     const sampleGames = [
-        mkGame('r1', [seat('a', 'Alpha'), seat('ki:schwer', 'KI Schwer')], ['Alpha']),
+        mkGame('r1', [seat('a', 'Alpha'), seat('ki:schwer', 'KI Schwer')], ['Alpha'],
+            { waitSince: new Date('2026-04-01T00:00:00Z') }),
+        mkGame('r0', [seat('a', 'Alpha'), seat('ki:schwer', 'KI Schwer')], ['KI Schwer'],
+            { waitSince: new Date('2026-01-01T00:00:00Z') }),
         mkGame('r2', [seat('b', 'Beta'), seat('a', 'Alpha')], [], { status: 'playing', result: null }),
     ];
 
@@ -233,6 +273,7 @@ async function testRatingsReport() {
         if (findAllGate) await findAllGate;
         // Verify ratings query does NOT filter out unfinished games
         ok(!('status' in (opts.where || {})), 'ratingsReport queries all ladder games including unfinished');
+        ok(opts.attributes.includes('waitSince'), 'ratingsReport selects the time the game entered finished status');
         return sampleGames;
     };
 
@@ -251,6 +292,9 @@ async function testRatingsReport() {
         ok(Array.isArray(rep1.editions) && rep1.editions.includes('v1') && rep2.version === 'v1',
             'ratingsReport survives changed() during await without throwing');
         const beta = rep1.standings.find(r => r.id === 'b');
+        const alpha = rep1.standings.find(r => r.id === 'a');
+        ok(rep1.asOf === '2026-04-01T00:00:00.000Z' && rep1.halfLifeDays === 90 && alpha.rating > 1000,
+            'ratingsReport publishes the weighted estimate, half-life and reference time');
         ok(beta && beta.games === 0 && beta.rating === null && beta.score === null,
             'running-game-only bot is listed with zero games and null rating/score');
 
@@ -267,10 +311,14 @@ async function testRatingsReport() {
         ok(findAllCalls === callsAfterFill + 1, 'different rating options miss cache',
             `calls=${findAllCalls}, expected=${callsAfterFill + 1}`);
 
+        const faster = await ladder.ratingsReport('v1', { halfLifeDays: 45 });
+        ok(faster.halfLifeDays === 45 && faster.standings.find(r => r.id === 'a').rating > alpha.rating,
+            'a shorter half-life has its own cached rating and favors the recent result more');
+
         // changed() invalidates cached ratings
         ladder.changed();
         await ladder.ratingsReport('v1');
-        ok(findAllCalls === callsAfterFill + 2 && queryCalls >= 2,
+        ok(findAllCalls === callsAfterFill + 3 && queryCalls >= 2,
             'changed() invalidates cached ratings report');
     } finally {
         AsyncGame.findAll = origFindAll;
