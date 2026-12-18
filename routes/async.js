@@ -32,6 +32,8 @@ router.get('/code/:code', (req, res) => send(res, service.info(req.user, null, r
 
 // The bot ladder (async/ladder.js): standings and the latest games of a game version
 router.get('/ladder', (req, res) => send(res, ladder.report(req.query.version)));
+// Dedicated Bradley-Terry arena ratings (separate from human+bot User.mmr)
+router.get('/ladder/ratings', (req, res) => send(res, ladder.ratingsReport(req.query.version)));
 
 // Notification preference
 router.post('/notify', (req, res) => send(res, service.setNotifyEmail(req.user, !!(req.body || {}).email)));

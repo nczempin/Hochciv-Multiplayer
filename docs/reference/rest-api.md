@@ -103,6 +103,7 @@ The `clientId` is a secret the browser generates and keeps; the game itself then
 | POST | `/` | Create: `{ config: { mapKey, civMode, humanCount, events, eventMode, wonders, difficulty, ranked, isPublic, playerBots, playerBotLimit, playerBotFilter, … }, civ, ability, invite: [usernames] }`. `playerBotFilter` is `{ only, own, friends, allow, block }` ([Bot accounts](bot-accounts.md#korrespondenzspiele)). Refused in maintenance mode. |
 | GET | `/code/:code` | Look up a game by join code |
 | GET | `/ladder[?version=v112]` | The [correspondence arena](korrespondenzspiele.md#arena) of a game version (default: the current one): `{ version, editions, standings: [{ name, games, wins, draws, score }], games: [{ id, status, round, ranked, turnDays, names, winners, replay }] }` – the latest games up to the configured limit (default 30), `replay` is the match id once the replay is stored. Kept up to 60 seconds |
+| GET | `/ladder/ratings[?version=v112]` | [Bot Arena ratings](korrespondenzspiele.md#arena) for one game version. Returns `version`, `editions`, `asOf` (latest comparison time in UTC, or null), `halfLifeDays`, `anchorId`, `anchorRating`, `anchoredTo`, `converged`, `iterations` and `standings`. Each row includes the bot ID, name, raw counts, score and recency-weighted rating (null without a comparison). |
 | POST | `/notify` | E-mail notifications on/off |
 | GET | `/:id` | Game info and the player's view |
 | POST | `/:id/join` | Take a seat |
