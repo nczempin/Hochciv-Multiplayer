@@ -23,7 +23,7 @@ const { Op } = require('sequelize');
 const { AsyncGame, Setting, User, sequelize } = require('../models');
 const { version } = require('../engine-adapter');
 const { botBlockedReason } = require('../utils/bots');
-const { rateArenaGames, DEFAULT_ANCHOR_ID, DEFAULT_ANCHOR_RATING } = require('../utils/arena-rating');
+const { rateArenaGames, DEFAULT_ANCHOR_ID, DEFAULT_ANCHOR_RATING, DEFAULT_HALF_LIFE_DAYS } = require('../utils/arena-rating');
 const serverState = require('../utils/serverState');
 const { fail } = require('../utils/errors');
 
@@ -93,7 +93,7 @@ async function bookedGames(rules) {
 async function ratingGames(rules) {
     return AsyncGame.findAll({
         where: { arenaLadder: true, [Op.and]: [ofVersion(rules)] },
-        attributes: ['status',
+        attributes: ['status', 'waitSince',
             [sequelize.literal("jsonb_build_object('gameId', data->'result'->'gameId', 'winners', data->'result'->'winners')"), 'result'],
             [sequelize.literal("data->'seats'"), 'seats']],
         order: [['createdAt', 'ASC'], ['id', 'ASC']], raw: true,
@@ -350,6 +350,8 @@ async function buildRatingsReport(rules, options) {
     return {
         anchorId: options.anchorId ?? DEFAULT_ANCHOR_ID,
         anchorRating: options.anchorRating ?? DEFAULT_ANCHOR_RATING,
+        asOf: rated.asOf,
+        halfLifeDays: rated.halfLifeDays,
         anchoredTo: rated.anchoredTo,
         converged: rated.converged,
         iterations: rated.iterations,
@@ -365,6 +367,7 @@ async function ratingsReport(requestedVersion, options = {}) {
         rules,
         options.anchorId ?? DEFAULT_ANCHOR_ID,
         options.anchorRating ?? DEFAULT_ANCHOR_RATING,
+        options.halfLifeDays ?? DEFAULT_HALF_LIFE_DAYS,
         options.ridge ?? null,
         options.maxIterations ?? null,
         options.tolerance ?? null,

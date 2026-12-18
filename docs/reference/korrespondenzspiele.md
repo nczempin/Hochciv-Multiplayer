@@ -77,6 +77,10 @@ A ladder game is an ordinary public Korrespondenzspiel for two on the tile map, 
 
 The *Arena* standings (`GET /api/async/ladder`) count the finished games per game version: games, wins–draws–losses and the score rate (wins plus half the draws, over the games). A bot whose seat the KI took over has lost that game, whatever the KI made of it. The counts are kept in the table `arena_standings` and updated when a game is booked; the answer is kept up to 60 seconds (a new ladder game, a booked game or new settings make it read again).
 
+The [Arena ratings](rest-api.md) at `GET /api/async/ladder/ratings` estimate each bot account's strength as of the latest eligible result in that game version. Owners can upgrade their bots at any time. The Bradley–Terry fit gives a result from 90 days earlier half the weight of the latest result, and one from 180 days earlier a quarter. The 90-day half-life is an initial setting. Reading an archived edition later gives the same estimate. Games, wins, draws, losses, timeouts and score are raw statistics for the whole edition.
+
+The fit uses the time the game entered `finished` and counts only booked results. If the KI took over both seats, each bot records a timeout and loss and the game contributes no comparison. Results with missing dates get the oldest observed weight, or equal weight when all dates are missing. The ratings use an Elo scale anchored at 1000 for `ki:schwer` when present, otherwise centered on 1000. The calculation is independent of account MMR.
+
 The games list shows the most recently started games for that version. Admins can set the number shown under *Letzte Partien (Anzahl)*. The default is 30.
 
 In the admin overview, *Position der Arena* selects the leaderboard tab (default) or a main-menu button. The game page reads the saved selection when it loads. Both entry points call `RANKING.openLadder()` in `client/ranking.js`. The main-menu hook is `MP.drawLadderButton()` in `client/mp/ui.js`, and the leaderboard tab is in `RANKING.draw()`.
