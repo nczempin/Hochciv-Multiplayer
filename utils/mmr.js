@@ -27,12 +27,12 @@ function calculateMMR(players) {
             let S_A = 0.5;
             let S_B = 0.5;
             
-            if (A.isWinner && !B.isWinner) {
+            if (A.isWinner) {
                 S_A = 1; S_B = 0;
-            } else if (B.isWinner && !A.isWinner) {
+            } else if (B.isWinner) {
                 S_A = 0; S_B = 1;
-            } else if (N > 2 && !A.isWinner && !B.isWinner) {
-                // In multiplayer, points order the remaining places. A shared win is a tie.
+            } else {
+                // If neither is the absolute winner (or comparing 2nd vs 3rd place), fallback to points
                 if (A.points > B.points) { S_A = 1; S_B = 0; }
                 else if (A.points < B.points) { S_A = 0; S_B = 1; }
             }

@@ -4,7 +4,7 @@
 
 ## Points at the end of a game
 
-`utils/score.js`: the engine's `victoryScore` (population + wonders + technologies); the winner's points are **doubled** (`WIN_FACTOR = 2`). These points go into the match history and determine the relative placement of non-winners in multiplayer games. `mp.js` shows the same number on the end screen (`MP.WIN_FACTOR` – keep both in step). The game's own tiebreak between several victory claims stays inside the engine.
+`utils/score.js`: the engine's `victoryScore` (population + wonders + technologies). The winner's points are **doubled** (`WIN_FACTOR = 2`). These points go into the match history and determine placement when neither player in a pair won. `mp.js` shows the same number on the end screen (`MP.WIN_FACTOR` – keep both in step). The game's own tiebreak between several victory claims stays inside the engine.
 
 ## Which games are ranked
 
@@ -23,7 +23,7 @@ Only ranked games change MMR. Every finished game (ranked or not) counts for `ga
 Every pair of seats (A, B) is compared. KI seats and guests take part at a baseline of 1000 MMR, but only accounts have their MMR changed.
 
 * Expected result: `E_A = 1 / (1 + 10^((MMR_B − MMR_A) / 400))` (standard Elo).
-* Actual result: a winner beats a non-winner (1 : 0), and joint winners tie (0.5 : 0.5). In a two-player game with no winner, both draw. In multiplayer games, the points determine the order of the non-winners, with equal points giving a tie.
+* For each pair, the first player flagged as a winner in seat order wins the comparison, including when both are flagged. If neither is flagged, higher points win and equal points give a draw (0.5 each).
 * K factor: `K = 16 · 2 / N`, with N = number of seats. The fixed factor rewards a quick victory just as much as a delayed victory at the same ratings. The `2 / N` preserves the normalization across match sizes.
 * Change: `K · (S_A − E_A)`, summed over all pairs and rounded. MMR never goes below 0.
 
