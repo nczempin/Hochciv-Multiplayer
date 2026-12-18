@@ -45,6 +45,10 @@ test('the first flagged winner retains precedence when both seats won', () => {
         player('a', 1000, 20, true),
         player('b', 1000, 20, true),
     ]), [8, -8]);
+    assert.deepEqual(shifts([
+        player('a', 1000, 20, true),
+        player('b', 1000, 100, true),
+    ]), [8, -8]);
 });
 
 test('multiplayer placements use pairwise outcomes and fixed normalized K', () => {
@@ -76,4 +80,3 @@ test('the rating floor reports the actual booked change', () => {
     assert.deepEqual(loser, { dbUserId: 'loser', oldMmr: 5, mmrChange: -5, newMmr: 0 });
     assert.deepEqual(winner, { dbUserId: 'winner', oldMmr: 5, mmrChange: 8, newMmr: 13 });
 });
-
