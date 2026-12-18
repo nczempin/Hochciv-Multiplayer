@@ -1,5 +1,5 @@
 /**
- * Dedicated Bot Arena rating calculator (Bradley-Terry MLE mapped to the Elo scale).
+ * Dedicated Bot Arena rating calculator (recency-weighted Bradley-Terry on the Elo scale).
  *
  * Completely separate from casual human+bot `User.mmr` (utils/mmr.js / utils/rating.js):
  * this module is pure, deterministic, has no database dependencies, and never mutates
@@ -10,8 +10,10 @@
  *   For a pairwise game between i and j with score s_ij in {0, 0.5, 1}:
  *       P(i beats j) = sigmoid(theta_i - theta_j) = 1 / (1 + exp(-(theta_i - theta_j)))
  *   We maximize the L2-regularized log-likelihood:
- *       L(theta) = sum_{i,j} [ s_ij * ln(p_ij) + (1 - s_ij) * ln(1 - p_ij) ]
+ *       L(theta) = sum_games w * [ s_ij * ln(p_ij) + (1 - s_ij) * ln(1 - p_ij) ]
  *                  - (ridge / 2) * sum_i theta_i^2
+ *   A bot account can change strength within a rules version. Each half-life before
+ *   the latest rated game halves w. Raw scores and timeout counts use every result.
  *   The small L2 ridge penalty ensures strict concavity, finite ratings for undefeated
  *   or winless bots, and unique deterministic convergence via coordinate Newton updates.
  *   Finally, log-strengths are converted to Elo:
@@ -29,6 +31,8 @@
 
 const DEFAULT_ANCHOR_ID = 'ki:schwer';
 const DEFAULT_ANCHOR_RATING = 1000;
+const DEFAULT_HALF_LIFE_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const ELO_SCALE = 400 / Math.LN10; // ~173.71779
 const DEFAULT_RIDGE = 0.05;
 const DEFAULT_MAX_ITERATIONS = 500;
@@ -61,9 +65,15 @@ const seatOutcome = (winners, name) => {
  * Extract pairwise comparison edges and seat stats from an array of AsyncGame-like objects.
  * Does not mutate any input object.
  */
-function extractMatchesAndStats(games = []) {
+function extractMatchesAndStats(games = [], options = {}) {
+    const halfLifeDays = options.halfLifeDays ?? DEFAULT_HALF_LIFE_DAYS;
+    if (!Number.isFinite(halfLifeDays) || halfLifeDays <= 0) {
+        throw new RangeError('halfLifeDays must be a positive finite number');
+    }
     const stats = new Map();
     const matches = [];
+    let earliest = Infinity;
+    let latest = -Infinity;
 
     const ensure = (id, name) => {
         if (!stats.has(id)) {
@@ -104,6 +114,8 @@ function extractMatchesAndStats(games = []) {
             else st.losses++;
         }
 
+        // settle() resets waitSince on entry to finished. Viewing the result can change updatedAt.
+        const finishedAt = new Date(game.waitSince ?? NaN).getTime();
         // Pairwise Bradley-Terry edges
         for (let i = 0; i < seats.length; i++) {
             for (let j = i + 1; j < seats.length; j++) {
@@ -130,11 +142,16 @@ function extractMatchesAndStats(games = []) {
                     else scoreA = 0.5;
                 }
 
+                if (Number.isFinite(finishedAt)) {
+                    earliest = Math.min(earliest, finishedAt);
+                    latest = Math.max(latest, finishedAt);
+                }
                 matches.push({
                     a: a.userId,
                     b: b.userId,
                     scoreA,
                     scoreB: 1 - scoreA,
+                    finishedAt: Number.isFinite(finishedAt) ? finishedAt : null,
                     weight: 1,
                     replacedA,
                     replacedB,
@@ -144,7 +161,16 @@ function extractMatchesAndStats(games = []) {
         }
     }
 
-    return { matches, stats };
+    // Use the last comparison as the clock so archived editions stay reproducible.
+    // Undated results get the oldest observed weight, or unit weight in an undated field.
+    const asOf = Number.isFinite(latest) ? new Date(latest).toISOString() : null;
+    if (asOf) {
+        for (const match of matches) {
+            const time = match.finishedAt ?? earliest;
+            match.weight = 2 ** ((time - latest) / (halfLifeDays * DAY_MS));
+        }
+    }
+    return { matches, stats, asOf, halfLifeDays };
 }
 
 /**
@@ -177,7 +203,8 @@ function computeBradleyTerry(matches = [], options = {}) {
 
     for (const m of matches) {
         if (!m || m.a == null || m.b == null || m.a === m.b) continue;
-        const w = Number.isFinite(m.weight) && m.weight > 0 ? m.weight : 1;
+        const w = m.weight ?? 1;
+        if (!Number.isFinite(w) || w <= 0) continue;
         const sA = Math.max(0, Math.min(1, Number(m.scoreA)));
         const sB = m.scoreB !== undefined ? Math.max(0, Math.min(1, Number(m.scoreB))) : 1 - sA;
         if (!Number.isFinite(sA) || !Number.isFinite(sB)) continue;
@@ -287,11 +314,12 @@ function computeBradleyTerry(matches = [], options = {}) {
  *
  * @param {Array<object>} games
  * @param {object} [options]
- * @returns {{ standings: Array<object>, anchoredTo: string|null, anchorRating: number, converged: boolean, iterations: number }}
+ * @param {number} [options.halfLifeDays=90] Days between successive halvings of a result's weight.
+ * @returns {{ standings: Array<object>, asOf: string|null, halfLifeDays: number, anchoredTo: string|null, anchorRating: number, converged: boolean, iterations: number }}
  */
 function rateArenaGames(games = [], options = {}) {
     const anchorRating = options.anchorRating ?? DEFAULT_ANCHOR_RATING;
-    const { matches, stats } = extractMatchesAndStats(games);
+    const { matches, stats, asOf, halfLifeDays } = extractMatchesAndStats(games, options);
     const bt = computeBradleyTerry(matches, options);
 
     const standings = [...stats.values()]
@@ -313,6 +341,8 @@ function rateArenaGames(games = [], options = {}) {
 
     return {
         standings,
+        asOf,
+        halfLifeDays,
         anchoredTo: bt.anchoredTo,
         anchorRating,
         converged: bt.converged,
@@ -323,6 +353,7 @@ function rateArenaGames(games = [], options = {}) {
 module.exports = {
     DEFAULT_ANCHOR_ID,
     DEFAULT_ANCHOR_RATING,
+    DEFAULT_HALF_LIFE_DAYS,
     ELO_SCALE,
     DEFAULT_RIDGE,
     expectedScore,
